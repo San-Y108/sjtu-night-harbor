@@ -33,6 +33,7 @@ interface BedtimeZenViewProps {
   onOpenDdlSheet: () => void;
   onOpenMeTime: () => void;
   onOpenRecoverySheet: (mode?: "breath" | "shuffle") => void;
+  onOpenDockedCard?: () => void;
   onSwitchToStudio: () => void;
 }
 
@@ -46,6 +47,7 @@ export function BedtimeZenView({
   onOpenDdlSheet,
   onOpenMeTime,
   onOpenRecoverySheet,
+  onOpenDockedCard,
   onSwitchToStudio,
 }: BedtimeZenViewProps) {
   const prefersReducedMotion = useSafeReducedMotion();
@@ -280,34 +282,59 @@ export function BedtimeZenView({
               "Your 3 bedtime steps are complete. Put the phone aside and rest.",
             )}
           </p>
-          <button
-            type="button"
-            onClick={() => {
-              setFlowCompleted(false);
-              setActiveStepIdx(0);
-            }}
-            className="inline-flex min-h-[38px] items-center justify-center rounded-full bg-[var(--bg-surface)] px-4 text-xs font-medium text-[var(--text-primary)]"
-          >
-            {t(locale, "再看一遍步骤", "Review steps")}
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {onOpenDockedCard && (
+              <button
+                type="button"
+                onClick={onOpenDockedCard}
+                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full bg-[var(--accent-amber)] px-4 text-xs font-semibold text-[var(--accent-amber-ink)]"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>{t(locale, "保存今晚泊岸卡", "Save Tonight's Card")}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setFlowCompleted(false);
+                setActiveStepIdx(0);
+              }}
+              className="inline-flex min-h-[38px] items-center justify-center rounded-full bg-[var(--bg-surface)] px-4 text-xs font-medium text-[var(--text-primary)]"
+            >
+              {t(locale, "再看一遍步骤", "Review steps")}
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Control 3: Subtle Exit Link to Full Studio */}
-      <button
-        type="button"
-        onClick={onSwitchToStudio}
-        className="mt-6 inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-xs text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        <span>
-          {t(
-            locale,
-            "切回探索版",
-            "Switch to Full Studio",
-          )}
-        </span>
-      </button>
+      {/* Control 3: Subtle Exit Link + Discreet Closure Card Trigger */}
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+        <button
+          type="button"
+          onClick={onSwitchToStudio}
+          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-xs text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>
+            {t(
+              locale,
+              "切回探索版",
+              "Switch to Full Studio",
+            )}
+          </span>
+        </button>
+
+        {onOpenDockedCard && !flowCompleted && (
+          <button
+            type="button"
+            onClick={onOpenDockedCard}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded-full px-3 text-xs text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--accent-amber)]"
+          >
+            <Sparkles className="h-3 w-3" />
+            <span>{t(locale, "保存今晚泊岸卡", "Save Tonight's Card")}</span>
+          </button>
+        )}
+      </div>
     </div>
   );
 }

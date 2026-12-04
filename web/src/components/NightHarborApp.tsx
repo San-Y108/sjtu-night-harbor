@@ -41,6 +41,7 @@ import { RitualSheet } from "./RitualSheet";
 import { SanctuaryBackdrop } from "./SanctuaryBackdrop";
 import { TodayView } from "./TodayView";
 import { TomorrowPlannerSheet } from "./TomorrowPlannerSheet";
+import { TonightDockedCard } from "./TonightDockedCard";
 import {
   MorningPrefill,
   V4Tab,
@@ -150,6 +151,7 @@ export function NightHarborApp({
   const [recoveryMode, setRecoveryMode] = useState<"breath" | "shuffle">("breath");
   const [refreshingCanvas, setRefreshingCanvas] = useState(false);
   const [napSheetOpen, setNapSheetOpen] = useState(false);
+  const [dockedCardOpen, setDockedCardOpen] = useState(false);
 
   const [manualPilotControls, setManualPilotControls] = useState(false);
   const pilotFromQuery = useSyncExternalStore(
@@ -780,6 +782,7 @@ export function NightHarborApp({
                     setRecoveryMode(mode ?? "breath");
                     setRecoverySheetOpen(true);
                   }}
+                  onOpenDockedCard={() => setDockedCardOpen(true)}
                   onSwitchToStudio={() => handleSelectDensity("studio")}
                 />
               </motion.div>
@@ -1023,6 +1026,7 @@ export function NightHarborApp({
           showToast(msg);
           refreshState();
         }}
+        onOpenDockedCard={() => setDockedCardOpen(true)}
       />
 
       <MorningSheet
@@ -1140,6 +1144,15 @@ export function NightHarborApp({
           );
           refreshState();
         }}
+      />
+
+      <TonightDockedCard
+        open={dockedCardOpen}
+        onClose={() => setDockedCardOpen(false)}
+        locale={locale}
+        parkedCount={deadlines.filter((d) => d.status === "parked").length}
+        bedHHmm={delaStatus.tomorrowClassAdvice?.recommendedBedtime ?? profile.targetBedtime}
+        wakeHHmm={delaStatus.tomorrowClassAdvice?.recommendedWakeTime ?? profile.wakeTimeTarget}
       />
     </div>
   );

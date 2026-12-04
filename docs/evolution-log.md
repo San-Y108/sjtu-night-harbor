@@ -112,3 +112,11 @@
   - Added `NapLogEntry` & `POST/GET /api/nap/complete` validating `20m / 26m / 90m` naps, automatically tagging `"afternoon_nap"`, appending `100mg` caffeine when `coffeeNapUsed` is true, lifting `14:00–17:00` alertness on `energyCurve` (`+8..+14` pts), and trimming `sleepDebtHours` proportionally.
   - Built `NapTimerSheet.tsx` launched directly from `#smart-nap-strip` in `TodayView.tsx`: circular SVG timer, pre-15:30 Shanghai Coffee Nap guard, procedural `playSoftChime()` (switching to calm visual pulse under `dormQuietMode`), and 1-tap `Log Completed Nap`.
 - **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (23 routes, exit 0), `node scripts/verify-api.mjs` (**24/24** suites passed), `VERCEL=1` checks, and live Playwright QA (`en/warm-light` `390×844` Nap Timer flow, **0** console errors, **0** overflow).
+
+## `v1.9.0` — Privacy-Safe "Tonight Docked" Closure Poster, Cookie-Safe `sw.js` v2 & `ios-kit/doctor.sh` (`2026-12-05 03:38 +08:00`)
+- **Research Basis:** `docs/19b-deep-exploration-wave5.md` §2 (non-judgmental evening closure reward without streak counts/private DDL exposure + eliminating multi-user SSR cookie caching risk in `sw.js`).
+- **Summary:**
+  - Built `posterUtils.ts` (shared clean SVG/Canvas PNG poster helpers across `WeeklyStoryCard.tsx` & `TonightDockedCard.tsx`) and `TonightDockedCard.tsx` accessible from `BedtimeZenView` & `RitualSheet` post-seal confirmation (exporting clean SVG & 2x PNG showing parked count, sleep window, and calm closing line — strictly zero streaks, scores, or private DDL titles).
+  - Upgraded `web/public/sw.js` to `night-harbor-v2` (never caches `/api/*` or personalized SSR `navigate` HTML across `nh_locale`/`nh_theme`/`nh_density` switches; caches static immutable assets + serves calming offline fallback).
+  - Added read-only `GET /api/health` (`web/src/app/api/health/route.ts`) & executable Mac+iPhone diagnostic `ios-kit/doctor.sh` (read-only `?mode=ro` Dela check + `bash -n` + LAN IP + `/api/health` probe).
+- **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (24 routes, exit 0), `node scripts/verify-api.mjs` (**25/25** suites passed), `bash ios-kit/doctor.sh` (`errors=0`), `VERCEL=1` checks, and live Playwright QA (`en/warm-light` `390×844` Zen Closure Card, `leaksPrivateTitle: false`, Escape close, **0** console errors, **0** overflow).

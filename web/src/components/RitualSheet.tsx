@@ -33,6 +33,7 @@ interface RitualSheetProps {
   onDeadlineUpdated: (updated: DeadlineItem) => void;
   onDeadlinesReplaced: (items: DeadlineItem[]) => void;
   onShutdownSaved: (log: EveningShutdownLog, message: string) => void;
+  onOpenDockedCard?: () => void;
 }
 
 export function RitualSheet({
@@ -47,6 +48,7 @@ export function RitualSheet({
   onDeadlineUpdated,
   onDeadlinesReplaced,
   onShutdownSaved,
+  onOpenDockedCard,
 }: RitualSheetProps) {
   const prefersReducedMotion = useSafeReducedMotion();
   const slots = getTomorrowSlots(locale);
@@ -189,7 +191,6 @@ export function RitualSheet({
         t(locale, `已停靠到${activeSlotLabel}，今晚放心休息`, `Parked for ${activeSlotLabel}. Rest easy`),
       );
       setNextStepDraft("");
-      window.setTimeout(() => onClose(), 850);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : t(locale, "停靠失败", "Parking failed"));
     } finally {
@@ -207,7 +208,6 @@ export function RitualSheet({
         toastMsg: t(locale, "已收起手机，今晚好好休息", "Phone put aside. Have a restful night"),
       });
       setDoneMessage(t(locale, "放下手机，明早再看。晚安", "Put phone down until morning. Good night"));
-      window.setTimeout(() => onClose(), 850);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : t(locale, "保存失败", "Save failed"));
     } finally {
@@ -261,13 +261,35 @@ export function RitualSheet({
             </div>
 
             {doneMessage ? (
-              <div className="py-10 text-center">
+              <div className="py-8 text-center">
                 <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent-sage-soft)] text-[var(--accent-sage)]">
                   <Check className="h-6 w-6" />
                 </div>
                 <p className="font-sanctuary mt-4 text-lg font-medium text-[var(--text-primary)]">
                   {doneMessage}
                 </p>
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                  {onOpenDockedCard && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenDockedCard();
+                      }}
+                      className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full bg-[var(--accent-amber)] px-4 text-xs font-semibold text-[var(--accent-amber-ink)]"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>{t(locale, "保存今晚泊岸卡", "Save Tonight's Card")}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="inline-flex min-h-[42px] items-center rounded-full bg-[var(--bg-subtle)] px-4 text-xs font-medium text-[var(--text-primary)]"
+                  >
+                    {t(locale, "安心关闭", "Done")}
+                  </button>
+                </div>
               </div>
             ) : step === "choose" ? (
               <div className="mt-4 space-y-3">

@@ -1925,6 +1925,30 @@ async function runTests(baseUrl, testContext = {}) {
   assert.ok(getNapData.todayLogs.length >= 1);
   console.log("✓ 24. Smart Power Nap & Coffee Nap (/api/nap/complete) + Energy Lift verified");
 
+  // 25. Wave 5 Milestone 2 (v1.9.0): Read-Only /api/health & Safe Offline sw.js (night-harbor-v2)
+  const healthRes = await fetch(`${baseUrl}/api/health`);
+  assert.equal(healthRes.status, 200);
+  const healthData = await healthRes.json();
+  assert.equal(healthData.ok, true);
+  assert.equal(healthData.service, "night-harbor");
+  assert.equal(healthData.version, "1.9.0");
+  assert.ok(healthData.runtime === "local" || healthData.runtime === "vercel");
+  assert.ok(
+    ["upstash_redis", "tmp_ephemeral", "local_json"].includes(healthData.persistence),
+    `Unexpected persistence value: ${healthData.persistence}`,
+  );
+  assert.ok(typeof healthData.nowIso === "string" && Number.isFinite(Date.parse(healthData.nowIso)));
+  assert.equal(healthData.shortcutToken, undefined);
+
+  const swRes = await fetch(`${baseUrl}/sw.js`);
+  assert.equal(swRes.status, 200);
+  const swText = await swRes.text();
+  assert.ok(swText.includes("night-harbor-v2"), "sw.js must use night-harbor-v2 cache name");
+  assert.ok(swText.includes('url.pathname.startsWith("/api/")'), "sw.js must bypass /api/*");
+  assert.ok(swText.includes('request.mode === "navigate"'), "sw.js must treat navigate requests as network-first without caching");
+  assert.ok(swText.includes("当前处于离线"), "sw.js offline fallback must include calming ZH offline card");
+  console.log("✓ 25. Read-Only /api/health & Safe Offline sw.js (night-harbor-v2) verified");
+
   console.log("\nALL API INTEGRATION CHECKS PASSED!\n");
 }
 

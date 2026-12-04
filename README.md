@@ -40,3 +40,4 @@ Science-backed sleep, circadian energy, and DDL decompression companion built fo
 | `v1.6.0` | 3-Step Zen Flow & Canvas Refresh | Customizable 3-step sequential Bedtime Zen runner, personalized `winddown.ics` checklist, and 1-tap `Today` Canvas refresh. |
 | `v1.7.0` | 7d vs 14d Progress Delta | Early-vs-recent baseline progress comparison (`7D` / `14D` toggle) showing earlier bedtime, extra sleep gain & steadier rhythm. |
 | `v1.8.0` | Live Smart Power & Coffee Nap | `20m / 26m / 90m` live SVG countdown ring with pre-15:30 Coffee Nap guard, gentle chime & afternoon recovery lift. |
+| `v1.9.0` | Calm Closure Card & Safe PWA | Privacy-safe `"Tonight Docked"` SVG/PNG closure poster, cookie-safe `sw.js` v2, `/api/health`, and `ios-kit/doctor.sh`. |
