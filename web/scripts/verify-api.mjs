@@ -1931,7 +1931,8 @@ async function runTests(baseUrl, testContext = {}) {
   const healthData = await healthRes.json();
   assert.equal(healthData.ok, true);
   assert.equal(healthData.service, "night-harbor");
-  assert.equal(healthData.version, "2.4.0");
+  assert.equal(healthData.version, "2.5.0");
+  assert.equal(healthData.suitesCount, 30);
   assert.ok(healthData.runtime === "local" || healthData.runtime === "vercel");
   assert.ok(
     ["upstash_redis", "tmp_ephemeral", "local_json"].includes(healthData.persistence),
@@ -2267,7 +2268,32 @@ async function runTests(baseUrl, testContext = {}) {
       assert.equal(rawDryStore.includes("canvasToken"), false);
     }
   }
-  console.log("✓ 29. Safe 1-Tap SJTU Canvas Token Dry-Run (dryRun: true + zero store mutation) & Health v2.4.0 verified");
+  console.log("✓ 29. Safe 1-Tap SJTU Canvas Token Dry-Run (dryRun: true + zero store mutation) & Health v2.5.0 verified");
+
+  // 30. v2.5.0: Final PWA Manifest, Multi-View SSR Smoke & Health suitesCount: 30
+  const health30Res = await fetch(`${baseUrl}/api/health`);
+  assert.equal(health30Res.status, 200);
+  const health30Data = await health30Res.json();
+  assert.equal(health30Data.ok, true);
+  assert.equal(health30Data.version, "2.5.0");
+  assert.equal(health30Data.suitesCount, 30);
+
+  const manifestRes = await fetch(`${baseUrl}/manifest.webmanifest`);
+  assert.equal(manifestRes.status, 200);
+  const manifestJson = await manifestRes.json();
+  assert.ok(typeof manifestJson.name === "string" && manifestJson.name.length > 0);
+  assert.ok(typeof manifestJson.short_name === "string" && manifestJson.short_name.length > 0);
+  assert.equal(manifestJson.display, "standalone");
+
+  for (const ssrPath of ["/?density=zen", "/?density=studio", "/?pilot=1"]) {
+    const ssrRes = await fetch(`${baseUrl}${ssrPath}`);
+    assert.equal(ssrRes.status, 200, `${ssrPath} must return HTTP 200`);
+    const html = await ssrRes.text();
+    assert.equal(/#ef4444/i.test(html), false, `${ssrPath} must contain zero #EF4444`);
+    assert.equal(html.includes("__next_error__"), false, `${ssrPath} must not render Next error boundary`);
+    assert.equal(html.includes("Application error"), false, `${ssrPath} must not render Application error`);
+  }
+  console.log("✓ 30. Final PWA Manifest, Multi-View SSR Smoke (zen/studio/pilot) & Health v2.5.0 (suitesCount: 30) verified");
 
   console.log("\nALL API INTEGRATION CHECKS PASSED!\n");
 }

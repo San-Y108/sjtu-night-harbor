@@ -46,3 +46,4 @@ Science-backed sleep, circadian energy, and DDL decompression companion built fo
 | `v2.2.0` | Empty-State, Print & WCAG Audit | Hardened zero-log brand-new user flow, `@media print` report styles, WCAG AA/AAA contrast audit (`>= 6.8:1`), 27/27 API suites. |
 | `v2.3.0` | Keyboard UX, Print PDF & E2E 28 | Desktop keyboard shortcuts (`1/2/3/Z/T/Esc`), 1-tap Print/PDF Weekly Report, and full day-lifecycle lossless backup roundtrip (28/28). |
 | `v2.4.0` | Canvas Dry-Run & Chronicle | Non-destructive 1-tap SJTU Canvas Token connectivity preview (`dryRun: true`), 29/29 API suites, and `docs/20-product-evolution-chronicle.md`. |
+| `v2.5.0` | Classmate Showcase & Suite 30 | 1-tap Shareable iPhone/WeChat links (`ShareAppSheet`), PWA manifest/health `suitesCount: 30` gate, and visual mobile polish verification. |

@@ -5,6 +5,7 @@ import {
   Clock,
   Compass,
   Moon,
+  Share2,
   Shield,
   SlidersHorizontal,
   Sparkles,
@@ -124,6 +125,7 @@ interface ToolkitSheetProps {
   onOpenChronotypeQuiz: () => void;
   onOpenDormPactSheet: () => void;
   onOpenWelcomeGuide: () => void;
+  onOpenShareApp: () => void;
   onSwitchToZen: () => void;
 }
 
@@ -137,6 +139,7 @@ export function ToolkitSheet({
   onOpenChronotypeQuiz,
   onOpenDormPactSheet,
   onOpenWelcomeGuide,
+  onOpenShareApp,
   onSwitchToZen,
 }: ToolkitSheetProps) {
   const [savingFlow, setSavingFlow] = useState(false);
@@ -317,31 +320,44 @@ export function ToolkitSheet({
           }}
         />
 
-        {/* 5. 30s Interactive Campus Guide */}
+        {/* 5. 30s Interactive Campus Guide + Share Demo */}
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5 text-xs">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 font-medium text-[var(--text-primary)]">
               <Compass className="h-4 w-4 text-[var(--accent-amber)]" />
-              <span>{t(locale, "新手 30 秒指南", "30s Quick Guide")}</span>
+              <span>{t(locale, "新手 30 秒指南 · 分享体验", "30s Quick Guide & Share")}</span>
             </div>
             <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
               {t(
                 locale,
-                "快速体验精力曲线、作业停靠与极简护眼流程",
-                "Walk through energy curve, DDL harbor & Bedtime Zen",
+                "快速体验精力曲线、作业停靠，或复制链接给同学试用",
+                "Walk through key flows or copy iPhone / demo links for classmates",
               )}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onOpenWelcomeGuide();
-            }}
-            className="min-h-[34px] shrink-0 rounded-full bg-[var(--bg-surface)] px-3 text-[11px] font-medium text-[var(--text-primary)] ring-1 ring-[var(--border-hairline)] hover:opacity-85"
-          >
-            {t(locale, "打开指南", "Open Guide")}
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenWelcomeGuide();
+              }}
+              className="min-h-[34px] rounded-full bg-[var(--bg-surface)] px-3 text-[11px] font-medium text-[var(--text-primary)] ring-1 ring-[var(--border-hairline)] hover:opacity-85"
+            >
+              {t(locale, "打开指南", "Open Guide")}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenShareApp();
+              }}
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-[var(--accent-amber-soft)] px-3 text-[11px] font-medium text-[var(--accent-amber)] hover:opacity-85"
+            >
+              <Share2 className="h-3 w-3" />
+              <span>{t(locale, "分享给同学", "Share Demo")}</span>
+            </button>
+          </div>
         </div>
 
         {/* 6. Quick Switch to Bedtime Zen */}

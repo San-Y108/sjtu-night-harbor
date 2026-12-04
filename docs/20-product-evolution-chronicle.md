@@ -1,4 +1,4 @@
-# 夜泊 (Night Harbor) — Master Product Evolution Chronicle (`v0.4.0` → `v2.4.0`)
+# 夜泊 (Night Harbor) — Master Product Evolution Chronicle (`v0.4.0` → `v2.5.0`)
 
 **Author:** `product-strategist`  
 **Repository:** `git@github.com:San-Y108/night-harbor.git` (`https://github.com/San-Y108/night-harbor`)  
@@ -14,7 +14,7 @@
 2. **Academic DDL Crunch (困于 DDL 无法收尾)** — solved via SJTU Canvas (`oc.sjtu.edu.cn`) + read-only Dela synchronization, concrete next-morning first-step parking, and energy-matched day blocking.
 3. **Bedtime Phone Scrolling (单纯放不下手机)** — solved via 10s iPhone Mindful Pause shortcuts, 4-channel procedural WebAudio mixing, 32-card Mind Shuffle, and Cyclic Physiological Sigh (2-1-6).
 
-Across a **4+ hour continuous evolution sprint**, the product progressed through **20 git-tagged releases (`v0.4.0` → `v2.3.0`, commits `3fc6989` → `937d12f`)** plus **`v2.4.0`** (safe non-destructive SJTU Canvas token connectivity test, per coordinator spec `#241`)—expanding API coverage from **10/10** integration suites (`15` routes) to **28/28** verified suites (`22` API route files / `25` Next.js routes, advancing to **29/29** in `v2.4.0`) while consolidating the UI into a calm **3-tier progressive-disclosure hierarchy** so added power never creates bedtime clutter.
+Across a **4+ hour continuous evolution sprint**, the product progressed through **22 git-tagged releases (`v0.4.0` → `v2.5.0`)**—expanding API coverage from **10/10** integration suites (`15` routes) to **30/30** verified suites (`25` Next.js routes / `23` static pages) while consolidating the UI into a calm **3-tier progressive-disclosure hierarchy** so added power never creates bedtime clutter.
 
 ---
 
@@ -29,7 +29,7 @@ Why **夜泊 (Night Harbor)** avoids the 3–7 day abandonment cliff documented 
 
 ---
 
-## 3. Complete Version-by-Version Evolution (`v0.4.0` → `v2.4.0`)
+## 3. Complete Version-by-Version Evolution (`v0.4.0` → `v2.5.0`)
 
 | Version | Git Tag / Commit | Research Basis | Key Shipped Capabilities, Files & APIs | Verified Test & QA Evidence |
 |---|---|---|---|---|
@@ -53,7 +53,8 @@ Why **夜泊 (Night Harbor)** avoids the 3–7 day abandonment cliff documented 
 | **`v2.1.0`** | `v2.1.0` (`b3d8015`) | `docs/16`–`19b` | 30s replayable `WelcomeGuideSheet.tsx` + Obsidian/Notion Weekly Markdown export (`/api/export/weekly-markdown`, zero tokens/private titles/jargon). | `pnpm lint` (0), `pnpm build` (25 routes), `verify-api.mjs` **26/26**, Playwright QA (`0` auto-popups). |
 | **`v2.2.0`** | `v2.2.0` (`4d5a55d`) | `docs/13` | Zero-log empty-state hardening after `demo clear` (`SleepDebtChart.tsx` dashed baseline, `sleep-coach.ts`, `TodayView`), `@media print` Warm Paper styles (`globals.css`), WCAG AA/AAA audit. | `pnpm lint` (0), `pnpm build` (25 routes), `verify-api.mjs` **27/27**, `VERCEL=1` Clear-Demo & Playwright QA. |
 | **`v2.3.0`** | `v2.3.0` (`937d12f`) | `docs/19b` | Guarded desktop keyboard shortcuts (`1/2/3/Z/T/Esc`), 1-tap `Print / PDF` (`WeeklyStoryCard.tsx`), and Suite 28 full student day lifecycle + lossless `replace` backup roundtrip. | `pnpm lint` (0), `pnpm build` (25 routes), `verify-api.mjs` **28/28**, desktop `1280×800` Playwright QA. |
-| **`v2.4.0`** | `v2.4.0` (`#248` verified) | `docs/03`, `docs/18` | Non-destructive 1-tap SJTU Canvas Token dry-run connectivity check (`POST /api/canvas/sync` `{ dryRun: true }` validates live `oc.sjtu.edu.cn` access without altering demo/user store), `Test Token` UI (`ConnectView.tsx`), and `/api/health` `2.4.0`. | `pnpm lint` (0), `pnpm build` (25 routes / 23 static), `verify-api.mjs` **29/29** (Suite 29), `doctor.sh` (`errors=0`), `test-shortcut-webhook.sh` **7/7**, Playwright dryRun QA (0 errors). |
+| **`v2.4.0`** | `v2.4.0` (`023cbb5`) | `docs/03`, `docs/18` | Non-destructive 1-tap SJTU Canvas Token dry-run connectivity check (`POST /api/canvas/sync` `{ dryRun: true }` validates live `oc.sjtu.edu.cn` access without altering demo/user store), `Test Token` UI (`ConnectView.tsx`), and `/api/health` `2.4.0`. | `pnpm lint` (0), `pnpm build` (25 routes / 23 static), `verify-api.mjs` **29/29** (Suite 29), `doctor.sh` (`errors=0`), `test-shortcut-webhook.sh` **7/7**, Playwright dryRun QA (0 errors). |
+| **`v2.5.0`** | `v2.5.0` (final release) | `docs/19b`, `docs/20` | 1-tap Classmate & iPhone Share Sheet (`ShareAppSheet.tsx` with Demo / Zen / Pilot links & WeChat Pitch), `/api/health` `2.5.0` (`suitesCount: 30`), and Suite 30 PWA/SSR verification. | `pnpm lint` (0), `pnpm build` (25 routes), `verify-api.mjs` **30/30**, `doctor.sh` (`errors=0`), `test-shortcut-webhook.sh` **7/7**, live Browser Subagent `final_step_153.png` PASS. |
 
 ---
 

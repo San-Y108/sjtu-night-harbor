@@ -42,6 +42,7 @@ import { RitualSheet } from "./RitualSheet";
 import { SanctuaryBackdrop } from "./SanctuaryBackdrop";
 import { TodayView } from "./TodayView";
 import { TomorrowPlannerSheet } from "./TomorrowPlannerSheet";
+import { ShareAppSheet } from "./ShareAppSheet";
 import { TonightDockedCard } from "./TonightDockedCard";
 import { ToolkitSheet } from "./ToolkitSheet";
 import { WelcomeGuideSheet } from "./WelcomeGuideSheet";
@@ -157,6 +158,7 @@ export function NightHarborApp({
   const [dockedCardOpen, setDockedCardOpen] = useState(false);
   const [toolkitSheetOpen, setToolkitSheetOpen] = useState(false);
   const [welcomeGuideOpen, setWelcomeGuideOpen] = useState(false);
+  const [shareAppOpen, setShareAppOpen] = useState(false);
 
   const [manualPilotControls, setManualPilotControls] = useState(false);
   const pilotFromQuery = useSyncExternalStore(
@@ -906,6 +908,7 @@ export function NightHarborApp({
                   onOpenPilotBattery={() => setPilotBatteryOpen(true)}
                   onOpenChronotypeQuiz={() => setChronotypeQuizOpen(true)}
                   onOpenWelcomeGuide={() => setWelcomeGuideOpen(true)}
+                  onOpenShareApp={() => setShareAppOpen(true)}
                   onProfileUpdated={handleProfileUpdated}
                   onToggleDormQuietMode={(next) =>
                     handleProfilePatch({ dormQuietMode: next })
@@ -1216,6 +1219,7 @@ export function NightHarborApp({
         onOpenChronotypeQuiz={() => setChronotypeQuizOpen(true)}
         onOpenDormPactSheet={() => setDormPactSheetOpen(true)}
         onOpenWelcomeGuide={() => setWelcomeGuideOpen(true)}
+        onOpenShareApp={() => setShareAppOpen(true)}
         onSwitchToZen={() => handleSelectDensity("zen")}
       />
 
@@ -1235,6 +1239,12 @@ export function NightHarborApp({
           setWelcomeGuideOpen(false);
           handleSelectDensity("zen");
         }}
+      />
+
+      <ShareAppSheet
+        open={shareAppOpen}
+        onClose={() => setShareAppOpen(false)}
+        locale={locale}
       />
     </div>
   );

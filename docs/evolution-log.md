@@ -159,3 +159,9 @@
   - Authored comprehensive Master Chronicle [`docs/20-product-evolution-chronicle.md`](file:///Users/yanshuo/Desktop/syl睡眠项目/docs/20-product-evolution-chronicle.md) summarizing the full 21-tag evolution arc (`v0.4.0` → `v2.4.0`).
   - Bumped `GET /api/health` to `version: "2.4.0"`.
 - **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (25 routes / 23 static pages, exit 0), `node scripts/verify-api.mjs` (**29/29** suites passed including Suite 29), `bash ios-kit/doctor.sh` (`errors=0`), `bash ios-kit/test-shortcut-webhook.sh` (**7/7** live `VERCEL=1` checks), `VERCEL=1` checks, and live Playwright dry-run test (`dryRunPreviewShown: true`, **0** console errors, **0** overflow).
+
+## `v2.5.0` — 1-Tap Classmate Showcase & WeChat Share Card + Suite 30 PWA/SSR Gate (`2026-12-05 04:26 +08:00`)
+- **Summary:**
+  - Built `ShareAppSheet.tsx` (`"分享给同学 · 手机直达" / "Share & Open on iPhone"`, hydration-safe `useSyncExternalStore` origin) with 3 1-tap copyable links (`Classmate Demo`, `Bedtime Zen /?density=zen`, `Campus Pilot /?pilot=1`) and a 1-tap WeChat Showcase Pitch card wired into `ToolkitSheet.tsx` and `ConnectView.tsx`.
+  - Added **Suite 30** in `web/scripts/verify-api.mjs` validating `/api/health` (`version: "2.5.0"`, `suitesCount: 30`), `/manifest.webmanifest` (`display: "standalone"`), and multi-mode SSR (`/?density=zen`, `/?density=studio`, `/?pilot=1`).
+- **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (25 routes / 23 static pages, exit 0), `node scripts/verify-api.mjs` (**30/30** suites passed), `bash ios-kit/doctor.sh` (`errors=0`), `bash ios-kit/test-shortcut-webhook.sh` (**7/7** live `VERCEL=1`), `VERCEL=1` checks, and live Browser Subagent screenshot verification (`final_step_153.png`: `"Harbor"` header brand, full-width `WeeklyStoryCard` header, `"Tmrw"` heatmap tile, `ShareAppSheet` Escape close — all PASS).

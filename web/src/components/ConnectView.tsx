@@ -19,6 +19,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Share2,
   ShieldCheck,
   SlidersHorizontal,
   Smartphone,
@@ -70,6 +71,7 @@ interface ConnectViewProps {
   onOpenPilotBattery?: () => void;
   onOpenChronotypeQuiz?: () => void;
   onOpenWelcomeGuide?: () => void;
+  onOpenShareApp?: () => void;
   onProfileUpdated: (profile: UserProfile) => void;
   onToggleDormQuietMode?: (next: boolean) => Promise<void>;
   onDeadlinesReplaced: (deadlines: DeadlineItem[]) => void;
@@ -115,6 +117,7 @@ export function ConnectView({
   onOpenPilotBattery,
   onOpenChronotypeQuiz,
   onOpenWelcomeGuide,
+  onOpenShareApp,
   onProfileUpdated,
   onToggleDormQuietMode,
   onDeadlinesReplaced,
@@ -550,7 +553,7 @@ export function ConnectView({
           </p>
         )}
 
-        {onOpenWelcomeGuide && (
+        {(onOpenWelcomeGuide || onOpenShareApp) && (
           <section
             style={{ boxShadow: "var(--card-shadow)" }}
             className="flex flex-wrap items-center justify-between gap-3 rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-3.5"
@@ -558,23 +561,37 @@ export function ConnectView({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
                 <Compass className="h-4 w-4 text-[var(--accent-amber)]" />
-                <span>{t(locale, "新手 30 秒指南", "30s Quick Guide")}</span>
+                <span>{t(locale, "新手指南与分享直达", "Quick Guide & Share")}</span>
               </div>
               <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                 {t(
                   locale,
-                  "三步了解 Canvas 同步、下午小睡与 22:30 自动极简",
-                  "Quick tour of Canvas sync, power naps & 22:30 Bedtime Zen",
+                  "三步了解 Canvas 同步、下午小睡，或复制链接发给同学体验",
+                  "Quick tour of Canvas sync & naps, or share mobile showcase links",
                 )}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={onOpenWelcomeGuide}
-              className="min-h-[36px] shrink-0 rounded-full bg-[var(--accent-amber-soft)] px-3.5 text-xs font-medium text-[var(--accent-amber)] transition-opacity hover:opacity-85"
-            >
-              {t(locale, "新手 30 秒指南", "30s Quick Guide")}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {onOpenWelcomeGuide && (
+                <button
+                  type="button"
+                  onClick={onOpenWelcomeGuide}
+                  className="min-h-[36px] shrink-0 rounded-full bg-[var(--accent-amber-soft)] px-3.5 text-xs font-medium text-[var(--accent-amber)] transition-opacity hover:opacity-85"
+                >
+                  {t(locale, "新手 30 秒指南", "30s Quick Guide")}
+                </button>
+              )}
+              {onOpenShareApp && (
+                <button
+                  type="button"
+                  onClick={onOpenShareApp}
+                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface)]"
+                >
+                  <Share2 className="h-3.5 w-3.5 text-[var(--accent-sage)]" />
+                  <span>{t(locale, "分享给同学", "Share Demo")}</span>
+                </button>
+              )}
+            </div>
           </section>
         )}
 
