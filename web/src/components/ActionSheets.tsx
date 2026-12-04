@@ -614,7 +614,7 @@ function hhmmToMin(hhmm: string): number {
   return ((h || 0) * 60 + (m || 0) + 1440) % 1440;
 }
 
-function playSoftChime() {
+export function playSoftChime() {
   try {
     const AudioCtx =
       window.AudioContext ||

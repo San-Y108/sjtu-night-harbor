@@ -68,6 +68,7 @@ interface TodayViewProps {
   onOpenChronotypeQuiz?: () => void;
   onRefreshCanvas?: () => Promise<void>;
   refreshingCanvas?: boolean;
+  onOpenNapSheet?: () => void;
   onOpenMeTime: () => void;
   onOpenDdlSheet: () => void;
   onOpenMorningSheet: () => void;
@@ -99,6 +100,7 @@ export function TodayView({
   onOpenChronotypeQuiz,
   onRefreshCanvas,
   refreshingCanvas = false,
+  onOpenNapSheet,
   onOpenMeTime,
   onOpenDdlSheet,
   onOpenMorningSheet,
@@ -391,28 +393,52 @@ export function TodayView({
           className="flex flex-wrap items-center justify-between gap-2.5 rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3 text-xs"
         >
           <div className="min-w-0 flex-1">
-            <div className="font-medium text-[var(--accent-sage)]">{napBadgeText}</div>
+            <div className="flex flex-wrap items-center gap-1.5 font-medium text-[var(--accent-sage)]">
+              <span>{napBadgeText}</span>
+              {insights.todayNapLogged && (
+                <span className="rounded-full bg-[var(--accent-sage-soft)] px-2 py-0.5 text-[10px] font-medium tabular-nums text-[var(--accent-sage)]">
+                  {t(
+                    locale,
+                    `今日已补觉 ${insights.todayNapLogged.durationMin}m`,
+                    `Logged ${insights.todayNapLogged.durationMin}m nap today`,
+                  )}
+                </span>
+              )}
+            </div>
             <p className="mt-0.5 truncate text-[11px] text-[var(--text-secondary)]">
               {locale === "en" ? napPlan.reasonEn : napPlan.reasonZh}
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={onOpenCaffeineSheet}
-            className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent-amber-soft)] px-3.5 text-[11px] font-medium text-[var(--accent-amber)] transition-opacity hover:opacity-85"
-          >
-            <Coffee className="h-3.5 w-3.5" />
-            <span>
-              {caffeineLogs.length > 0
-                ? t(
-                    locale,
-                    `咖啡因 ${insights.caffeineImpact.todayTotalMg}mg`,
-                    `Caffeine ${insights.caffeineImpact.todayTotalMg}mg`,
-                  )
-                : t(locale, "记一杯咖啡/奶茶", "+ Log Caffeine")}
-            </span>
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {onOpenNapSheet && (
+              <button
+                type="button"
+                onClick={onOpenNapSheet}
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent-sage-soft)] px-3 text-[11px] font-medium text-[var(--accent-sage)] transition-opacity hover:opacity-85"
+              >
+                <MoonStar className="h-3.5 w-3.5" />
+                <span>{t(locale, "开始小睡", "Start Nap")}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onOpenCaffeineSheet}
+              className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent-amber-soft)] px-3.5 text-[11px] font-medium text-[var(--accent-amber)] transition-opacity hover:opacity-85"
+            >
+              <Coffee className="h-3.5 w-3.5" />
+              <span>
+                {caffeineLogs.length > 0
+                  ? t(
+                      locale,
+                      `咖啡因 ${insights.caffeineImpact.todayTotalMg}mg`,
+                      `Caffeine ${insights.caffeineImpact.todayTotalMg}mg`,
+                    )
+                  : t(locale, "记一杯咖啡/奶茶", "+ Log Caffeine")}
+              </span>
+            </button>
+          </div>
         </div>
 
         {/* 3-Tile Matte Status Strip */}

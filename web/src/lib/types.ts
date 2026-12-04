@@ -588,6 +588,17 @@ export interface ProgressDeltaSummary {
   subtextEn: string;
 }
 
+export type NapDurationOption = 20 | 26 | 90;
+
+export interface NapLogEntry {
+  id: string;
+  date: string; // YYYY-MM-DD (Asia/Shanghai)
+  durationMin: NapDurationOption;
+  coffeeNapUsed: boolean;
+  startedAt: string; // ISO-8601
+  completedAt: string; // ISO-8601
+}
+
 export interface InsightsAnalytics {
   energyCurve: EnergyCurvePoint[];
   energyWindows: EnergyWindowsSummary;
@@ -612,6 +623,7 @@ export interface InsightsAnalytics {
   sleepBanking: SleepBankingPlan;
   progressDelta7d: ProgressDeltaSummary;
   progressDelta14d: ProgressDeltaSummary;
+  todayNapLogged?: NapLogEntry | null;
 }
 
 export type TimeBlockKind =
@@ -688,6 +700,7 @@ export interface SleepStoreSnapshot {
   eveningShutdowns: EveningShutdownLog[];
   morningCheckins: MorningCheckinLog[];
   caffeineLogs?: CaffeineLogEntry[];
+  napLogs?: NapLogEntry[];
   acceptedPlannerBlocks?: TimeBlockRecommendation[];
   experiments?: SelfExperiment[];
   morningDaylightDates?: string[];

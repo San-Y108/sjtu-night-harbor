@@ -11,6 +11,7 @@ import type {
   EveningShutdownLog,
   Locale,
   MorningCheckinLog,
+  NapLogEntry,
   NormalizedSleepSession,
   PilotSurveyEntry,
   SelfExperiment,
@@ -70,6 +71,10 @@ export interface SleepRepository {
   listCaffeineLogs(dateStr?: string): Promise<CaffeineLogEntry[]>;
   addCaffeineLog(entry: CaffeineLogEntry): Promise<CaffeineLogEntry>;
   deleteCaffeineLog(id: string): Promise<boolean>;
+  addNapLog(
+    entry: NapLogEntry,
+    options?: { caffeineEntry?: CaffeineLogEntry; nextSleepDate?: string },
+  ): Promise<NapLogEntry>;
   savePlannerBlocks(
     dateStr: string,
     blocks: TimeBlockRecommendation[],
@@ -153,6 +158,7 @@ export function createInitialSnapshot(
     eveningShutdowns: showcase.eveningShutdowns,
     morningCheckins: showcase.morningCheckins,
     caffeineLogs: showcase.caffeineLogs,
+    napLogs: [],
     acceptedPlannerBlocks: [],
     experiments: showcase.experiments,
     morningDaylightDates: showcase.morningDaylightDates,
@@ -172,6 +178,7 @@ function stripDemoRecords(snap: SleepStoreSnapshot): SleepStoreSnapshot {
     eveningShutdowns: snap.eveningShutdowns.filter((s) => !s.id.startsWith("demo_shd_")),
     morningCheckins: remainingCheckins,
     caffeineLogs: (snap.caffeineLogs ?? []).filter((c) => !c.id.startsWith("demo_")),
+    napLogs: (snap.napLogs ?? []).filter((n) => !n.id.startsWith("demo_")),
     acceptedPlannerBlocks: (snap.acceptedPlannerBlocks ?? []).filter(
       (b) =>
         !b.id.startsWith("demo_") &&
@@ -295,6 +302,9 @@ function mergeShowcaseIntoSnapshot(
     eveningShutdowns: mergedShutdowns,
     morningCheckins: mergedCheckins,
     caffeineLogs: mergedCaffeine,
+    napLogs: options?.applyPresetOverrides
+      ? (cleaned.napLogs ?? [])
+      : (baseSnap.napLogs ?? []),
     acceptedPlannerBlocks: options?.applyPresetOverrides
       ? (cleaned.acceptedPlannerBlocks ?? [])
       : (baseSnap.acceptedPlannerBlocks ?? []),
@@ -397,6 +407,7 @@ export function validateAndNormalizeBackupPayload(
     "eveningShutdowns",
     "morningCheckins",
     "caffeineLogs",
+    "napLogs",
     "acceptedPlannerBlocks",
     "experiments",
     "pilotSurveys",
@@ -441,6 +452,7 @@ export function validateAndNormalizeBackupPayload(
       eveningShutdowns: (snapRaw.eveningShutdowns as EveningShutdownLog[] | undefined) ?? [],
       morningCheckins: (snapRaw.morningCheckins as MorningCheckinLog[] | undefined) ?? [],
       caffeineLogs: (snapRaw.caffeineLogs as CaffeineLogEntry[] | undefined) ?? [],
+      napLogs: (snapRaw.napLogs as NapLogEntry[] | undefined) ?? [],
       acceptedPlannerBlocks:
         (snapRaw.acceptedPlannerBlocks as TimeBlockRecommendation[] | undefined) ?? [],
       experiments: (snapRaw.experiments as SelfExperiment[] | undefined) ?? [],
@@ -485,6 +497,7 @@ function normalizeLoadedSnapshot(
     eveningShutdowns: parsed.eveningShutdowns ?? [],
     morningCheckins: parsed.morningCheckins ?? [],
     caffeineLogs: parsed.caffeineLogs ?? [],
+    napLogs: parsed.napLogs ?? [],
     acceptedPlannerBlocks: parsed.acceptedPlannerBlocks ?? [],
     experiments: parsed.experiments ?? [],
     morningDaylightDates: parsed.morningDaylightDates ?? [],
@@ -983,6 +996,55 @@ class AdapterSleepRepository implements SleepRepository {
     });
   }
 
+  async addNapLog(
+    entry: NapLogEntry,
+    options?: { caffeineEntry?: CaffeineLogEntry; nextSleepDate?: string },
+  ): Promise<NapLogEntry> {
+    return this.runSerialized(async (snap) => {
+      const nextNapLogs = [entry, ...(snap.napLogs ?? []).filter((n) => n.id !== entry.id)].sort(
+        (a, b) => b.completedAt.localeCompare(a.completedAt),
+      );
+
+      let nextCaffeineLogs = snap.caffeineLogs ?? [];
+      if (options?.caffeineEntry) {
+        nextCaffeineLogs = [...nextCaffeineLogs, options.caffeineEntry].sort((a, b) =>
+          a.date === b.date ? a.timeHHmm.localeCompare(b.timeHHmm) : b.date.localeCompare(a.date),
+        );
+      }
+
+      const nextMorningCheckins = snap.morningCheckins.map((c) => {
+        if (c.sleepDate !== entry.date) return c;
+        const tags = new Set(c.tags ?? []);
+        if (tags.has("afternoon_nap")) return c;
+        tags.add("afternoon_nap");
+        return { ...c, tags: Array.from(tags) };
+      });
+
+      const targetShutdownDates = new Set<string>([entry.date]);
+      if (options?.nextSleepDate) {
+        targetShutdownDates.add(options.nextSleepDate);
+      }
+      const nextEveningShutdowns = snap.eveningShutdowns.map((s) => {
+        if (!targetShutdownDates.has(s.sleepDate)) return s;
+        const tags = new Set(s.tags ?? []);
+        if (tags.has("afternoon_nap")) return s;
+        tags.add("afternoon_nap");
+        return { ...s, tags: Array.from(tags) };
+      });
+
+      return {
+        next: {
+          ...snap,
+          napLogs: nextNapLogs,
+          caffeineLogs: nextCaffeineLogs,
+          morningCheckins: nextMorningCheckins,
+          eveningShutdowns: nextEveningShutdowns,
+        },
+        result: entry,
+      };
+    });
+  }
+
   async savePlannerBlocks(
     dateStr: string,
     blocks: TimeBlockRecommendation[],
@@ -1131,6 +1193,9 @@ class AdapterSleepRepository implements SleepRepository {
           caffeineLogs: [...(incoming.caffeineLogs ?? [])].sort((a, b) =>
             a.date === b.date ? a.timeHHmm.localeCompare(b.timeHHmm) : b.date.localeCompare(a.date),
           ),
+          napLogs: [...(incoming.napLogs ?? [])].sort((a, b) =>
+            b.completedAt.localeCompare(a.completedAt),
+          ),
           acceptedPlannerBlocks: [...(incoming.acceptedPlannerBlocks ?? [])],
           experiments: [...(incoming.experiments ?? [])],
           morningDaylightDates: Array.from(new Set(incoming.morningDaylightDates ?? [])).sort(),
@@ -1177,6 +1242,11 @@ class AdapterSleepRepository implements SleepRepository {
         ).sort((a, b) =>
           a.date === b.date ? a.timeHHmm.localeCompare(b.timeHHmm) : b.date.localeCompare(a.date),
         ),
+        napLogs: mergeByKey(
+          snap.napLogs ?? [],
+          incoming.napLogs ?? [],
+          (n) => n.id,
+        ).sort((a, b) => b.completedAt.localeCompare(a.completedAt)),
         acceptedPlannerBlocks: mergeByKey(
           snap.acceptedPlannerBlocks ?? [],
           incoming.acceptedPlannerBlocks ?? [],

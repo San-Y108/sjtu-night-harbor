@@ -21,6 +21,7 @@ import type {
   InsightsAnalytics,
   Locale,
   MorningCheckinLog,
+  NapLogEntry,
   NapPlanSummary,
   PacingAdvice,
   PilotMetricsSummary,
@@ -329,6 +330,23 @@ export function formatMinToHHmm(totalMinutes: number): string {
   const h = Math.floor(wrapped / 60);
   const m = wrapped % 60;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+export function getTodayNapLogs(
+  snapshot: SleepStoreSnapshot,
+  now = new Date(),
+): NapLogEntry[] {
+  const todayStr = getShanghaiDateStr(now);
+  return (snapshot.napLogs ?? [])
+    .filter((n) => n.date === todayStr)
+    .sort((a, b) => b.completedAt.localeCompare(a.completedAt));
+}
+
+export function getTodayLatestNap(
+  snapshot: SleepStoreSnapshot,
+  now = new Date(),
+): NapLogEntry | null {
+  return getTodayNapLogs(snapshot, now)[0] ?? null;
 }
 
 export function getTodayCaffeineLogs(
@@ -775,6 +793,7 @@ function buildEnergyCurveAndWindows(
   sleepDebtHours: number,
   now: Date,
   locale: Locale,
+  todayNapLogged: NapLogEntry | null = null,
 ): { energyCurve: EnergyCurvePoint[]; energyWindows: EnergyWindowsSummary } {
   const wakeH = parseHHmmHours(snapshot.profile.wakeTimeTarget, 7.5);
   const bedH = parseHHmmHours(snapshot.profile.targetBedtime, 23.5);
@@ -827,10 +846,24 @@ function buildEnergyCurveAndWindows(
       raw = 22;
     }
 
+    let finalEnergy = Math.max(10, Math.min(96, raw));
+    if (todayNapLogged && h >= 14 && h <= 17) {
+      const idx = h - 14;
+      const boostProfile =
+        todayNapLogged.durationMin === 90
+          ? [13, 14, 12, 10]
+          : todayNapLogged.coffeeNapUsed
+            ? [12, 13, 11, 9]
+            : todayNapLogged.durationMin === 26
+              ? [11, 11, 10, 8]
+              : [9, 10, 9, 8];
+      finalEnergy = Math.min(100, finalEnergy + (boostProfile[idx] ?? 10));
+    }
+
     energyCurve.push({
       hour: h,
       label: `${String(h).padStart(2, "0")}:00`,
-      energy: Math.max(10, Math.min(96, raw)),
+      energy: finalEnergy,
       zone,
     });
   }
@@ -959,12 +992,15 @@ export function computeInsightsAnalytics(
     };
   });
 
-  // 7-day non-punitive cumulative sleep debt
+  const todayNapLogged = getTodayLatestNap(snapshot, now);
+
+  // 7-day non-punitive cumulative sleep debt, trimmed proportionally if a recovery nap completed today
   const rawDebt = dailySeries.reduce(
     (sum, d) => sum + Math.max(0, d.targetHours - d.sleepHours),
     0,
   );
-  const sleepDebtHours = Math.round(rawDebt * 10) / 10;
+  const napCreditHours = todayNapLogged ? (todayNapLogged.durationMin / 60) * 0.75 : 0;
+  const sleepDebtHours = Math.max(0, Math.round((rawDebt - napCreditHours) * 10) / 10);
   const debtRecoveryTip =
     dailySeries.length === 0
       ? tChoice(
@@ -995,6 +1031,7 @@ export function computeInsightsAnalytics(
     sleepDebtHours,
     now,
     locale,
+    todayNapLogged,
   );
 
   // Cause attribution across recent checkins (falling back to shutdowns only on unlogged dates)
@@ -1189,6 +1226,7 @@ export function computeInsightsAnalytics(
     | "sleepBanking"
     | "progressDelta7d"
     | "progressDelta14d"
+    | "todayNapLogged"
   > = {
     energyCurve,
     energyWindows,
@@ -1216,6 +1254,7 @@ export function computeInsightsAnalytics(
     sleepBanking,
     progressDelta7d,
     progressDelta14d,
+    todayNapLogged,
     weeklyStory: computeWeeklyStory(snapshot, insightsBase),
   };
 }
@@ -1417,6 +1456,7 @@ export function computeWeeklyStory(
     | "sleepBanking"
     | "progressDelta7d"
     | "progressDelta14d"
+    | "todayNapLogged"
   >,
 ): WeeklyStorySummary {
   const recentCheckins = [...snapshot.morningCheckins]

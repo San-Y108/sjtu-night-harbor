@@ -197,12 +197,16 @@ export function computeTagDiscoveries(snapshot: SleepStoreSnapshot): TagDiscover
   }
 
   const daylightSet = new Set(snapshot.morningDaylightDates ?? []);
+  const napDateSet = new Set((snapshot.napLogs ?? []).map((n) => n.date));
   const rows = snapshot.morningCheckins.map((c) => {
     const combined = new Set<DailyLifestyleTag>(
       c.tags && c.tags.length > 0 ? c.tags : (shutdownTagsByDate.get(c.sleepDate) ?? []),
     );
     if (daylightSet.has(c.sleepDate)) {
       combined.add("morning_daylight");
+    }
+    if (napDateSet.has(c.sleepDate)) {
+      combined.add("afternoon_nap");
     }
     return { checkin: c, tags: combined };
   });

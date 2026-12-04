@@ -105,3 +105,10 @@
   - Added `ProgressDeltaSummary` & `computeProgressDelta(snapshot, 7 | 14, now)` inside `web/src/lib/sleep-metrics.ts`, exposing `progressDelta7d` and `progressDelta14d` on `InsightsAnalytics` (earliest vs latest half comparison for bedtime shift, nightly sleep gain, and consistency lift, with compassionate zero-shame copy during finals/crunch spikes).
   - Built `ProgressDeltaCard.tsx` inside `InsightsView.tsx` with a crisp `近 7 天 | 近 14 天` (`7D | 14D`) switcher and calm sage/amber/dusk metric tiles.
 - **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (22 routes, exit 0), `node scripts/verify-api.mjs` (**23/23** suites passed), `VERCEL=1` checks, and Playwright mobile QA (`en/warm-light` `390×844` `Insights` `14D` toggle, **0** console errors, **0** overflow).
+
+## `v1.8.0` — Live Smart Power Nap & Coffee Nap Timer (`2026-12-05 03:33 +08:00`)
+- **Research Basis:** `docs/19b-deep-exploration-wave5.md` §1 (NASA 26m power nap alertness lift, 90m full-cycle deep recovery, and Reyner & Horne 20m Coffee Nap adenosine synergy with pre-15:30 caffeine cutoff guard).
+- **Summary:**
+  - Added `NapLogEntry` & `POST/GET /api/nap/complete` validating `20m / 26m / 90m` naps, automatically tagging `"afternoon_nap"`, appending `100mg` caffeine when `coffeeNapUsed` is true, lifting `14:00–17:00` alertness on `energyCurve` (`+8..+14` pts), and trimming `sleepDebtHours` proportionally.
+  - Built `NapTimerSheet.tsx` launched directly from `#smart-nap-strip` in `TodayView.tsx`: circular SVG timer, pre-15:30 Shanghai Coffee Nap guard, procedural `playSoftChime()` (switching to calm visual pulse under `dormQuietMode`), and 1-tap `Log Completed Nap`.
+- **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (23 routes, exit 0), `node scripts/verify-api.mjs` (**24/24** suites passed), `VERCEL=1` checks, and live Playwright QA (`en/warm-light` `390×844` Nap Timer flow, **0** console errors, **0** overflow).

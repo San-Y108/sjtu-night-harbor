@@ -1867,6 +1867,64 @@ async function runTests(baseUrl, testContext = {}) {
   );
   console.log("✓ 23. 7d vs 14d Baseline-vs-Now Progress Delta Lens verified");
 
+  // 24. Wave 5 Milestone 1 (v1.8.0): Live Smart Power Nap & Coffee Nap Timer (/api/nap/complete)
+  const napDemoRes = await fetch(`${baseUrl}/api/demo?uid=nh_nap_v18`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "load", preset: "ddl_sprinter" }),
+  });
+  assert.equal(napDemoRes.status, 200);
+  const napPreData = await napDemoRes.json();
+  const preNapEnergy15 = napPreData.insights.energyCurve[15].energy;
+  const preNapDebt = napPreData.insights.sleepDebtHours;
+  const preNapCaffeineCount = napPreData.caffeineLogs.length;
+  assert.ok(preNapDebt >= 1, `ddl_sprinter should start with sleepDebtHours >= 1, got ${preNapDebt}`);
+
+  const badNapRes = await fetch(`${baseUrl}/api/nap/complete?uid=nh_nap_v18`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ durationMin: 45 }),
+  });
+  assert.equal(badNapRes.status, 400, "Invalid nap durationMin=45 must return 400");
+
+  const goodNapRes = await fetch(`${baseUrl}/api/nap/complete?uid=nh_nap_v18`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ durationMin: 20, coffeeNapUsed: true }),
+  });
+  assert.equal(goodNapRes.status, 200);
+  const goodNapData = await goodNapRes.json();
+  assert.equal(goodNapData.ok, true);
+  assert.equal(goodNapData.todayNapLogged?.durationMin, 20);
+  assert.equal(goodNapData.todayNapLogged?.coffeeNapUsed, true);
+  assert.equal(
+    goodNapData.caffeineLogs.length,
+    preNapCaffeineCount + 1,
+    "coffeeNapUsed=true must log 100mg pre-nap coffee entry",
+  );
+  const napCoffeeEntry = goodNapData.caffeineLogs.find((c) => c.labelZh === "咖啡小睡前美式");
+  assert.ok(napCoffeeEntry && napCoffeeEntry.mg === 100, "Pre-nap coffee must carry 100mg");
+  const postNapEnergy15 = goodNapData.insights.energyCurve[15].energy;
+  assert.ok(
+    postNapEnergy15 > preNapEnergy15 && postNapEnergy15 <= 100,
+    `Expected energyCurve[15] (${postNapEnergy15}) > preNap (${preNapEnergy15}) and <= 100`,
+  );
+  assert.ok(
+    goodNapData.insights.sleepDebtHours < preNapDebt,
+    `Expected sleepDebtHours (${goodNapData.insights.sleepDebtHours}) < preNapDebt (${preNapDebt})`,
+  );
+  assert.ok(
+    goodNapData.insights.tagDiscoveries.some((t) => t.tag === "afternoon_nap" && t.count >= 2),
+    "Completing a nap must tag today's afternoon_nap for TagDiscoveries (count >= 2 on ddl_sprinter)",
+  );
+
+  const getNapRes = await fetch(`${baseUrl}/api/nap/complete?uid=nh_nap_v18`);
+  assert.equal(getNapRes.status, 200);
+  const getNapData = await getNapRes.json();
+  assert.equal(getNapData.todayNapLogged?.durationMin, 20);
+  assert.ok(getNapData.todayLogs.length >= 1);
+  console.log("✓ 24. Smart Power Nap & Coffee Nap (/api/nap/complete) + Energy Lift verified");
+
   console.log("\nALL API INTEGRATION CHECKS PASSED!\n");
 }
 

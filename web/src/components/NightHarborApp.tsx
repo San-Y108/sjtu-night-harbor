@@ -35,6 +35,7 @@ import { CoachSheet } from "./CoachSheet";
 import { ConnectView } from "./ConnectView";
 import { DormPactSheet } from "./DormPactSheet";
 import { InsightsView } from "./InsightsView";
+import { NapTimerSheet } from "./NapTimerSheet";
 import { PilotBatterySheet } from "./PilotBatterySheet";
 import { RitualSheet } from "./RitualSheet";
 import { SanctuaryBackdrop } from "./SanctuaryBackdrop";
@@ -148,6 +149,7 @@ export function NightHarborApp({
   const [chronotypeQuizOpen, setChronotypeQuizOpen] = useState(false);
   const [recoveryMode, setRecoveryMode] = useState<"breath" | "shuffle">("breath");
   const [refreshingCanvas, setRefreshingCanvas] = useState(false);
+  const [napSheetOpen, setNapSheetOpen] = useState(false);
 
   const [manualPilotControls, setManualPilotControls] = useState(false);
   const pilotFromQuery = useSyncExternalStore(
@@ -813,6 +815,7 @@ export function NightHarborApp({
                   onOpenChronotypeQuiz={() => setChronotypeQuizOpen(true)}
                   onRefreshCanvas={handleRefreshCanvas}
                   refreshingCanvas={refreshingCanvas}
+                  onOpenNapSheet={() => setNapSheetOpen(true)}
                   onOpenMeTime={() => setMeTimeSheetOpen(true)}
                   onOpenDdlSheet={() => setDdlSheetOpen(true)}
                   onOpenMorningSheet={() => setMorningSheetOpen(true)}
@@ -1113,6 +1116,29 @@ export function NightHarborApp({
         insights={insights}
         onSubmitQuiz={async (payload) => {
           await handleProfilePatch(payload);
+        }}
+      />
+
+      <NapTimerSheet
+        key={`nap-sheet-${locale}-${napSheetOpen ? "open" : "closed"}`}
+        open={napSheetOpen}
+        onClose={() => setNapSheetOpen(false)}
+        locale={locale}
+        serverNowIso={serverNowIso}
+        napPlan={insights.napPlan}
+        todayNapLogged={insights.todayNapLogged}
+        dormQuietMode={Boolean(profile.dormQuietMode)}
+        onNapCompleted={({ entry, insights: nextInsights, caffeineLogs: nextCaf }) => {
+          if (nextInsights) setInsights(nextInsights);
+          if (Array.isArray(nextCaf)) setCaffeineLogs(nextCaf);
+          showToast(
+            t(
+              locale,
+              `已记下 ${entry.durationMin} 分钟小睡，下午精力恢复已更新`,
+              `Logged ${entry.durationMin}m nap—afternoon recovery updated`,
+            ),
+          );
+          refreshState();
         }}
       />
     </div>
