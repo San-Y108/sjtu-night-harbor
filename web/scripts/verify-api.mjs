@@ -1749,6 +1749,124 @@ async function runTests(baseUrl, testContext = {}) {
   assert.equal(resetFlowRes.status, 200);
   console.log("✓ 22. Customizable 3-Step Bedtime Flow & Personalized winddown.ics verified");
 
+  // 23. Wave 4 Capstone (v1.7.0): 7d vs 14d Baseline-vs-Now Progress Delta Lens
+  await fetch(`${baseUrl}/api/demo?uid=nh_progress_demo`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "load", preset: "ddl_sprinter" }),
+  });
+  const progSprinterRes = await fetch(`${baseUrl}/api/profile?uid=nh_progress_demo`);
+  assert.equal(progSprinterRes.status, 200);
+  const progSprinterData = await progSprinterRes.json();
+  const spr7 = progSprinterData.insights.progressDelta7d;
+  const spr14 = progSprinterData.insights.progressDelta14d;
+  assert.equal(spr7.windowDays, 7);
+  assert.equal(spr7.hasEnoughData, true);
+  assert.equal(spr7.loggedNights, 7);
+  assert.ok(spr7.delayImprovementMin > 0, `ddl_sprinter 7d delayImprovementMin should be > 0, got ${spr7.delayImprovementMin}`);
+  assert.ok(spr7.sleepHoursDeltaPerNight > 0, `ddl_sprinter 7d sleepHoursDeltaPerNight should be > 0, got ${spr7.sleepHoursDeltaPerNight}`);
+  assert.ok(spr7.consistencyGainPct >= 0 && spr7.consistencyGainPct <= 60);
+  assert.equal(spr14.windowDays, 14);
+  assert.equal(spr14.hasEnoughData, true);
+  assert.ok(spr14.delayImprovementMin > 0);
+
+  const progSteadyRes = await fetch(`${baseUrl}/api/demo?uid=nh_progress_demo`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "load", preset: "steady_recovery" }),
+  });
+  assert.equal(progSteadyRes.status, 200);
+  const progSteadyData = await progSteadyRes.json();
+  assert.equal(progSteadyData.insights.progressDelta7d.hasEnoughData, true);
+  assert.ok(progSteadyData.insights.progressDelta7d.delayImprovementMin > 0);
+  assert.ok(progSteadyData.insights.progressDelta7d.consistencyGainPct > 0);
+
+  // Insufficient (< 4 nights) encouraging state & 7d vs 14d distinct window split
+  await fetch(`${baseUrl}/api/demo?uid=nh_progress_v17`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "clear" }),
+  });
+  const emptyProgRes = await fetch(`${baseUrl}/api/profile?uid=nh_progress_v17`);
+  const emptyProgData = await emptyProgRes.json();
+  assert.equal(emptyProgData.insights.progressDelta7d.hasEnoughData, false);
+  assert.equal(emptyProgData.insights.progressDelta7d.loggedNights, 0);
+  assert.equal(emptyProgData.insights.progressDelta7d.delayImprovementMin, null);
+  assert.ok(emptyProgData.insights.progressDelta7d.subtextZh.includes("再记几天就会生成对比"));
+
+  const shDateStrOffset = (deltaDays) => {
+    const d = new Date(Date.now() + deltaDays * 24 * 3600 * 1000 + 8 * 3600 * 1000);
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+  };
+  const logNightOffset = async (uid, offsetDays, bedHHmm, totalSleepMin) => {
+    const sleepDate = shDateStrOffset(offsetDays);
+    const actualBedDate = bedHHmm >= "18:00" ? shDateStrOffset(offsetDays - 1) : sleepDate;
+    const res = await fetch(`${baseUrl}/api/morning/checkin?uid=${uid}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sleepDate,
+        intendedBedtime: "23:30",
+        actualBedtime: `${actualBedDate}T${bedHHmm}:00+08:00`,
+        wakeTime: `${sleepDate}T07:30:00+08:00`,
+        sleepOnsetLatencyMin: 15,
+        totalSleepMin,
+        sqsScore: 7,
+        morningEnergy: 4,
+      }),
+    });
+    assert.equal(res.status, 201);
+  };
+
+  // Log 5 earlier nights (-12..-8: 00:50 = +80m delay, 330m sleep) + 5 recent nights (-4..0: +40m..+10m, 430m sleep)
+  for (const offset of [-12, -11, -10, -9, -8]) {
+    await logNightOffset("nh_progress_v17", offset, "00:50", 330);
+  }
+  await logNightOffset("nh_progress_v17", -4, "00:10", 410);
+  await logNightOffset("nh_progress_v17", -3, "00:05", 420);
+  // Check intermediate < 4 nights in 7d (2 nights) vs >= 4 nights in 14d (7 nights)
+  const midProgRes = await fetch(`${baseUrl}/api/profile?uid=nh_progress_v17`);
+  const midProgData = await midProgRes.json();
+  assert.equal(midProgData.insights.progressDelta7d.hasEnoughData, false);
+  assert.equal(midProgData.insights.progressDelta7d.loggedNights, 2);
+  assert.equal(midProgData.insights.progressDelta14d.hasEnoughData, true);
+  assert.equal(midProgData.insights.progressDelta14d.loggedNights, 7);
+
+  await logNightOffset("nh_progress_v17", -2, "23:50", 435);
+  await logNightOffset("nh_progress_v17", -1, "23:45", 445);
+  await logNightOffset("nh_progress_v17", 0, "23:40", 450);
+
+  const fullProgRes = await fetch(`${baseUrl}/api/profile?uid=nh_progress_v17`);
+  const fullProgData = await fullProgRes.json();
+  assert.equal(fullProgData.insights.progressDelta7d.hasEnoughData, true);
+  assert.equal(fullProgData.insights.progressDelta7d.loggedNights, 5);
+  assert.equal(fullProgData.insights.progressDelta14d.loggedNights, 10);
+  assert.ok(
+    fullProgData.insights.progressDelta14d.delayImprovementMin >
+      fullProgData.insights.progressDelta7d.delayImprovementMin,
+    "14d window should show larger early-to-now gain than 7d window",
+  );
+
+  // Crunch-week negative delta -> compassionate zero-shame copy
+  await fetch(`${baseUrl}/api/demo?uid=nh_progress_crunch`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "clear" }),
+  });
+  await logNightOffset("nh_progress_crunch", -3, "23:35", 460);
+  await logNightOffset("nh_progress_crunch", -2, "23:40", 450);
+  await logNightOffset("nh_progress_crunch", -1, "00:50", 350);
+  await logNightOffset("nh_progress_crunch", 0, "01:05", 330);
+  const crunchProgRes = await fetch(`${baseUrl}/api/profile?uid=nh_progress_crunch`);
+  const crunchProgData = await crunchProgRes.json();
+  assert.equal(crunchProgData.insights.progressDelta7d.hasEnoughData, true);
+  assert.ok(crunchProgData.insights.progressDelta7d.delayImprovementMin < 0);
+  assert.ok(
+    crunchProgData.insights.progressDelta7d.headlineZh.includes("赶工高压周"),
+    `Expected compassionate crunch copy, got: ${crunchProgData.insights.progressDelta7d.headlineZh}`,
+  );
+  console.log("✓ 23. 7d vs 14d Baseline-vs-Now Progress Delta Lens verified");
+
   console.log("\nALL API INTEGRATION CHECKS PASSED!\n");
 }
 

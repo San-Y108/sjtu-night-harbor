@@ -14,6 +14,7 @@ import { CauseBreakdownCard } from "./CauseBreakdownCard";
 import { EarlyClassComparisonCard } from "./EarlyClassComparisonCard";
 import { ExperimentLabCard } from "./ExperimentLabCard";
 import { PersonaSwitcher } from "./PersonaSwitcher";
+import { ProgressDeltaCard } from "./ProgressDeltaCard";
 import { SemesterHeatmapCard } from "./SemesterHeatmapCard";
 import { SleepDebtChart } from "./SleepDebtChart";
 import { WearableStageCard } from "./WearableStageCard";
@@ -135,8 +136,16 @@ export function InsightsView({
         </div>
       </div>
 
-      {/* 2-Column Bento Charts + Weekly Story + What-If Simulator */}
+      {/* 2-Column Bento Charts + Progress Delta + Weekly Story + What-If Simulator */}
       <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-2">
+        {insights.progressDelta7d && insights.progressDelta14d && (
+          <ProgressDeltaCard
+            progress7d={insights.progressDelta7d}
+            progress14d={insights.progressDelta14d}
+            locale={locale}
+          />
+        )}
+
         <WeeklyStoryCard weeklyStory={insights.weeklyStory} locale={locale} />
 
         {insights.fourteenDayHeatmap && insights.sleepBanking && (

@@ -24,6 +24,7 @@ import type {
   NapPlanSummary,
   PacingAdvice,
   PilotMetricsSummary,
+  ProgressDeltaSummary,
   RootCauseTag,
   SleepCycleOption,
   SleepStoreSnapshot,
@@ -1175,6 +1176,8 @@ export function computeInsightsAnalytics(
     now,
     sleepDebtHours,
   );
+  const progressDelta7d = computeProgressDelta(snapshot, 7, now);
+  const progressDelta14d = computeProgressDelta(snapshot, 14, now);
 
   const insightsBase: Omit<
     InsightsAnalytics,
@@ -1184,6 +1187,8 @@ export function computeInsightsAnalytics(
     | "circadianLifestyleWindows"
     | "fourteenDayHeatmap"
     | "sleepBanking"
+    | "progressDelta7d"
+    | "progressDelta14d"
   > = {
     energyCurve,
     energyWindows,
@@ -1209,7 +1214,151 @@ export function computeInsightsAnalytics(
     circadianLifestyleWindows,
     fourteenDayHeatmap,
     sleepBanking,
+    progressDelta7d,
+    progressDelta14d,
     weeklyStory: computeWeeklyStory(snapshot, insightsBase),
+  };
+}
+
+function calcArrayMean(values: number[]): number {
+  if (values.length === 0) return 0;
+  return values.reduce((sum, v) => sum + v, 0) / values.length;
+}
+
+function calcArrayStdDev(values: number[]): number {
+  if (values.length < 2) return 0;
+  const mean = calcArrayMean(values);
+  const variance = values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / values.length;
+  return Math.sqrt(variance);
+}
+
+function calcArrayRms(values: number[]): number {
+  if (values.length === 0) return 0;
+  return Math.sqrt(values.reduce((sum, v) => sum + v * v, 0) / values.length);
+}
+
+/**
+ * Baseline-vs-Now progress delta lens over a 7-day or 14-day rolling window.
+ * Splits logged nights into early half vs. recent half with compassionate framing.
+ */
+export function computeProgressDelta(
+  snapshot: SleepStoreSnapshot,
+  windowDays: 7 | 14,
+  now = new Date(),
+): ProgressDeltaSummary {
+  const todayNoonMs = Date.parse(`${getShanghaiDateStr(now)}T12:00:00+08:00`);
+  const cutoffStr = getShanghaiDateStr(
+    new Date(todayNoonMs - (windowDays - 1) * 24 * 3600 * 1000),
+  );
+
+  const windowLogs = [...snapshot.morningCheckins]
+    .filter((c) => c.sleepDate >= cutoffStr)
+    .sort((a, b) => a.sleepDate.localeCompare(b.sleepDate))
+    .slice(-windowDays);
+
+  const loggedNights = windowLogs.length;
+
+  if (loggedNights < 4) {
+    const remaining = 4 - loggedNights;
+    return {
+      windowDays,
+      hasEnoughData: false,
+      loggedNights,
+      earlyPeriodAvgDelayMin: null,
+      recentPeriodAvgDelayMin: null,
+      delayImprovementMin: null,
+      sleepHoursDeltaPerNight: null,
+      consistencyGainPct: null,
+      headlineZh:
+        loggedNights === 0
+          ? "开始晨间轻记录后，这里会对比你的入睡变化"
+          : `近 ${windowDays} 天已记 ${loggedNights} 晚，再记 ${remaining} 晚解锁对比`,
+      headlineEn:
+        loggedNights === 0
+          ? "Log a few mornings to compare your early vs. recent rhythm"
+          : `${loggedNights} night${loggedNights > 1 ? "s" : ""} logged in ${windowDays}d—${remaining} more to unlock comparison`,
+      subtextZh: "再记几天就会生成对比；漏记一晚也没关系，夜泊不设连续打卡压力。",
+      subtextEn: "A few more check-ins will generate your comparison—missing a night never resets progress.",
+    };
+  }
+
+  const splitIdx = Math.floor(loggedNights / 2);
+  const early = windowLogs.slice(0, splitIdx);
+  const recent = windowLogs.slice(splitIdx);
+
+  const earlyDelays = early.map((c) => c.bedtimeDelayGapMin);
+  const recentDelays = recent.map((c) => c.bedtimeDelayGapMin);
+  const earlyAvgDelay = calcArrayMean(earlyDelays);
+  const recentAvgDelay = calcArrayMean(recentDelays);
+
+  const earlyPeriodAvgDelayMin = Math.round(earlyAvgDelay);
+  const recentPeriodAvgDelayMin = Math.round(recentAvgDelay);
+  const delayImprovementMin = Math.round(earlyAvgDelay - recentAvgDelay);
+
+  const earlyAvgHours = calcArrayMean(early.map((c) => c.totalSleepMin / 60));
+  const recentAvgHours = calcArrayMean(recent.map((c) => c.totalSleepMin / 60));
+  const sleepHoursDeltaPerNight = Math.round((recentAvgHours - earlyAvgHours) * 10) / 10;
+
+  const earlySd = calcArrayStdDev(earlyDelays);
+  const recentSd = calcArrayStdDev(recentDelays);
+  const earlyRms = calcArrayRms(earlyDelays);
+  const recentRms = calcArrayRms(recentDelays);
+
+  let rawConsistencyPct = 0;
+  if (earlySd > recentSd && earlySd >= 4) {
+    rawConsistencyPct = ((earlySd - recentSd) / earlySd) * 100;
+  } else if (delayImprovementMin > 0 && earlyRms > recentRms && earlyRms >= 5) {
+    rawConsistencyPct = ((earlyRms - recentRms) / earlyRms) * 100;
+  }
+  const consistencyGainPct = Math.max(0, Math.min(60, Math.round(rawConsistencyPct)));
+
+  let headlineZh: string;
+  let headlineEn: string;
+  let subtextZh: string;
+  let subtextEn: string;
+
+  if (delayImprovementMin > 0) {
+    headlineZh = `近 ${windowDays} 天后半段比前半段早睡了 ${delayImprovementMin} 分钟`;
+    headlineEn = `Sleeping ${delayImprovementMin} min earlier over the second half of this ${windowDays}d lens`;
+    if (sleepHoursDeltaPerNight > 0) {
+      subtextZh = `平均每晚多睡 +${sleepHoursDeltaPerNight} 小时，规律度提升 +${consistencyGainPct}%。`;
+      subtextEn = `Averaging +${sleepHoursDeltaPerNight}h more sleep per night with +${consistencyGainPct}% steadier timing.`;
+    } else {
+      subtextZh = `入睡时间更贴近目标，节律规律度提升 +${consistencyGainPct}%。`;
+      subtextEn = `Lights-out is landing closer to target with +${consistencyGainPct}% steadier rhythm.`;
+    }
+  } else if (delayImprovementMin === 0) {
+    headlineZh = `近 ${windowDays} 天入睡节奏保持平稳`;
+    headlineEn = `Bedtime rhythm stayed steady across this ${windowDays}d window`;
+    subtextZh =
+      sleepHoursDeltaPerNight > 0
+        ? `平均每晚多睡 +${sleepHoursDeltaPerNight} 小时，规律度保持平稳。`
+        : "作息节奏保持在舒服的波动区间，继续按睡前 3 步轻放空就好。";
+    subtextEn =
+      sleepHoursDeltaPerNight > 0
+        ? `Averaging +${sleepHoursDeltaPerNight}h more sleep per night on a steady anchor.`
+        : "Your rhythm stayed steady—keep leaning on your gentle 3-step wind-down.";
+  } else {
+    headlineZh = "最近处于赶工高压周，规律度仍在可控范围，先稳住今晚核心睡眠";
+    headlineEn = "Heavy deadline stretch lately—your rhythm stays manageable; protect tonight's core sleep first";
+    const recentLag = Math.max(0, recentPeriodAvgDelayMin);
+    subtextZh = `近半段平均比目标晚 ${recentLag} 分钟，今晚先停靠 1 件明日首要事，早点歇一歇。`;
+    subtextEn = `Recent nights averaged ${recentLag}m past target—park 1 top priority for tomorrow and rest cleanly tonight.`;
+  }
+
+  return {
+    windowDays,
+    hasEnoughData: true,
+    loggedNights,
+    earlyPeriodAvgDelayMin,
+    recentPeriodAvgDelayMin,
+    delayImprovementMin,
+    sleepHoursDeltaPerNight,
+    consistencyGainPct,
+    headlineZh,
+    headlineEn,
+    subtextZh,
+    subtextEn,
   };
 }
 
@@ -1266,6 +1415,8 @@ export function computeWeeklyStory(
     | "circadianLifestyleWindows"
     | "fourteenDayHeatmap"
     | "sleepBanking"
+    | "progressDelta7d"
+    | "progressDelta14d"
   >,
 ): WeeklyStorySummary {
   const recentCheckins = [...snapshot.morningCheckins]

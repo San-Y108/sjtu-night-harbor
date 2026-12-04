@@ -573,6 +573,21 @@ export interface SleepBankingPlan {
   detailEn: string;
 }
 
+export interface ProgressDeltaSummary {
+  windowDays: 7 | 14;
+  hasEnoughData: boolean; // true when >= 4 logged nights exist in window
+  loggedNights: number;
+  earlyPeriodAvgDelayMin: number | null;
+  recentPeriodAvgDelayMin: number | null;
+  delayImprovementMin: number | null; // positive = sleeping earlier now
+  sleepHoursDeltaPerNight: number | null;
+  consistencyGainPct: number | null;
+  headlineZh: string;
+  headlineEn: string;
+  subtextZh: string;
+  subtextEn: string;
+}
+
 export interface InsightsAnalytics {
   energyCurve: EnergyCurvePoint[];
   energyWindows: EnergyWindowsSummary;
@@ -595,6 +610,8 @@ export interface InsightsAnalytics {
   circadianLifestyleWindows: CircadianLifestyleWindows;
   fourteenDayHeatmap: FourteenDayRiskCell[];
   sleepBanking: SleepBankingPlan;
+  progressDelta7d: ProgressDeltaSummary;
+  progressDelta14d: ProgressDeltaSummary;
 }
 
 export type TimeBlockKind =

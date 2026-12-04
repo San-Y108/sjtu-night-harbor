@@ -98,3 +98,10 @@
   - Added `web/src/lib/bedtime-flow.ts` (`BEDTIME_FLOW_CATALOG`: `park_ddl`, `me_time`, `sound_mixer`, `sigh_breath`, `mind_shuffle`, `dim_lights`), strict `1..3` unique validation in `POST /api/profile`, and dynamic checklist injection into `GET /api/calendar/winddown.ics` (plus `finalsMode` anchor notes).
   - Upgraded `BedtimeZenView.tsx` to execute the user's chosen 1–3 steps sequentially with progress dots (`<= 3` primary interactive buttons), added `"自定义我的睡前 3 步"` selector in `ConnectView.tsx`, and added hydration-safe 1-tap `↻ Sync` Canvas refresh button on `TodayView.tsx` when browser `localStorage` holds `nh_sjtu_canvas_token` or `.ics` URL is configured.
 - **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (22 routes, exit 0), `node scripts/verify-api.mjs` (**22/22** suites passed), `VERCEL=1` checks (`winddown.ics` + `?density=zen`), and Playwright QA (Zen 3-step advance + 0 console errors + 0 overflow).
+
+## `v1.7.0` — 7d vs 14d Baseline-vs-Now Progress Delta Lens (`2026-12-05 03:24 +08:00`)
+- **Research Basis:** `docs/19-deep-exploration-wave4.md` §4 (non-punitive momentum tracking comparing early-window vs recent-window check-ins).
+- **Summary:**
+  - Added `ProgressDeltaSummary` & `computeProgressDelta(snapshot, 7 | 14, now)` inside `web/src/lib/sleep-metrics.ts`, exposing `progressDelta7d` and `progressDelta14d` on `InsightsAnalytics` (earliest vs latest half comparison for bedtime shift, nightly sleep gain, and consistency lift, with compassionate zero-shame copy during finals/crunch spikes).
+  - Built `ProgressDeltaCard.tsx` inside `InsightsView.tsx` with a crisp `近 7 天 | 近 14 天` (`7D | 14D`) switcher and calm sage/amber/dusk metric tiles.
+- **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (22 routes, exit 0), `node scripts/verify-api.mjs` (**23/23** suites passed), `VERCEL=1` checks, and Playwright mobile QA (`en/warm-light` `390×844` `Insights` `14D` toggle, **0** console errors, **0** overflow).
