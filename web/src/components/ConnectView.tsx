@@ -140,6 +140,8 @@ export function ConnectView({
   const [tokenDraft, setTokenDraft] = useState<string | null>(null);
   const [showToken, setShowToken] = useState(false);
   const [syncingCanvasApi, setSyncingCanvasApi] = useState(false);
+  const [testingCanvasApi, setTestingCanvasApi] = useState(false);
+  const [dryRunNote, setDryRunNote] = useState<string | null>(null);
   const [highlightIcsFallback, setHighlightIcsFallback] = useState(false);
   const [icsUrl, setIcsUrl] = useState(profile.canvasIcsUrl || "");
   const [syncingDela, setSyncingDela] = useState(false);
@@ -267,7 +269,7 @@ export function ConnectView({
     }
   };
 
-  const handleSyncCanvasApi = async () => {
+  const runCanvasApiSync = async (dryRun: boolean) => {
     const trimmed = canvasToken.trim();
     if (!trimmed) {
       setErrorMsg(
@@ -279,9 +281,14 @@ export function ConnectView({
       );
       return;
     }
-    setSyncingCanvasApi(true);
+    if (dryRun) {
+      setTestingCanvasApi(true);
+    } else {
+      setSyncingCanvasApi(true);
+    }
     setErrorMsg(null);
     setStatusMsg(null);
+    setDryRunNote(null);
     setHighlightIcsFallback(false);
     setStoredCanvasToken(trimmed);
     try {
@@ -291,15 +298,36 @@ export function ConnectView({
           "Content-Type": "application/json",
           "x-canvas-token": trimmed,
         },
-        body: JSON.stringify({ mode: "canvas_api" }),
+        body: JSON.stringify(
+          dryRun ? { mode: "canvas_api", dryRun: true } : { mode: "canvas_api" },
+        ),
       });
       const data = await res.json();
       if (!res.ok) {
         if (res.status === 502 || data.fallbackSuggested === "ics") {
           setHighlightIcsFallback(true);
         }
-        throw new Error(data.error || t(locale, "Canvas API 同步失败", "Canvas API sync failed"));
+        throw new Error(
+          data.error ||
+            t(
+              locale,
+              dryRun ? "Canvas 连通性测试失败" : "Canvas API 同步失败",
+              dryRun ? "Canvas token check failed" : "Canvas API sync failed",
+            ),
+        );
       }
+
+      if (dryRun) {
+        const previewMsg = t(
+          locale,
+          `连通成功：发现 ${data.coursesCount ?? 0} 门在修课程、${data.openCount ?? 0} 项待办作业，点击左侧「同步」即可正式导入`,
+          `Token valid: found ${data.coursesCount ?? 0} active courses and ${data.openCount ?? 0} open tasks—tap Sync to import`,
+        );
+        setDryRunNote(previewMsg);
+        setStatusMsg(previewMsg);
+        return;
+      }
+
       if (onCanvasSynced) {
         onCanvasSynced({
           deadlines: data.deadlines || [],
@@ -330,10 +358,16 @@ export function ConnectView({
       );
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : t(locale, "Canvas API 同步失败", "Canvas API sync failed"),
+        err instanceof Error
+          ? err.message
+          : t(locale, "Canvas API 同步失败", "Canvas API sync failed"),
       );
     } finally {
-      setSyncingCanvasApi(false);
+      if (dryRun) {
+        setTestingCanvasApi(false);
+      } else {
+        setSyncingCanvasApi(false);
+      }
     }
   };
 
@@ -1071,19 +1105,43 @@ export function ConnectView({
             )}
           </div>
 
-          <button
-            type="button"
-            disabled={syncingCanvasApi}
-            onClick={handleSyncCanvasApi}
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[var(--accent-amber)] text-xs font-semibold text-[var(--accent-amber-ink)] transition-opacity hover:opacity-90 disabled:opacity-60"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${syncingCanvasApi ? "animate-spin" : ""}`} />
-            <span>
-              {syncingCanvasApi
-                ? t(locale, "正在同步 Canvas...", "Syncing Canvas...")
-                : t(locale, "同步 Canvas 作业与日程", "Sync Canvas Tasks & Events")}
-            </span>
-          </button>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <button
+              type="button"
+              disabled={syncingCanvasApi || testingCanvasApi}
+              onClick={() => runCanvasApiSync(false)}
+              className="flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full bg-[var(--accent-amber)] px-4 text-xs font-semibold text-[var(--accent-amber-ink)] transition-opacity hover:opacity-90 disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${syncingCanvasApi ? "animate-spin" : ""}`} />
+              <span>
+                {syncingCanvasApi
+                  ? t(locale, "正在同步 Canvas...", "Syncing Canvas...")
+                  : t(locale, "同步 Canvas 作业与日程", "Sync Canvas Tasks & Events")}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={syncingCanvasApi || testingCanvasApi}
+              onClick={() => runCanvasApiSync(true)}
+              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface)] disabled:opacity-60"
+            >
+              <ShieldCheck
+                className={`h-3.5 w-3.5 text-[var(--accent-sage)] ${testingCanvasApi ? "animate-pulse" : ""}`}
+              />
+              <span>
+                {testingCanvasApi
+                  ? t(locale, "测试中...", "Testing...")
+                  : t(locale, "仅测试连通性", "Test Token")}
+              </span>
+            </button>
+          </div>
+
+          {dryRunNote && (
+            <p className="rounded-2xl bg-[var(--accent-sage-soft)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--accent-sage)]">
+              {dryRunNote}
+            </p>
+          )}
 
           {/* .ics Feed Fallback & Sample Tasks */}
           <div

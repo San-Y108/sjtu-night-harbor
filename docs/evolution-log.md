@@ -151,3 +151,11 @@
   - Added 1-tap `Print / PDF` (`window.print()`) trigger inside `WeeklyStoryCard.tsx` backed by `@media print` styling.
   - Added **Suite 28** in `web/scripts/verify-api.mjs` verifying a complete end-to-end student day lifecycle (`clear` -> `profile` -> `morning` -> `caffeine` -> `nap` -> `deadline` -> `planner` -> `evening` -> `experiment` -> `coach` -> `weekly-markdown` -> `export/backup` -> `clear` -> `import/backup replace` lossless roundtrip) + bumped `/api/health` to `2.3.0`.
 - **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (25 routes / 23 static pages, exit 0), `node scripts/verify-api.mjs` (**28/28** suites passed), `VERCEL=1` checks, and desktop `1280×800` Playwright QA (`key2Insights: true`, `hasPrintBtn: true`, `keyTToolkit: true`, `keyZZen: true`, **0** console errors, **0** overflow).
+
+## `v2.4.0` — Safe 1-Tap SJTU Canvas Token Dry-Run Connectivity Test & Master Chronicle (`2026-12-05 04:16 +08:00`)
+- **Summary:**
+  - Added non-destructive `dryRun?: boolean` mode to `POST /api/canvas/sync` (`canvas_api`), verifying `Authorization: Bearer <token>` against `oc.sjtu.edu.cn` and counting active courses/tasks/archived skips **without** mutating store or clearing demo showcase data (`isDemoMode === true` preserved).
+  - Added `"仅测试连通性"` / `"Test Token"` button in `ConnectView.tsx` displaying live dry-run preview counts right before committing a sync.
+  - Authored comprehensive Master Chronicle [`docs/20-product-evolution-chronicle.md`](file:///Users/yanshuo/Desktop/syl睡眠项目/docs/20-product-evolution-chronicle.md) summarizing the full 21-tag evolution arc (`v0.4.0` → `v2.4.0`).
+  - Bumped `GET /api/health` to `version: "2.4.0"`.
+- **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (25 routes / 23 static pages, exit 0), `node scripts/verify-api.mjs` (**29/29** suites passed including Suite 29), `bash ios-kit/doctor.sh` (`errors=0`), `bash ios-kit/test-shortcut-webhook.sh` (**7/7** live `VERCEL=1` checks), `VERCEL=1` checks, and live Playwright dry-run test (`dryRunPreviewShown: true`, **0** console errors, **0** overflow).

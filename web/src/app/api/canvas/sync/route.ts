@@ -20,6 +20,7 @@ export async function POST(request: NextRequest) {
       icsUrl?: string;
       useDemo?: boolean;
       canvasToken?: string;
+      dryRun?: boolean;
     };
 
     const repo = getSleepRepository(visitor.userId);
@@ -32,8 +33,36 @@ export async function POST(request: NextRequest) {
     const rawBodyToken = typeof body.canvasToken === "string" ? body.canvasToken.trim() : "";
     const canvasToken = rawHeaderToken || rawBodyToken;
 
+    if (body.dryRun === true && !canvasToken) {
+      return attachVisitorCookie(
+        NextResponse.json(
+          { error: "请先输入 SJTU Canvas 个人访问令牌再测试连接 / Enter your Canvas token first to test connectivity." },
+          { status: 400 },
+        ),
+        visitor,
+      );
+    }
+
     if (canvasToken) {
       const synced = await syncSjtuCanvasWithToken(canvasToken, now, locale);
+      const openCount = synced.deadlines.filter((d) => d.status !== "done").length;
+
+      if (body.dryRun === true) {
+        return attachVisitorCookie(
+          NextResponse.json({
+            ok: true,
+            dryRun: true,
+            mode: "canvas_api",
+            coursesCount: synced.coursesCount,
+            count: synced.deadlines.length,
+            openCount,
+            lessonsCount: synced.lessons.length,
+            skippedArchivedCourses: synced.skippedArchivedCourses,
+          }),
+          visitor,
+        );
+      }
+
       const syncedAt = now.toISOString();
       const replaced = await repo.replaceCanvasApiData({
         items: synced.deadlines,
@@ -47,14 +76,14 @@ export async function POST(request: NextRequest) {
       const snapshot = localizeSnapshotForLocale(rawSnapshot, locale, now);
       const insights = computeInsightsAnalytics(snapshot, now, locale);
       const plannerBlocks = buildTomorrowTimeBlocks(snapshot, now, locale);
-      const openCount = replaced.deadlines.filter((d) => d.status !== "done").length;
+      const savedOpenCount = replaced.deadlines.filter((d) => d.status !== "done").length;
 
       return attachVisitorCookie(
         NextResponse.json({
           mode: "canvas_api",
           notModified: false,
           count: synced.deadlines.length,
-          openCount,
+          openCount: savedOpenCount,
           coursesCount: synced.coursesCount,
           lessonsCount: synced.lessons.length,
           skippedArchivedCourses: synced.skippedArchivedCourses,

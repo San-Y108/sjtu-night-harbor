@@ -1931,7 +1931,7 @@ async function runTests(baseUrl, testContext = {}) {
   const healthData = await healthRes.json();
   assert.equal(healthData.ok, true);
   assert.equal(healthData.service, "night-harbor");
-  assert.equal(healthData.version, "2.3.0");
+  assert.equal(healthData.version, "2.4.0");
   assert.ok(healthData.runtime === "local" || healthData.runtime === "vercel");
   assert.ok(
     ["upstash_redis", "tmp_ephemeral", "local_json"].includes(healthData.persistence),
@@ -2202,6 +2202,72 @@ async function runTests(baseUrl, testContext = {}) {
   });
   assert.equal(e2eDemoRestore.status, 200);
   console.log("✓ 28. Full Real-Student Day Lifecycle & Lossless Backup Roundtrip verified");
+
+  // 29. v2.4.0: Safe 1-Tap SJTU Canvas Token Dry-Run Connectivity Test (dryRun: true)
+  const dryRunUid = "nh_dryrun_v24";
+  const dryDemoRes = await fetch(`${baseUrl}/api/demo?uid=${dryRunUid}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "load", preset: "ddl_sprinter" }),
+  });
+  assert.equal(dryDemoRes.status, 200);
+  const dryDemoData = await dryDemoRes.json();
+  assert.equal(dryDemoData.profile.isDemoMode, true);
+  const initialDemoDeadlineIds = dryDemoData.deadlines.map((d) => d.id);
+
+  if (testContext.mockCanvas) {
+    const { validToken } = testContext.mockCanvas;
+
+    const noTokDryRes = await fetch(`${baseUrl}/api/canvas/sync?uid=${dryRunUid}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dryRun: true }),
+    });
+    assert.equal(noTokDryRes.status, 400, "dryRun without token must return 400");
+
+    const badDryRes = await fetch(`${baseUrl}/api/canvas/sync?uid=${dryRunUid}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-canvas-token": "invalid-token" },
+      body: JSON.stringify({ dryRun: true }),
+    });
+    assert.equal(badDryRes.status, 401);
+
+    const dryRes = await fetch(`${baseUrl}/api/canvas/sync?uid=${dryRunUid}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-canvas-token": validToken },
+      body: JSON.stringify({ dryRun: true }),
+    });
+    assert.equal(dryRes.status, 200);
+    const dryData = await dryRes.json();
+    assert.equal(dryData.ok, true);
+    assert.equal(dryData.dryRun, true);
+    assert.equal(dryData.mode, "canvas_api");
+    assert.ok(dryData.coursesCount >= 1);
+    assert.ok(dryData.openCount >= 1);
+    assert.ok(dryData.count >= 1);
+    assert.ok(dryData.lessonsCount >= 1);
+
+    // Ensure zero store mutations occurred
+    const afterDryProfRes = await fetch(`${baseUrl}/api/profile?uid=${dryRunUid}`);
+    assert.equal(afterDryProfRes.status, 200);
+    const afterDryProfData = await afterDryProfRes.json();
+    assert.equal(afterDryProfData.profile.isDemoMode, true, "dryRun must NOT flip isDemoMode");
+    const afterDryDdlRes = await fetch(`${baseUrl}/api/canvas/deadlines?uid=${dryRunUid}`);
+    assert.equal(afterDryDdlRes.status, 200);
+    const afterDryDdlData = await afterDryDdlRes.json();
+    assert.deepEqual(
+      afterDryDdlData.deadlines.map((d) => d.id),
+      initialDemoDeadlineIds,
+      "dryRun must NOT replace or mutate demo deadlines",
+    );
+
+    if (testContext.storeDir) {
+      const rawDryStore = await readFile(path.join(testContext.storeDir, `${dryRunUid}.json`), "utf-8");
+      assert.equal(rawDryStore.includes(validToken), false, "dryRun must NEVER persist Canvas token");
+      assert.equal(rawDryStore.includes("canvasToken"), false);
+    }
+  }
+  console.log("✓ 29. Safe 1-Tap SJTU Canvas Token Dry-Run (dryRun: true + zero store mutation) & Health v2.4.0 verified");
 
   console.log("\nALL API INTEGRATION CHECKS PASSED!\n");
 }
