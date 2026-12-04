@@ -67,3 +67,11 @@
   - Built `GET /api/export/backup` (token redacted by default, zero Canvas token) & `POST /api/import/backup` (`merge` / `replace` with strict schema validation and active `nh_uid`/`shortcutToken` preservation) + UI in `ConnectView.tsx`.
   - Updated `docs/08-iphone-shortcuts-and-canvas-guide.md` and `ios-kit/test-shortcut-webhook.sh` with **Shortcut #3 (`Bedtime Auto-Dim & Zen Launch` -> `/?density=zen`)** and **Shortcut #4 (`2s 1-Tap Caffeine Quick Log` -> `POST /api/caffeine?uid=...`)**.
 - **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (21 routes, exit 0), `node scripts/verify-api.mjs` (**18/18** suites passed), `bash ios-kit/test-shortcut-webhook.sh` (**7/7** live checks passed), `VERCEL=1` checks, and live Playwright QA (`390×844` `en/warm-light` Coach data citation + Backup UI, **0** console errors, **0** overflow).
+
+## `v1.3.0` — Optional `?pilot=1` Validated Battery & 4-Matrix A11y / Escape-to-Close Polish (`2026-12-05 02:53 +08:00`)
+- **Research Basis:** `docs/06-pilot-validation-kit.md` §(b) & `docs/18-deep-exploration-wave3.md` §6 (Day 0/18/28 `BPS-9 / WSPS-6 / ISI-3` validated campus pilot instruments strictly isolated behind `?pilot=1` + WCAG AA keyboard/dialog accessibility).
+- **Summary:**
+  - Built `web/src/lib/pilot-battery.ts` + `GET/POST /api/pilot/survey` with reverse-scoring (`BPS-9` indices `1,2,6,8`; `WSPS-6` indices `1,5`), informed consent gate, baseline-vs-Day28 `latestDelta`, and `[Pilot Surveys]` parity inside `GET /api/export/pilot-data`.
+  - Built `PilotBatterySheet.tsx` hidden from default users unless `?pilot=1` or explicit study mode toggle inside `ConnectView.tsx`.
+  - Completed full keyboard/dialog accessibility audit: `role="dialog"`, `aria-modal="true"`, `Escape`-to-close across all sheets (`SheetShell`, `RitualSheet`, `WeeklyStoryCard`), and crisp `:focus-visible` amber outlines in `globals.css`.
+- **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (22 routes, exit 0), `node scripts/verify-api.mjs` (**19/19** suites passed), `VERCEL=1` checks, and 4-matrix Playwright QA (`390×844` & `1280×800` × `zh/dark` & `en/warm-light` × `Studio` & `Zen` + `?pilot=1` submit & Escape close, **0** console errors, **0** overflow).

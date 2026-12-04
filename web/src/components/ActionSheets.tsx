@@ -59,6 +59,16 @@ interface SheetShellProps {
 
 export function SheetShell({ open, label, onClose, children }: SheetShellProps) {
   const prefersReducedMotion = useSafeReducedMotion();
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
   return (
     <AnimatePresence>
       {open && (

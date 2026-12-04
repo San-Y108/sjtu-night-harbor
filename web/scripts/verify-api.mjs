@@ -1494,6 +1494,90 @@ async function runTests(baseUrl, testContext = {}) {
   );
   console.log("✓ 18. Deterministic Personal Sleep Coach (/api/coach/ask) & JSON Backup/Restore verified");
 
+  // 19. Milestone 9 (v1.3.0): ?pilot=1 Research Pilot Battery (BPS-9 / WSPS-6 / ISI-3) & Export Parity
+  const noConsentRes = await fetch(`${baseUrl}/api/pilot/survey?uid=nh_pilot_v13`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      checkpoint: "day18",
+      consentAccepted: false,
+      bps9Raw: [5, 1, 1, 5, 5, 5, 1, 5, 1],
+      wsps6Raw: [5, 1, 5, 5, 5, 1],
+      isi3Raw: [4, 4, 4],
+    }),
+  });
+  assert.equal(noConsentRes.status, 400, "Missing consent must return 400");
+
+  const badRangeRes = await fetch(`${baseUrl}/api/pilot/survey?uid=nh_pilot_v13`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      checkpoint: "day18",
+      consentAccepted: true,
+      bps9Raw: [6, 1, 1, 5, 5, 5, 1, 5, 1],
+      wsps6Raw: [5, 1, 5, 5, 5, 1],
+      isi3Raw: [4, 4, 4],
+    }),
+  });
+  assert.equal(badRangeRes.status, 400, "Out-of-range BPS-9 score must return 400");
+
+  // Day 18: max severity using exact reverse-score indices (1,2,6,8 for BPS-9; 1,5 for WSPS-6)
+  const day18Res = await fetch(`${baseUrl}/api/pilot/survey?uid=nh_pilot_v13`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      checkpoint: "day18",
+      consentAccepted: true,
+      bps9Raw: [5, 1, 1, 5, 5, 5, 1, 5, 1],
+      wsps6Raw: [5, 1, 5, 5, 5, 1],
+      isi3Raw: [4, 4, 4],
+    }),
+  });
+  assert.equal(day18Res.status, 200);
+  const day18Data = await day18Res.json();
+  assert.equal(day18Data.entry.bps9Total, 45, "BPS-9 reverse indices 1,2,6,8 = 1 -> 45");
+  assert.equal(day18Data.entry.bps9Mean, 5);
+  assert.equal(day18Data.entry.wsps6Total, 30, "WSPS-6 reverse indices 1,5 = 1 -> 30");
+  assert.equal(day18Data.entry.isi3Total, 12);
+
+  // Day 28: min severity using exact reverse-score indices -> 9, 6, 0
+  const day28Res = await fetch(`${baseUrl}/api/pilot/survey?uid=nh_pilot_v13`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      checkpoint: "day28",
+      consentAccepted: true,
+      bps9Raw: [1, 5, 5, 1, 1, 1, 5, 1, 5],
+      wsps6Raw: [1, 5, 1, 1, 1, 5],
+      isi3Raw: [0, 0, 0],
+    }),
+  });
+  assert.equal(day28Res.status, 200);
+  const day28Data = await day28Res.json();
+  assert.equal(day28Data.entry.bps9Total, 9, "BPS-9 reverse indices 1,2,6,8 = 5 -> 9");
+  assert.equal(day28Data.entry.bps9Mean, 1);
+  assert.equal(day28Data.entry.wsps6Total, 6, "WSPS-6 reverse indices 1,5 = 5 -> 6");
+  assert.equal(day28Data.entry.isi3Total, 0);
+  assert.equal(day28Data.latestDelta?.baselineCheckpoint, "day18");
+  assert.equal(day28Data.latestDelta?.bps9Delta, -36);
+  assert.equal(day28Data.latestDelta?.wsps6Delta, -24);
+  assert.equal(day28Data.latestDelta?.isi3Delta, -12);
+
+  const pilotGetRes = await fetch(`${baseUrl}/api/pilot/survey?uid=nh_pilot_v13`);
+  assert.equal(pilotGetRes.status, 200);
+  const pilotGetData = await pilotGetRes.json();
+  assert.equal(pilotGetData.surveys.length, 2);
+
+  const pilotExportJsonRes = await fetch(`${baseUrl}/api/export/pilot-data?uid=nh_pilot_v13&format=json`);
+  const pilotExportJson = await pilotExportJsonRes.json();
+  assert.equal(pilotExportJson.pilotSurveys.length, 2, "JSON export must include pilotSurveys");
+
+  const pilotExportCsvRes = await fetch(`${baseUrl}/api/export/pilot-data?uid=nh_pilot_v13&format=csv`);
+  const pilotExportCsv = await pilotExportCsvRes.text();
+  assert.ok(pilotExportCsv.includes("[Pilot Surveys]"), "CSV export must append [Pilot Surveys] section");
+  assert.ok(pilotExportCsv.includes("day18") && pilotExportCsv.includes("day28"));
+  console.log("✓ 19. ?pilot=1 Research Battery (BPS-9 / WSPS-6 / ISI-3) & Export Parity verified");
+
   console.log("\nALL API INTEGRATION CHECKS PASSED!\n");
 }
 

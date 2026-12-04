@@ -34,6 +34,7 @@ import { CoachSheet } from "./CoachSheet";
 import { ConnectView } from "./ConnectView";
 import { DormPactSheet } from "./DormPactSheet";
 import { InsightsView } from "./InsightsView";
+import { PilotBatterySheet } from "./PilotBatterySheet";
 import { RitualSheet } from "./RitualSheet";
 import { SanctuaryBackdrop } from "./SanctuaryBackdrop";
 import { TodayView } from "./TodayView";
@@ -136,6 +137,7 @@ export function NightHarborApp({
   const [plannerBusy, setPlannerBusy] = useState(false);
   const [dormPactSheetOpen, setDormPactSheetOpen] = useState(false);
   const [coachSheetOpen, setCoachSheetOpen] = useState(false);
+  const [pilotBatteryOpen, setPilotBatteryOpen] = useState(false);
 
   const [manualPilotControls, setManualPilotControls] = useState(false);
   const pilotFromQuery = useSyncExternalStore(
@@ -775,6 +777,7 @@ export function NightHarborApp({
                   locale={locale}
                   showPilotControls={showPilotControls}
                   onEnablePilotControls={() => setManualPilotControls(true)}
+                  onOpenPilotBattery={() => setPilotBatteryOpen(true)}
                   onProfileUpdated={handleProfileUpdated}
                   onToggleDormQuietMode={(next) =>
                     handleProfilePatch({ dormQuietMode: next })
@@ -1019,6 +1022,14 @@ export function NightHarborApp({
         locale={locale}
         onTriggerAction={handleCoachAction}
       />
+
+      {showPilotControls && (
+        <PilotBatterySheet
+          open={pilotBatteryOpen}
+          onClose={() => setPilotBatteryOpen(false)}
+          locale={locale}
+        />
+      )}
     </div>
   );
 }

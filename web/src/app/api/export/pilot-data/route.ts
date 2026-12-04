@@ -83,6 +83,29 @@ export async function GET(request: NextRequest) {
       headers.join(","),
       ...dailyRows.map((row) => headers.map((h) => csvEscape(row[h])).join(",")),
     ];
+
+    const pilotSurveys = snapshot.pilotSurveys ?? [];
+    if (pilotSurveys.length > 0) {
+      lines.push("");
+      lines.push("[Pilot Surveys]");
+      lines.push("checkpoint,completedAt,consentAccepted,bps9Total,bps9Mean,wsps6Total,isi3Total");
+      for (const s of pilotSurveys) {
+        lines.push(
+          [
+            s.checkpoint,
+            s.completedAt,
+            s.consentAccepted,
+            s.bps9Total,
+            s.bps9Mean,
+            s.wsps6Total,
+            s.isi3Total,
+          ]
+            .map(csvEscape)
+            .join(","),
+        );
+      }
+    }
+
     const csvWithBom = `\uFEFF${lines.join("\r\n")}\r\n`;
 
     return attachVisitorCookie(
@@ -115,6 +138,7 @@ export async function GET(request: NextRequest) {
       },
       summary,
       dailyRows,
+      pilotSurveys: snapshot.pilotSurveys ?? [],
       deadlinesCount: snapshot.deadlines.length,
     }),
     visitor,

@@ -119,3 +119,14 @@ input[type="range"].twilight-slider::-moz-range-thumb {
   background: var(--border-hairline);
   border-radius: 9999px;
 }
+
+@layer base {
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--accent-amber);
+  }
+}

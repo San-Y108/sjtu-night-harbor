@@ -11,6 +11,7 @@ import type {
   Locale,
   MorningCheckinLog,
   NormalizedSleepSession,
+  PilotSurveyEntry,
   SelfExperiment,
   SleepStoreSnapshot,
   ThemeMode,
@@ -89,6 +90,8 @@ export interface SleepRepository {
     mode: "merge" | "replace",
     incoming: SleepStoreSnapshot,
   ): Promise<SleepStoreSnapshot>;
+  listPilotSurveys(): Promise<PilotSurveyEntry[]>;
+  upsertPilotSurvey(entry: PilotSurveyEntry): Promise<PilotSurveyEntry[]>;
 }
 
 interface SnapshotPersistenceAdapter {
@@ -151,6 +154,7 @@ export function createInitialSnapshot(
     acceptedPlannerBlocks: [],
     experiments: showcase.experiments,
     morningDaylightDates: showcase.morningDaylightDates,
+    pilotSurveys: [],
   };
 }
 
@@ -177,6 +181,7 @@ function stripDemoRecords(snap: SleepStoreSnapshot): SleepStoreSnapshot {
       remainingCheckins.length === 0 && snap.profile.isDemoMode
         ? []
         : (snap.morningDaylightDates ?? []),
+    pilotSurveys: (snap.pilotSurveys ?? []).filter((s) => !s.id.startsWith("demo_")),
   };
 }
 
@@ -297,6 +302,7 @@ function mergeShowcaseIntoSnapshot(
           new Set([...(cleaned.morningDaylightDates ?? []), ...showcase.morningDaylightDates]),
         ).sort()
       : (baseSnap.morningDaylightDates ?? []),
+    pilotSurveys: baseSnap.pilotSurveys ?? [],
   };
 }
 
@@ -391,6 +397,7 @@ export function validateAndNormalizeBackupPayload(
     "caffeineLogs",
     "acceptedPlannerBlocks",
     "experiments",
+    "pilotSurveys",
   ] as const;
 
   for (const key of objectArrayKeys) {
@@ -436,6 +443,7 @@ export function validateAndNormalizeBackupPayload(
         (snapRaw.acceptedPlannerBlocks as TimeBlockRecommendation[] | undefined) ?? [],
       experiments: (snapRaw.experiments as SelfExperiment[] | undefined) ?? [],
       morningDaylightDates: (snapRaw.morningDaylightDates as string[] | undefined) ?? [],
+      pilotSurveys: (snapRaw.pilotSurveys as PilotSurveyEntry[] | undefined) ?? [],
     },
     typeof profRaw.id === "string" && profRaw.id ? profRaw.id : DEFAULT_USER_ID,
   );
@@ -465,6 +473,7 @@ function normalizeLoadedSnapshot(
     acceptedPlannerBlocks: parsed.acceptedPlannerBlocks ?? [],
     experiments: parsed.experiments ?? [],
     morningDaylightDates: parsed.morningDaylightDates ?? [],
+    pilotSurveys: parsed.pilotSurveys ?? [],
   };
 }
 
@@ -1102,6 +1111,7 @@ class AdapterSleepRepository implements SleepRepository {
           acceptedPlannerBlocks: [...(incoming.acceptedPlannerBlocks ?? [])],
           experiments: [...(incoming.experiments ?? [])],
           morningDaylightDates: Array.from(new Set(incoming.morningDaylightDates ?? [])).sort(),
+          pilotSurveys: [...(incoming.pilotSurveys ?? [])],
         };
         return { next: replaced, result: replaced };
       }
@@ -1160,8 +1170,32 @@ class AdapterSleepRepository implements SleepRepository {
             ...(incoming.morningDaylightDates ?? []),
           ]),
         ).sort(),
+        pilotSurveys: mergeByKey(
+          snap.pilotSurveys ?? [],
+          incoming.pilotSurveys ?? [],
+          (s) => s.checkpoint,
+        ),
       };
       return { next: merged, result: merged };
+    });
+  }
+
+  async listPilotSurveys(): Promise<PilotSurveyEntry[]> {
+    const snap = await this.ensureLoaded();
+    return snap.pilotSurveys ?? [];
+  }
+
+  async upsertPilotSurvey(entry: PilotSurveyEntry): Promise<PilotSurveyEntry[]> {
+    return this.runSerialized(async (snap) => {
+      const order: Record<string, number> = { day0: 0, day18: 1, day28: 2 };
+      const filtered = (snap.pilotSurveys ?? []).filter((s) => s.checkpoint !== entry.checkpoint);
+      const nextSurveys = [...filtered, entry].sort(
+        (a, b) => (order[a.checkpoint] ?? 9) - (order[b.checkpoint] ?? 9),
+      );
+      return {
+        next: { ...snap, pilotSurveys: nextSurveys },
+        result: nextSurveys,
+      };
     });
   }
 }

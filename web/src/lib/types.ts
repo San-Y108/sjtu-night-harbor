@@ -1,5 +1,21 @@
 export type PilotPhase = "baseline" | "intervention";
 
+export type PilotCheckpoint = "day0" | "day18" | "day28";
+
+export interface PilotSurveyEntry {
+  id: string;
+  checkpoint: PilotCheckpoint;
+  completedAt: string;
+  consentAccepted: boolean;
+  bps9Raw: number[];
+  wsps6Raw: number[];
+  isi3Raw: number[];
+  bps9Total: number;
+  bps9Mean: number;
+  wsps6Total: number;
+  isi3Total: number;
+}
+
 export type Locale = "zh" | "en";
 
 export type ThemeMode = "dark" | "warm-light";
@@ -605,4 +621,5 @@ export interface SleepStoreSnapshot {
   acceptedPlannerBlocks?: TimeBlockRecommendation[];
   experiments?: SelfExperiment[];
   morningDaylightDates?: string[];
+  pilotSurveys?: PilotSurveyEntry[];
 }

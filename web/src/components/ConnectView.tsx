@@ -60,6 +60,7 @@ interface ConnectViewProps {
   locale: Locale;
   showPilotControls: boolean;
   onEnablePilotControls: () => void;
+  onOpenPilotBattery?: () => void;
   onProfileUpdated: (profile: UserProfile) => void;
   onToggleDormQuietMode?: (next: boolean) => Promise<void>;
   onDeadlinesReplaced: (deadlines: DeadlineItem[]) => void;
@@ -124,6 +125,7 @@ export function ConnectView({
   locale,
   showPilotControls,
   onEnablePilotControls,
+  onOpenPilotBattery,
   onProfileUpdated,
   onToggleDormQuietMode,
   onDeadlinesReplaced,
@@ -880,28 +882,37 @@ export function ConnectView({
           </div>
 
           {showPilotControls ? (
-            <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
+            <div className="space-y-2 pt-1 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handlePhaseChange("baseline")}
+                  className={`min-h-[38px] rounded-full ${
+                    profile.pilotPhase === "baseline"
+                      ? "bg-[var(--accent-lavender-soft)] font-medium text-[var(--accent-lavender)]"
+                      : "bg-[var(--bg-subtle)] text-[var(--text-muted)]"
+                  }`}
+                >
+                  {t(locale, "记录观察阶段", "Observation Phase")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handlePhaseChange("intervention")}
+                  className={`min-h-[38px] rounded-full ${
+                    profile.pilotPhase === "intervention"
+                      ? "bg-[var(--accent-sage-soft)] font-medium text-[var(--accent-sage)]"
+                      : "bg-[var(--bg-subtle)] text-[var(--text-muted)]"
+                  }`}
+                >
+                  {t(locale, "主动护航阶段", "Active Support Phase")}
+                </button>
+              </div>
               <button
                 type="button"
-                onClick={() => handlePhaseChange("baseline")}
-                className={`min-h-[38px] rounded-full ${
-                  profile.pilotPhase === "baseline"
-                    ? "bg-[var(--accent-lavender-soft)] font-medium text-[var(--accent-lavender)]"
-                    : "bg-[var(--bg-subtle)] text-[var(--text-muted)]"
-                }`}
+                onClick={() => onOpenPilotBattery?.()}
+                className="flex min-h-[40px] w-full items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-xs font-medium text-[var(--accent-lavender)] hover:opacity-85"
               >
-                {t(locale, "记录观察阶段", "Observation Phase")}
-              </button>
-              <button
-                type="button"
-                onClick={() => handlePhaseChange("intervention")}
-                className={`min-h-[38px] rounded-full ${
-                  profile.pilotPhase === "intervention"
-                    ? "bg-[var(--accent-sage-soft)] font-medium text-[var(--accent-sage)]"
-                    : "bg-[var(--bg-subtle)] text-[var(--text-muted)]"
-                }`}
-              >
-                {t(locale, "主动护航阶段", "Active Support Phase")}
+                {t(locale, "填写 4 周研究对照问卷", "Open Pilot Survey Battery")}
               </button>
             </div>
           ) : (
