@@ -1,0 +1,580 @@
+import { randomBytes } from "node:crypto";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { buildSjtu7DayShowcase } from "./demo-seed";
+import { getShanghaiDateStr } from "./sleep-metrics";
+import type {
+  DeadlineItem,
+  EveningShutdownLog,
+  MorningCheckinLog,
+  NormalizedSleepSession,
+  SleepStoreSnapshot,
+  TimetableLesson,
+  UserProfile,
+} from "./types";
+import { DEFAULT_USER_ID, isVercelRuntime, sanitizeVisitorId } from "./visitor";
+
+export interface DelaReplaceInput {
+  deadlines: DeadlineItem[];
+  lessons: TimetableLesson[];
+  morning8amDays: number[];
+  semester: string | null;
+  syncedAt: string;
+}
+
+export interface SleepRepository {
+  getSnapshot(): Promise<SleepStoreSnapshot>;
+  getProfile(): Promise<UserProfile>;
+  updateProfile(patch: Partial<UserProfile>): Promise<UserProfile>;
+  listDeadlines(): Promise<DeadlineItem[]>;
+  replaceCanvasDeadlines(
+    source: "canvas_ics" | "canvas_demo",
+    items: DeadlineItem[],
+  ): Promise<DeadlineItem[]>;
+  replaceDelaData(input: DelaReplaceInput): Promise<{
+    deadlines: DeadlineItem[];
+    lessons: TimetableLesson[];
+    profile: UserProfile;
+  }>;
+  clearDemoData(): Promise<SleepStoreSnapshot>;
+  loadDemoData(): Promise<SleepStoreSnapshot>;
+  addDeadline(item: DeadlineItem): Promise<DeadlineItem>;
+  updateDeadline(id: string, patch: Partial<DeadlineItem>): Promise<DeadlineItem | null>;
+  upsertSleepSession(session: NormalizedSleepSession): Promise<NormalizedSleepSession>;
+  listSleepSessions(): Promise<NormalizedSleepSession[]>;
+  addEveningShutdown(log: EveningShutdownLog): Promise<EveningShutdownLog>;
+  listEveningShutdowns(): Promise<EveningShutdownLog[]>;
+  upsertMorningCheckin(log: MorningCheckinLog): Promise<MorningCheckinLog>;
+  listMorningCheckins(): Promise<MorningCheckinLog[]>;
+}
+
+interface SnapshotPersistenceAdapter {
+  load(): Promise<SleepStoreSnapshot | null>;
+  save(snapshot: SleepStoreSnapshot): Promise<void>;
+}
+
+export function compareDeadlines(a: DeadlineItem, b: DeadlineItem): number {
+  if (a.dueAt && b.dueAt) return a.dueAt.localeCompare(b.dueAt);
+  if (a.dueAt && !b.dueAt) return -1;
+  if (!a.dueAt && b.dueAt) return 1;
+  return a.title.localeCompare(b.title);
+}
+
+export function createInitialSnapshot(
+  userId = DEFAULT_USER_ID,
+  now = new Date(),
+): SleepStoreSnapshot {
+  const iso = now.toISOString();
+  const todayStr = getShanghaiDateStr(now);
+  const shortcutToken =
+    userId !== DEFAULT_USER_ID
+      ? `nh_tok_${randomBytes(8).toString("hex")}`
+      : process.env.SLEEP_SHORTCUT_TOKEN || "sjtu-sleep-dev-token";
+
+  const showcase = buildSjtu7DayShowcase(now);
+
+  return {
+    profile: {
+      id: userId,
+      displayName: "交大同学",
+      targetBedtime: "23:30",
+      wakeTimeTarget: "07:30",
+      chronotype: "evening",
+      morning8amDays: showcase.morning8amDays,
+      chosenHelpers: ["grayscale", "mindful_pause_shortcut"],
+      meTimeMinutes: 15,
+      shortcutToken,
+      pilotPhase: "baseline",
+      pilotStartDate: todayStr,
+      isDemoMode: true,
+      createdAt: iso,
+      updatedAt: iso,
+    },
+    deadlines: showcase.deadlines,
+    timetableLessons: showcase.timetableLessons,
+    sleepSessions: showcase.sleepSessions,
+    eveningShutdowns: showcase.eveningShutdowns,
+    morningCheckins: showcase.morningCheckins,
+  };
+}
+
+function stripDemoRecords(snap: SleepStoreSnapshot): SleepStoreSnapshot {
+  return {
+    ...snap,
+    deadlines: snap.deadlines.filter((d) => d.source !== "canvas_demo"),
+    timetableLessons: snap.timetableLessons.filter((l) => !l.id.startsWith("demo_lesson_")),
+    sleepSessions: snap.sleepSessions.filter((s) => !s.id.startsWith("demo_slp_")),
+    eveningShutdowns: snap.eveningShutdowns.filter((s) => !s.id.startsWith("demo_shd_")),
+    morningCheckins: snap.morningCheckins.filter((c) => !c.id.startsWith("demo_chk_")),
+  };
+}
+
+function normalizeLoadedSnapshot(
+  parsed: SleepStoreSnapshot,
+  userId: string,
+): SleepStoreSnapshot {
+  return {
+    profile: { ...parsed.profile, id: parsed.profile.id || userId },
+    deadlines: parsed.deadlines ?? [],
+    timetableLessons: parsed.timetableLessons ?? [],
+    sleepSessions: parsed.sleepSessions ?? [],
+    eveningShutdowns: parsed.eveningShutdowns ?? [],
+    morningCheckins: parsed.morningCheckins ?? [],
+  };
+}
+
+class FileSnapshotAdapter implements SnapshotPersistenceAdapter {
+  constructor(private readonly filePath: string) {}
+
+  async load(): Promise<SleepStoreSnapshot | null> {
+    try {
+      const raw = await readFile(this.filePath, "utf-8");
+      const parsed = JSON.parse(raw) as SleepStoreSnapshot;
+      if (!parsed || !parsed.profile) {
+        return null;
+      }
+      return parsed;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (code === "ENOENT" || err instanceof SyntaxError) {
+        return null;
+      }
+      throw err;
+    }
+  }
+
+  async save(snapshot: SleepStoreSnapshot): Promise<void> {
+    const dir = path.dirname(this.filePath);
+    await mkdir(dir, { recursive: true });
+    const tmpPath = `${this.filePath}.${process.pid}.${Date.now()}.tmp`;
+    await writeFile(tmpPath, JSON.stringify(snapshot, null, 2), "utf-8");
+    await rename(tmpPath, this.filePath);
+  }
+}
+
+class UpstashRestAdapter implements SnapshotPersistenceAdapter {
+  constructor(
+    private readonly restUrl: string,
+    private readonly restToken: string,
+    private readonly key: string,
+  ) {}
+
+  private async runCommand<T>(command: unknown[]): Promise<T> {
+    const res = await fetch(this.restUrl.replace(/\/$/, ""), {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${this.restToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(command),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) {
+      throw new Error(`Upstash REST error (${res.status})`);
+    }
+    const data = (await res.json()) as { result?: T; error?: string };
+    if (data.error) {
+      throw new Error(`Upstash REST command error: ${data.error}`);
+    }
+    return data.result as T;
+  }
+
+  async load(): Promise<SleepStoreSnapshot | null> {
+    const raw = await this.runCommand<string | null>(["GET", this.key]);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as SleepStoreSnapshot;
+      return parsed && parsed.profile ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async save(snapshot: SleepStoreSnapshot): Promise<void> {
+    await this.runCommand<string>(["SET", this.key, JSON.stringify(snapshot)]);
+  }
+}
+
+class AdapterSleepRepository implements SleepRepository {
+  private writeQueue: Promise<void> = Promise.resolve();
+
+  constructor(
+    private readonly userId: string,
+    private readonly adapter: SnapshotPersistenceAdapter,
+  ) {}
+
+  private async ensureLoaded(): Promise<SleepStoreSnapshot> {
+    const existing = await this.adapter.load();
+    if (existing) {
+      return normalizeLoadedSnapshot(existing, this.userId);
+    }
+    const seed = createInitialSnapshot(this.userId);
+    await this.adapter.save(seed);
+    return seed;
+  }
+
+  private runSerialized<T>(
+    fn: (snapshot: SleepStoreSnapshot) => Promise<{ next?: SleepStoreSnapshot; result: T }>,
+  ): Promise<T> {
+    const task = this.writeQueue.then(async () => {
+      const current = await this.ensureLoaded();
+      const { next, result } = await fn(current);
+      if (next) {
+        await this.adapter.save(next);
+      }
+      return result;
+    });
+    this.writeQueue = task.then(
+      () => undefined,
+      () => undefined,
+    );
+    return task;
+  }
+
+  async getSnapshot(): Promise<SleepStoreSnapshot> {
+    return this.ensureLoaded();
+  }
+
+  async getProfile(): Promise<UserProfile> {
+    const snap = await this.ensureLoaded();
+    return snap.profile;
+  }
+
+  async updateProfile(patch: Partial<UserProfile>): Promise<UserProfile> {
+    return this.runSerialized(async (snap) => {
+      const updated: UserProfile = {
+        ...snap.profile,
+        ...patch,
+        id: snap.profile.id,
+        updatedAt: new Date().toISOString(),
+      };
+      return {
+        next: { ...snap, profile: updated },
+        result: updated,
+      };
+    });
+  }
+
+  async listDeadlines(): Promise<DeadlineItem[]> {
+    const snap = await this.ensureLoaded();
+    return [...snap.deadlines].sort(compareDeadlines);
+  }
+
+  async replaceCanvasDeadlines(
+    source: "canvas_ics" | "canvas_demo",
+    incoming: DeadlineItem[],
+  ): Promise<DeadlineItem[]> {
+    return this.runSerialized(async (rawSnap) => {
+      const snap = source === "canvas_ics" && rawSnap.profile.isDemoMode
+        ? stripDemoRecords(rawSnap)
+        : rawSnap;
+
+      const existingByUid = new Map<string, DeadlineItem>();
+      for (const d of snap.deadlines) {
+        if (d.uid) existingByUid.set(d.uid, d);
+      }
+
+      const preservedOthers = snap.deadlines.filter(
+        (d) => d.source === "manual" || d.source === "dela_canvas" || d.source === "dela_todo",
+      );
+      const mergedCanvas = incoming.map((item) => {
+        const prev = item.uid ? existingByUid.get(item.uid) : undefined;
+        if (!prev) return item;
+        return {
+          ...item,
+          id: prev.id,
+          status: prev.status,
+          concreteNextStep: prev.concreteNextStep,
+          parkedSlot: prev.parkedSlot,
+          sealedAt: prev.sealedAt,
+          completedAt: prev.completedAt,
+          createdAt: prev.createdAt,
+        };
+      });
+
+      const nextDeadlines = [...preservedOthers, ...mergedCanvas].sort(compareDeadlines);
+      const nextProfile: UserProfile =
+        source === "canvas_ics"
+          ? { ...snap.profile, isDemoMode: false, updatedAt: new Date().toISOString() }
+          : snap.profile;
+
+      return {
+        next: { ...snap, profile: nextProfile, deadlines: nextDeadlines },
+        result: nextDeadlines,
+      };
+    });
+  }
+
+  async replaceDelaData(input: DelaReplaceInput): Promise<{
+    deadlines: DeadlineItem[];
+    lessons: TimetableLesson[];
+    profile: UserProfile;
+  }> {
+    return this.runSerialized(async (rawSnap) => {
+      const snap = rawSnap.profile.isDemoMode ? stripDemoRecords(rawSnap) : rawSnap;
+      const existingByUid = new Map<string, DeadlineItem>();
+      for (const d of snap.deadlines) {
+        if (d.uid) existingByUid.set(d.uid, d);
+      }
+
+      const preserved = snap.deadlines.filter(
+        (d) => d.source === "manual" || d.source === "canvas_ics",
+      );
+
+      const mergedDela = input.deadlines.map((item) => {
+        const prev = item.uid ? existingByUid.get(item.uid) : undefined;
+        if (!prev) return item;
+
+        const resolvedStatus = item.status === "done" ? "done" : prev.status;
+        return {
+          ...item,
+          id: prev.id,
+          status: resolvedStatus,
+          concreteNextStep: prev.concreteNextStep,
+          parkedSlot: prev.parkedSlot,
+          sealedAt: prev.sealedAt,
+          completedAt:
+            resolvedStatus === "done"
+              ? item.completedAt || prev.completedAt || input.syncedAt
+              : undefined,
+          createdAt: prev.createdAt,
+        };
+      });
+
+      const nextDeadlines = [...preserved, ...mergedDela].sort(compareDeadlines);
+      const nextLessons = input.lessons.length > 0 ? input.lessons : snap.timetableLessons;
+      const nextProfile: UserProfile = {
+        ...snap.profile,
+        morning8amDays:
+          input.lessons.length > 0 ? input.morning8amDays : snap.profile.morning8amDays,
+        delaLastSyncedAt: input.syncedAt,
+        delaSemester: input.semester ?? snap.profile.delaSemester,
+        isDemoMode: false,
+        updatedAt: input.syncedAt,
+      };
+
+      const nextSnap: SleepStoreSnapshot = {
+        ...snap,
+        profile: nextProfile,
+        deadlines: nextDeadlines,
+        timetableLessons: nextLessons,
+      };
+
+      return {
+        next: nextSnap,
+        result: {
+          deadlines: nextDeadlines,
+          lessons: nextLessons,
+          profile: nextProfile,
+        },
+      };
+    });
+  }
+
+  async clearDemoData(): Promise<SleepStoreSnapshot> {
+    return this.runSerialized(async (snap) => {
+      const cleaned = stripDemoRecords(snap);
+      const hasRealLessons = cleaned.timetableLessons.length > 0;
+      const nextProfile: UserProfile = {
+        ...cleaned.profile,
+        isDemoMode: false,
+        morning8amDays: hasRealLessons ? cleaned.profile.morning8amDays : [],
+        updatedAt: new Date().toISOString(),
+      };
+      const nextSnap: SleepStoreSnapshot = {
+        ...cleaned,
+        profile: nextProfile,
+      };
+      return { next: nextSnap, result: nextSnap };
+    });
+  }
+
+  async loadDemoData(): Promise<SleepStoreSnapshot> {
+    return this.runSerialized(async (snap) => {
+      const cleaned = stripDemoRecords(snap);
+      const now = new Date();
+      const showcase = buildSjtu7DayShowcase(now);
+
+      const realCheckinDates = new Set(cleaned.morningCheckins.map((c) => c.sleepDate));
+      const realSessionDates = new Set(cleaned.sleepSessions.map((s) => s.sleepDate));
+      const realShutdownDates = new Set(cleaned.eveningShutdowns.map((s) => s.sleepDate));
+      const realDeadlineUids = new Set(cleaned.deadlines.map((d) => d.uid).filter(Boolean));
+
+      const mergedDeadlines = [
+        ...cleaned.deadlines,
+        ...showcase.deadlines.filter((d) => !d.uid || !realDeadlineUids.has(d.uid)),
+      ].sort(compareDeadlines);
+
+      const mergedSessions = [
+        ...cleaned.sleepSessions,
+        ...showcase.sleepSessions.filter((s) => !realSessionDates.has(s.sleepDate)),
+      ].sort((a, b) => b.sleepDate.localeCompare(a.sleepDate));
+
+      const mergedShutdowns = [
+        ...cleaned.eveningShutdowns,
+        ...showcase.eveningShutdowns.filter((s) => !realShutdownDates.has(s.sleepDate)),
+      ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+      const mergedCheckins = [
+        ...cleaned.morningCheckins,
+        ...showcase.morningCheckins.filter((c) => !realCheckinDates.has(c.sleepDate)),
+      ].sort((a, b) => b.sleepDate.localeCompare(a.sleepDate));
+
+      const hasRealLessons = cleaned.timetableLessons.length > 0;
+      const mergedLessons = hasRealLessons ? cleaned.timetableLessons : showcase.timetableLessons;
+
+      const nextProfile: UserProfile = {
+        ...cleaned.profile,
+        isDemoMode: true,
+        morning8amDays: hasRealLessons ? cleaned.profile.morning8amDays : showcase.morning8amDays,
+        updatedAt: now.toISOString(),
+      };
+
+      const nextSnap: SleepStoreSnapshot = {
+        profile: nextProfile,
+        deadlines: mergedDeadlines,
+        timetableLessons: mergedLessons,
+        sleepSessions: mergedSessions,
+        eveningShutdowns: mergedShutdowns,
+        morningCheckins: mergedCheckins,
+      };
+      return { next: nextSnap, result: nextSnap };
+    });
+  }
+
+  async addDeadline(item: DeadlineItem): Promise<DeadlineItem> {
+    return this.runSerialized(async (snap) => {
+      const nextDeadlines = [...snap.deadlines, item].sort(compareDeadlines);
+      return {
+        next: { ...snap, deadlines: nextDeadlines },
+        result: item,
+      };
+    });
+  }
+
+  async updateDeadline(id: string, patch: Partial<DeadlineItem>): Promise<DeadlineItem | null> {
+    return this.runSerialized(async (snap) => {
+      const idx = snap.deadlines.findIndex((d) => d.id === id);
+      if (idx === -1) return { result: null };
+      const updated: DeadlineItem = {
+        ...snap.deadlines[idx],
+        ...patch,
+        id,
+        updatedAt: new Date().toISOString(),
+      };
+      const nextDeadlines = [...snap.deadlines];
+      nextDeadlines[idx] = updated;
+      return {
+        next: { ...snap, deadlines: nextDeadlines },
+        result: updated,
+      };
+    });
+  }
+
+  async upsertSleepSession(session: NormalizedSleepSession): Promise<NormalizedSleepSession> {
+    return this.runSerialized(async (snap) => {
+      const filtered = snap.sleepSessions.filter((s) => s.sleepDate !== session.sleepDate);
+      const nextSessions = [session, ...filtered].sort((a, b) =>
+        b.sleepDate.localeCompare(a.sleepDate),
+      );
+      return {
+        next: { ...snap, sleepSessions: nextSessions },
+        result: session,
+      };
+    });
+  }
+
+  async listSleepSessions(): Promise<NormalizedSleepSession[]> {
+    const snap = await this.ensureLoaded();
+    return [...snap.sleepSessions].sort((a, b) => b.sleepDate.localeCompare(a.sleepDate));
+  }
+
+  async addEveningShutdown(log: EveningShutdownLog): Promise<EveningShutdownLog> {
+    return this.runSerialized(async (snap) => {
+      const nextShutdowns = [log, ...snap.eveningShutdowns].sort((a, b) =>
+        b.createdAt.localeCompare(a.createdAt),
+      );
+      return {
+        next: { ...snap, eveningShutdowns: nextShutdowns },
+        result: log,
+      };
+    });
+  }
+
+  async listEveningShutdowns(): Promise<EveningShutdownLog[]> {
+    const snap = await this.ensureLoaded();
+    return [...snap.eveningShutdowns].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async upsertMorningCheckin(log: MorningCheckinLog): Promise<MorningCheckinLog> {
+    return this.runSerialized(async (snap) => {
+      const filtered = snap.morningCheckins.filter((c) => c.sleepDate !== log.sleepDate);
+      const nextCheckins = [log, ...filtered].sort((a, b) =>
+        b.sleepDate.localeCompare(a.sleepDate),
+      );
+      return {
+        next: { ...snap, morningCheckins: nextCheckins },
+        result: log,
+      };
+    });
+  }
+
+  async listMorningCheckins(): Promise<MorningCheckinLog[]> {
+    const snap = await this.ensureLoaded();
+    return [...snap.morningCheckins].sort((a, b) => b.sleepDate.localeCompare(a.sleepDate));
+  }
+}
+
+declare global {
+  var __sleepRepoMap: Map<string, SleepRepository> | undefined;
+}
+
+function resolveKvConfig(): { url: string; token: string } | null {
+  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+  if (url && token) {
+    return { url, token };
+  }
+  return null;
+}
+
+export function getSleepRepository(userId?: string): SleepRepository {
+  const safeUserId = sanitizeVisitorId(userId) || DEFAULT_USER_ID;
+  if (!globalThis.__sleepRepoMap) {
+    globalThis.__sleepRepoMap = new Map<string, SleepRepository>();
+  }
+
+  const kv = resolveKvConfig();
+  if (kv) {
+    const cacheKey = `kv:${kv.url}:${safeUserId}`;
+    let repo = globalThis.__sleepRepoMap.get(cacheKey);
+    if (!repo) {
+      repo = new AdapterSleepRepository(
+        safeUserId,
+        new UpstashRestAdapter(kv.url, kv.token, `nightharbor:v1:${safeUserId}`),
+      );
+      globalThis.__sleepRepoMap.set(cacheKey, repo);
+    }
+    return repo;
+  }
+
+  const filePath = process.env.SLEEP_STORE_PATH
+    ? safeUserId === DEFAULT_USER_ID
+      ? process.env.SLEEP_STORE_PATH
+      : path.join(path.dirname(process.env.SLEEP_STORE_PATH), `${safeUserId}.json`)
+    : isVercelRuntime()
+      ? path.join("/tmp", "night-harbor-store", `${safeUserId}.json`)
+      : safeUserId === DEFAULT_USER_ID
+        ? path.join(process.cwd(), "data", "store.json")
+        : path.join(process.cwd(), "data", `${safeUserId}.json`);
+
+  const cacheKey = `file:${filePath}:${safeUserId}`;
+  let repo = globalThis.__sleepRepoMap.get(cacheKey);
+  if (!repo) {
+    repo = new AdapterSleepRepository(safeUserId, new FileSnapshotAdapter(filePath));
+    globalThis.__sleepRepoMap.set(cacheKey, repo);
+  }
+  return repo;
+}
+
+export { AdapterSleepRepository as JsonFileSleepRepository };

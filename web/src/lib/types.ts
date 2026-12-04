@@ -1,0 +1,359 @@
+export type PilotPhase = "baseline" | "intervention";
+
+export type RootCauseTag = "rbp" | "ddl" | "phone";
+
+export type WearableTier =
+  | "tier_a_apple_watch"
+  | "tier_b_apple_health_sync"
+  | "manual_watch"
+  | "zero_wearable";
+
+export type FrictionHelperId =
+  | "grayscale"
+  | "charger_across_room"
+  | "dnd_batching"
+  | "mindful_pause_shortcut"
+  | "audio_fadeout"
+  | "breakpoint_bookmark";
+
+export type DeadlineStatus = "active" | "parked" | "done";
+
+export type DeadlineSource =
+  | "canvas_ics"
+  | "canvas_demo"
+  | "manual"
+  | "dela_canvas"
+  | "dela_todo";
+
+export interface UserProfile {
+  id: string;
+  displayName: string;
+  targetBedtime: string; // HH:mm in Asia/Shanghai, e.g. "23:30"
+  wakeTimeTarget: string; // HH:mm in Asia/Shanghai, e.g. "07:30"
+  chronotype: "early" | "intermediate" | "evening";
+  morning8amDays: number[]; // 0=Sun..6=Sat, e.g. [1, 4, 5]
+  chosenHelpers: FrictionHelperId[]; // user-selected 2 autonomy-preserving helpers
+  meTimeMinutes: number; // default 15
+  shortcutToken: string; // personal webhook bearer / x-sleep-token
+  pilotPhase: PilotPhase;
+  pilotStartDate: string; // YYYY-MM-DD
+  canvasIcsUrl?: string;
+  canvasLastSyncedAt?: string;
+  canvasEtag?: string;
+  delaLastSyncedAt?: string;
+  delaSemester?: string;
+  isDemoMode?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DeadlineItem {
+  id: string;
+  uid?: string;
+  title: string;
+  courseCode?: string;
+  courseName?: string;
+  dueAt: string | null; // ISO-8601, or null for undated Canvas/Dela tasks
+  url?: string;
+  description?: string;
+  source: DeadlineSource;
+  status: DeadlineStatus;
+  delaStatusLabel?: string; // e.g. "未完成" | "已提交" | "已批改" | "线下 / 无需在线提交"
+  concreteNextStep?: string;
+  parkedSlot?: string;
+  sealedAt?: string;
+  completedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TimetableLesson {
+  id: string;
+  semester: string;
+  courseCode: string;
+  courseName: string;
+  classroom?: string;
+  campus?: string;
+  weekday: number; // 1=Mon..7=Sun (Dela convention)
+  startPeriod: number;
+  endPeriod: number;
+  periodsText: string;
+  startTime: string; // HH:mm, e.g. "08:00"
+  endTime: string; // HH:mm, e.g. "09:40"
+  weekNumbers: number[];
+}
+
+export interface TomorrowClassAdvice {
+  tomorrowWeekday: number; // 1=Mon..7=Sun
+  hasEarlyClass: boolean;
+  firstClass: TimetableLesson | null;
+  recommendedBedtime: string; // HH:mm
+  recommendedWakeTime: string; // HH:mm
+  headline: string;
+  detail: string;
+}
+
+export interface DelaSyncCounts {
+  courses: number;
+  totalTodos: number;
+  openCanvasDdls: number;
+  doneCanvasDdls: number;
+  lessons: number;
+}
+
+export interface DelaStatusResponse {
+  available: boolean;
+  sourceMode: "local_db" | "pushed" | "unavailable";
+  lastSyncedAt: string | null;
+  semester: string | null;
+  counts: DelaSyncCounts;
+  morning8amDays: number[];
+  tomorrowClassAdvice: TomorrowClassAdvice | null;
+  lessons: TimetableLesson[];
+}
+
+export interface DelaPushCourse {
+  id: string | number;
+  name?: string;
+  code?: string;
+  term?: string;
+  archived?: boolean;
+}
+
+export interface DelaPushTodo {
+  id: string;
+  title: string;
+  dueAt: string | null;
+  status: "open" | "unknown" | "done" | string;
+  statusLabel?: string;
+  completedAt?: string | null;
+  url?: string | null;
+  source?: string;
+  groupId?: string | null;
+  groupLabel?: string | null;
+}
+
+export interface DelaPushLesson {
+  id?: string | number;
+  semester?: string;
+  courseCode: string;
+  courseName: string;
+  classroom?: string | null;
+  campus?: string | null;
+  weekday: number;
+  startPeriod: number;
+  endPeriod: number;
+  periodsText?: string;
+  weekNumbers?: number[];
+}
+
+export interface DelaPushPayload {
+  semester?: string | null;
+  courses?: DelaPushCourse[];
+  todos?: DelaPushTodo[];
+  lessons?: DelaPushLesson[];
+}
+
+export interface AppleHealthRawSample {
+  startDate: string; // ISO-8601
+  endDate: string; // ISO-8601
+  value: string; // Core | Deep | REM | Awake | InBed | Asleep | asleepCore | ...
+  sourceName?: string;
+}
+
+export interface AppleShortcutIngestPayload {
+  date?: string; // YYYY-MM-DD wake date (Asia/Shanghai)
+  timezone?: string; // defaults to "Asia/Shanghai"
+  sleepSamples: AppleHealthRawSample[];
+  hrvSdnnMs?: number | null;
+  hrvSamples?: Array<{ date: string; value: number }>;
+  restingHeartRateBpm?: number | null;
+  heartRateSamples?: Array<{ date: string; value: number }>;
+  sourceDeviceHint?: string;
+}
+
+export interface SleepStagesBreakdown {
+  coreMin: number | null;
+  deepMin: number | null;
+  remMin: number | null;
+  awakeMin: number | null;
+  unspecifiedMin: number | null;
+}
+
+export interface NormalizedSleepSession {
+  id: string;
+  sleepDate: string; // YYYY-MM-DD wake-up morning date (Asia/Shanghai)
+  tier: WearableTier;
+  sourceName: string;
+  bedtimeStart: string; // ISO-8601
+  wakeTime: string; // ISO-8601
+  timeInBedMin: number;
+  totalSleepMin: number;
+  sleepEfficiencyPct: number | null;
+  stages: SleepStagesBreakdown;
+  hrvSdnnMs: number | null;
+  restingHrBpm: number | null;
+  napsCount: number;
+  rawSampleCount: number;
+  ingestedAt: string;
+}
+
+export interface ConcreteNextStepEntry {
+  deadlineId?: string;
+  taskTitle: string;
+  nextStep: string;
+  tomorrowSlot: string;
+}
+
+export interface EveningShutdownLog {
+  id: string;
+  eveningDate: string; // YYYY-MM-DD (local evening calendar date)
+  sleepDate: string; // YYYY-MM-DD (upcoming wake-up morning date)
+  meTimeBudgetMin: number;
+  meTimeCompleted: boolean;
+  parkedDeadlineIds: string[];
+  concreteNextSteps: ConcreteNextStepEntry[];
+  cardSealed: boolean;
+  ifThenTrigger?: string;
+  ifThenAction?: string;
+  causeTag?: RootCauseTag;
+  lateNightRecoveryUsed: boolean;
+  mindfulPauseAbortedCount: number;
+  breakpointBookmark?: string;
+  bedtimeProxyAt: string; // ISO-8601
+  createdAt: string;
+}
+
+export interface PacingAdvice {
+  headline: string;
+  body: string;
+  napSuggestion: string;
+  cognitiveWindow: string;
+}
+
+export interface MorningCheckinLog {
+  id: string;
+  sleepDate: string; // YYYY-MM-DD
+  intendedBedtime: string; // HH:mm
+  actualBedtime: string; // ISO-8601
+  wakeTime: string; // ISO-8601
+  sleepOnsetLatencyMin: number;
+  totalSleepMin: number;
+  sqsScore: number; // 0-10 Single-Item Sleep Quality Scale
+  morningEnergy: 1 | 2 | 3 | 4 | 5;
+  causeTag?: RootCauseTag;
+  wearableTier: WearableTier;
+  linkedSleepSessionId?: string;
+  bedtimeDelayGapMin: number; // actual lights-out minus intended bedtime (signed min)
+  pacingAdvice: PacingAdvice;
+  createdAt: string;
+}
+
+export interface PilotMetricsSummary {
+  totalDaysLogged: number;
+  baselineNights: number;
+  interventionNights: number;
+  avgBedtimeDelayGapMin: number | null;
+  baselineAvgDelayGapMin: number | null;
+  interventionAvgDelayGapMin: number | null;
+  avgSolMin: number | null;
+  avgSqsScore: number | null;
+  avgSleepMin: number | null;
+  sriScore: number | null; // 0-100 Sleep Regularity Index
+  causeBreakdown: Record<RootCauseTag, number>;
+  wearableSyncCount: number;
+}
+
+export type EnergyZone =
+  | "deep_sleep"
+  | "wake_ramp"
+  | "morning_peak"
+  | "afternoon_dip"
+  | "second_wind"
+  | "wind_down"
+  | "melatonin";
+
+export interface EnergyCurvePoint {
+  hour: number; // 0..23
+  label: string; // "00:00".."23:00"
+  energy: number; // 0..100
+  zone: EnergyZone;
+}
+
+export interface EnergyWindowsSummary {
+  morningPeak: string;
+  afternoonDip: string;
+  secondWind: string;
+  melatoninWindow: string;
+  currentZoneLabel: string;
+  currentAdvice: string;
+}
+
+export interface DailyInsightPoint {
+  date: string; // YYYY-MM-DD
+  weekdayLabel: string; // "周一".."周日"
+  sleepHours: number;
+  targetHours: number;
+  delayGapMin: number;
+  sqsScore: number;
+  morningEnergy: number;
+  has8amNextDay: boolean;
+  causeTag: RootCauseTag | null;
+}
+
+export interface CauseAttributionSummary {
+  total: number;
+  dominant: RootCauseTag | null;
+  items: Array<{
+    key: RootCauseTag;
+    label: string;
+    count: number;
+    pct: number;
+  }>;
+  actionableTip: string;
+}
+
+export interface EarlyClassComparisonSummary {
+  earlyNightsCount: number;
+  earlyAvgSleepHours: number | null;
+  earlyAvgDelayMin: number | null;
+  normalNightsCount: number;
+  normalAvgSleepHours: number | null;
+  normalAvgDelayMin: number | null;
+  summaryTip: string;
+}
+
+export interface WearableInsightsSummary {
+  hasWearableData: boolean;
+  latestDate: string | null;
+  tier: WearableTier | null;
+  totalSleepMin: number | null;
+  deepPct: number | null;
+  corePct: number | null;
+  remPct: number | null;
+  awakePct: number | null;
+  hrvSdnnMs: number | null;
+  restingHrBpm: number | null;
+  hrvTrendDeltaMs: number | null;
+  interpretation: string;
+}
+
+export interface InsightsAnalytics {
+  energyCurve: EnergyCurvePoint[];
+  energyWindows: EnergyWindowsSummary;
+  sleepDebtHours: number;
+  debtRecoveryTip: string;
+  dailySeries: DailyInsightPoint[];
+  causeAttribution: CauseAttributionSummary;
+  earlyClassComparison: EarlyClassComparisonSummary;
+  wearableInsights: WearableInsightsSummary;
+}
+
+export interface SleepStoreSnapshot {
+  profile: UserProfile;
+  deadlines: DeadlineItem[];
+  timetableLessons: TimetableLesson[];
+  sleepSessions: NormalizedSleepSession[];
+  eveningShutdowns: EveningShutdownLog[];
+  morningCheckins: MorningCheckinLog[];
+}

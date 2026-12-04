@@ -1,0 +1,28 @@
+# 夜泊 Night Harbor
+
+Science-backed sleep, circadian energy, and DDL decompression companion built for Shanghai Jiao Tong University (SJTU) students.
+
+- **Live Preview (Vercel):** https://web-inky-eta-97.vercel.app
+- **Core Loop:** 24h circadian energy & melatonin curve · 7-day sleep debt & cause attribution · 15-min guilt-free Me-Time · 1-card DDL parking · 10s morning check-in · SJTU Canvas `.ics` & optional read-only Dela sync · iPhone Apple Health Shortcuts webhook.
+
+## Repository Layout
+
+- `docs/` — Academic literature synthesis, social & competitor teardowns, Canvas & wearable feasibility, locked PRD, pilot validation kit, UI design specs, and verification reports.
+- `web/` — Next.js 16 (App Router + TypeScript + Tailwind CSS v4) Mobile-First PWA with local atomic JSON store, Vercel `/tmp` / Upstash KV cloud persistence, and multi-user visitor isolation.
+- `ios-kit/` — Mac + iPhone LAN preview QR launcher (`start-iphone-preview.sh`), Apple Health sample payloads & smoke tests (`test-shortcut-webhook.sh`), and strictly read-only Dela cloud sync helper (`sync-from-dela.sh`).
+
+## Local Mac + iPhone Quick Start
+
+```bash
+# Start LAN preview + QR code for iPhone Safari
+./ios-kit/start-iphone-preview.sh
+
+# Or push local read-only Dela timetable & Canvas deadlines to cloud URL
+./ios-kit/sync-from-dela.sh https://web-inky-eta-97.vercel.app
+```
+
+## Version Archive
+
+| Tag | Milestone | Summary |
+|---|---|---|
+| `v0.4.0` | UI v4 Data-Rich & Calm Baseline | 24h Circadian Energy Curve, 7-day SJTU showcase & insights, 3-tab floating dock, focused action sheets, read-only Dela & `?uid=` Shortcut isolation. |

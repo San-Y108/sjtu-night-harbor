@@ -1,0 +1,21 @@
+{
+  "date": "2026-12-03",
+  "timezone": "Asia/Shanghai",
+  "sourceDeviceHint": "Mi Fitness / Huawei Health (via Apple Health)",
+  "hrvSdnnMs": null,
+  "restingHeartRateBpm": 61,
+  "sleepSamples": [
+    {
+      "startDate": "2026-12-03T00:10:00+08:00",
+      "endDate": "2026-12-03T07:20:00+08:00",
+      "value": "InBed",
+      "sourceName": "Mi Fitness"
+    },
+    {
+      "startDate": "2026-12-03T00:20:00+08:00",
+      "endDate": "2026-12-03T07:15:00+08:00",
+      "value": "asleepUnspecified",
+      "sourceName": "Mi Fitness"
+    }
+  ]
+}

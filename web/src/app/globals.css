@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+:root {
+  --bg-ground: #090b12;
+  --surface-card: rgba(19, 22, 36, 0.85);
+  --text-primary: #f2ede4;
+  --text-secondary: #aba7a0;
+  --text-muted: #74727a;
+  --accent-amber: #e0a458;
+  --accent-sage: #7ca98e;
+  --accent-lavender: #9a9ed6;
+  --accent-warm-alert: #d4836a;
+}
+
+@theme inline {
+  --color-background: var(--bg-ground);
+  --color-foreground: var(--text-primary);
+  --font-sans: "PingFang SC", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  --font-serif: "Songti SC", "Noto Serif SC", "STSong", Georgia, serif;
+}
+
+html,
+body {
+  background-color: var(--bg-ground);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+  color-scheme: dark;
+}
+
+.font-sanctuary {
+  font-family: var(--font-serif);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tactile warm twilight slider */
+input[type="range"].twilight-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].twilight-slider::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 9999px;
+}
+
+input[type="range"].twilight-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 22px;
+  width: 22px;
+  border-radius: 9999px;
+  background: #e0a458;
+  border: 2px solid #090b12;
+  box-shadow: 0 0 14px rgba(224, 164, 88, 0.45);
+  margin-top: -7px;
+}
+
+input[type="range"].twilight-slider::-moz-range-thumb {
+  height: 22px;
+  width: 22px;
+  border-radius: 9999px;
+  background: #e0a458;
+  border: 2px solid #090b12;
+  box-shadow: 0 0 14px rgba(224, 164, 88, 0.45);
+}
+
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 9999px;
+}

@@ -1,0 +1,103 @@
+import { randomBytes } from "node:crypto";
+import { NextRequest, NextResponse } from "next/server";
+import { buildDelaStatus, computeTomorrowClassAdvice } from "@/lib/dela-bridge";
+import { recordVisitorHeartbeat } from "@/lib/presence";
+import { computeInsightsAnalytics, computePilotMetricsSummary } from "@/lib/sleep-metrics";
+import { getSleepRepository } from "@/lib/store";
+import type { FrictionHelperId, PilotPhase, UserProfile } from "@/lib/types";
+import { attachVisitorCookie, resolveVisitorContext } from "@/lib/visitor";
+
+const ALLOWED_HELPERS = new Set<FrictionHelperId>([
+  "grayscale",
+  "charger_across_room",
+  "dnd_batching",
+  "mindful_pause_shortcut",
+  "audio_fadeout",
+  "breakpoint_bookmark",
+]);
+
+export async function GET(request: NextRequest) {
+  const visitor = resolveVisitorContext(request);
+  const repo = getSleepRepository(visitor.userId);
+  const snapshot = await repo.getSnapshot();
+  const summary = computePilotMetricsSummary(snapshot);
+  const delaStatus = buildDelaStatus(snapshot);
+  const tomorrowClassAdvice =
+    snapshot.timetableLessons.length > 0
+      ? computeTomorrowClassAdvice(snapshot.timetableLessons, snapshot.profile)
+      : delaStatus.tomorrowClassAdvice;
+  const ambientPeersCount = await recordVisitorHeartbeat(visitor.userId);
+  const insights = computeInsightsAnalytics(snapshot);
+
+  return attachVisitorCookie(
+    NextResponse.json({
+      profile: snapshot.profile,
+      summary,
+      insights,
+      tomorrowClassAdvice,
+      delaStatus,
+      ambientPeersCount,
+    }),
+    visitor,
+  );
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const visitor = resolveVisitorContext(request);
+    const body = (await request.json()) as Partial<UserProfile> & {
+      regenerateToken?: boolean;
+    };
+    const repo = getSleepRepository(visitor.userId);
+    const patch: Partial<UserProfile> = {};
+
+    if (typeof body.displayName === "string" && body.displayName.trim()) {
+      patch.displayName = body.displayName.trim().slice(0, 40);
+    }
+    if (typeof body.targetBedtime === "string" && /^\d{2}:\d{2}$/.test(body.targetBedtime)) {
+      patch.targetBedtime = body.targetBedtime;
+    }
+    if (typeof body.wakeTimeTarget === "string" && /^\d{2}:\d{2}$/.test(body.wakeTimeTarget)) {
+      patch.wakeTimeTarget = body.wakeTimeTarget;
+    }
+    if (
+      body.chronotype === "early" ||
+      body.chronotype === "intermediate" ||
+      body.chronotype === "evening"
+    ) {
+      patch.chronotype = body.chronotype;
+    }
+    if (Array.isArray(body.morning8amDays)) {
+      patch.morning8amDays = body.morning8amDays
+        .map(Number)
+        .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6);
+    }
+    if (Array.isArray(body.chosenHelpers)) {
+      patch.chosenHelpers = body.chosenHelpers
+        .filter((h): h is FrictionHelperId => ALLOWED_HELPERS.has(h as FrictionHelperId))
+        .slice(0, 2);
+    }
+    if (typeof body.meTimeMinutes === "number" && Number.isFinite(body.meTimeMinutes)) {
+      patch.meTimeMinutes = Math.max(5, Math.min(60, Math.round(body.meTimeMinutes)));
+    }
+    if (body.pilotPhase === "baseline" || body.pilotPhase === "intervention") {
+      patch.pilotPhase = body.pilotPhase as PilotPhase;
+    }
+    if (typeof body.canvasIcsUrl === "string") {
+      patch.canvasIcsUrl = body.canvasIcsUrl.trim() || undefined;
+    }
+    if (body.regenerateToken) {
+      patch.shortcutToken = `sjtu_${randomBytes(12).toString("hex")}`;
+    }
+
+    const profile = await repo.updateProfile(patch);
+    const snapshot = await repo.getSnapshot();
+    const insights = computeInsightsAnalytics(snapshot);
+    return attachVisitorCookie(NextResponse.json({ profile, insights }), visitor);
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "无法更新个人设置" },
+      { status: 400 },
+    );
+  }
+}

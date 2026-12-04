@@ -1,0 +1,777 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import http from "node:http";
+import { spawn } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+const DEFAULT_TOKEN = process.env.SLEEP_SHORTCUT_TOKEN || "sjtu-sleep-dev-token";
+
+async function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = http.createServer();
+    srv.listen(0, "127.0.0.1", () => {
+      const addr = srv.address();
+      const port = typeof addr === "object" && addr ? addr.port : 3100;
+      srv.close((err) => (err ? reject(err) : resolve(port)));
+    });
+  });
+}
+
+async function waitForServer(baseUrl, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(`${baseUrl}/api/profile`);
+      if (res.ok) return;
+    } catch {
+      // retry
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error(`Timed out waiting for Next.js server at ${baseUrl}`);
+}
+
+async function startMockIcsServer() {
+  const sampleIcs = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Instructure//Canvas//EN",
+    "BEGIN:VEVENT",
+    "UID:canvas-sjtu-event-101",
+    "DTSTART;TZID=Asia/Shanghai:20261206T235900",
+    "DTEND;TZID=Asia/Shanghai:20261206T235900",
+    "SUMMARY:Homework 5: Convex Optimization [EE3201]",
+    "DESCRIPTION:Submit PDF on Canvas\\, include code appendix\\; due Sunday.",
+    "URL:https://oc.sjtu.edu.cn/courses/1001/assignments/555",
+    "END:VEVENT",
+    "BEGIN:VEVENT",
+    "UID:canvas-sjtu-event-102",
+    "DTSTART:20261208T155900Z",
+    "DTEND:20261208T155900Z",
+    "SUMMARY:[CS3308] Machine Learning Project Proposal",
+    " DESCRIPTION (folded line): Upload 2-page proposal.",
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "",
+  ].join("\r\n");
+
+  const etag = '"sjtu-canvas-v1"';
+  const srv = http.createServer((req, res) => {
+    if (req.headers["if-none-match"] === etag) {
+      res.writeHead(304, { ETag: etag });
+      res.end();
+      return;
+    }
+    res.writeHead(200, {
+      "Content-Type": "text/calendar; charset=utf-8",
+      ETag: etag,
+    });
+    res.end(sampleIcs);
+  });
+
+  const port = await new Promise((resolve) => {
+    srv.listen(0, "127.0.0.1", () => {
+      const addr = srv.address();
+      resolve(typeof addr === "object" && addr ? addr.port : 3901);
+    });
+  });
+
+  return {
+    url: `http://127.0.0.1:${port}/feeds/calendars/user_test.ics`,
+    close: () => new Promise((resolve) => srv.close(() => resolve())),
+  };
+}
+
+async function runTests(baseUrl) {
+  console.log(`\nRunning SJTU Sleep Harbor API verification against ${baseUrl} ...\n`);
+
+  // 1. Initial 7-Day Showcase Mode + Insights + POST /api/demo clear + Profile GET/POST
+  const profRes = await fetch(`${baseUrl}/api/profile`);
+  assert.equal(profRes.status, 200, "GET /api/profile should return 200");
+  const profData = await profRes.json();
+  assert.equal(profData.profile.isDemoMode, true, "Initial cold-start should enable 7-day demo showcase");
+  assert.ok(profData.profile.shortcutToken, "Profile should include shortcutToken");
+  assert.ok(
+    typeof profData.ambientPeersCount === "number" && profData.ambientPeersCount >= 1,
+    "Profile should include rolling ambientPeersCount >= 1",
+  );
+  assert.equal(profData.insights?.energyCurve?.length, 24, "insights.energyCurve must have 24 hourly points");
+  assert.equal(profData.insights?.dailySeries?.length, 7, "insights.dailySeries must have 7 showcase days");
+  assert.equal(profData.insights?.wearableInsights?.hasWearableData, true, "Showcase must include Apple Watch wearable data");
+  assert.equal(profData.insights?.causeAttribution?.total, 7, "Showcase must have 7 attributed nights");
+  const token = profData.profile.shortcutToken || DEFAULT_TOKEN;
+
+  const clearDemoRes = await fetch(`${baseUrl}/api/demo`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "clear" }),
+  });
+  assert.equal(clearDemoRes.status, 200, "POST /api/demo { action: 'clear' } should return 200");
+  const clearDemoData = await clearDemoRes.json();
+  assert.equal(clearDemoData.profile.isDemoMode, false);
+  assert.deepEqual(clearDemoData.deadlines, [], "Clearing demo mode must leave deadlines: []");
+  assert.equal(clearDemoData.insights.dailySeries.length, 0);
+  assert.equal(clearDemoData.insights.wearableInsights.hasWearableData, false);
+
+  const updateProfRes = await fetch(`${baseUrl}/api/profile`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      targetBedtime: "23:30",
+      meTimeMinutes: 20,
+      chosenHelpers: ["grayscale", "mindful_pause_shortcut"],
+      pilotPhase: "intervention",
+    }),
+  });
+  assert.equal(updateProfRes.status, 200, "POST /api/profile should return 200");
+  const updatedProf = (await updateProfRes.json()).profile;
+  assert.equal(updatedProf.meTimeMinutes, 20);
+  assert.equal(updatedProf.pilotPhase, "intervention");
+  console.log("✓ 1. Profile GET/POST verified");
+
+  // 2. Canvas Demo Sync + Manual Add + PATCH park/done
+  const demoSyncRes = await fetch(`${baseUrl}/api/canvas/sync`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ useDemo: true }),
+  });
+  assert.equal(demoSyncRes.status, 200, "Demo sync should return 200");
+  const demoData = await demoSyncRes.json();
+  assert.equal(demoData.mode, "demo");
+  assert.ok(demoData.count >= 4, "Demo sync should seed >= 4 SJTU deadlines");
+
+  const manualRes = await fetch(`${baseUrl}/api/canvas/deadlines`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      title: "组会汇报 PPT 初稿",
+      courseCode: "LAB01",
+      dueAt: "2026-12-07T14:00:00+08:00",
+    }),
+  });
+  assert.equal(manualRes.status, 201, "Manual deadline POST should return 201");
+  const manualItem = (await manualRes.json()).deadline;
+  assert.equal(manualItem.source, "manual");
+
+  const patchParkRes = await fetch(`${baseUrl}/api/canvas/deadlines/${manualItem.id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      status: "parked",
+      concreteNextStep: "明天 09:30 打开模板先列 3 页目录",
+      parkedSlot: "明早 09:30-10:00",
+      seal: true,
+    }),
+  });
+  assert.equal(patchParkRes.status, 200);
+  const patchedItem = (await patchParkRes.json()).deadline;
+  assert.equal(patchedItem.status, "parked");
+  assert.ok(patchedItem.sealedAt);
+  console.log("✓ 2. Canvas Demo Seeder + Manual Add + PATCH park/seal verified");
+
+  // 3. Real RFC 5545 .ics Sync + ETag 304 + State Preservation
+  const mockIcs = await startMockIcsServer();
+  try {
+    const icsRes1 = await fetch(`${baseUrl}/api/canvas/sync`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ icsUrl: mockIcs.url }),
+    });
+    assert.equal(icsRes1.status, 200);
+    const icsData1 = await icsRes1.json();
+    assert.equal(icsData1.mode, "ics");
+    assert.equal(icsData1.notModified, false);
+    assert.equal(icsData1.count, 2, "Should parse 2 VEVENTs from mock SJTU .ics");
+    const eeEvent = icsData1.deadlines.find((d) => d.courseCode === "EE3201");
+    const csEvent = icsData1.deadlines.find((d) => d.courseCode === "CS3308");
+    assert.ok(eeEvent, "Should extract trailing [EE3201] courseCode");
+    assert.ok(csEvent, "Should extract leading [CS3308] courseCode");
+
+    // Mark EE3201 parked, then re-sync and verify ETag 304 + state preserved
+    await fetch(`${baseUrl}/api/canvas/deadlines/${eeEvent.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "parked", concreteNextStep: "写第2题证明" }),
+    });
+
+    const icsRes2 = await fetch(`${baseUrl}/api/canvas/sync`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ icsUrl: mockIcs.url }),
+    });
+    assert.equal(icsRes2.status, 200);
+    const icsData2 = await icsRes2.json();
+    assert.equal(icsData2.notModified, true, "Second sync should hit ETag 304");
+    const eeAfter = icsData2.deadlines.find((d) => d.id === eeEvent.id);
+    assert.equal(eeAfter.status, "parked", "Parked status should survive ICS re-sync");
+  } finally {
+    await mockIcs.close();
+  }
+  console.log("✓ 3. RFC 5545 .ics parsing (TZID, UTC Z, folded lines, ETag 304) verified");
+
+  // 4. Apple Shortcut Auth Rejection + Tier A & Tier B Health Merging
+  const unauthRes = await fetch(`${baseUrl}/api/health/apple-shortcut`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ sleepSamples: [] }),
+  });
+  assert.equal(unauthRes.status, 401, "Missing token must return 401");
+
+  // Tier A: Apple Watch with overlapping InBed + Core + Deep + REM + duplicate Unspecified + Nap + HRV
+  const tierAPayload = {
+    date: "2026-12-03",
+    timezone: "Asia/Shanghai",
+    hrvSdnnMs: 44.6,
+    restingHeartRateBpm: 58,
+    sleepSamples: [
+      {
+        startDate: "2026-12-02T23:50:00+08:00",
+        endDate: "2026-12-03T07:10:00+08:00",
+        value: "InBed",
+        sourceName: "Apple Watch",
+      },
+      {
+        startDate: "2026-12-03T00:05:00+08:00",
+        endDate: "2026-12-03T02:05:00+08:00",
+        value: "Core",
+        sourceName: "Apple Watch",
+      },
+      {
+        // Overlapping duplicate lower-priority Asleep sample that must NOT double count
+        startDate: "2026-12-03T00:05:00+08:00",
+        endDate: "2026-12-03T02:05:00+08:00",
+        value: "asleepUnspecified",
+        sourceName: "iPhone",
+      },
+      {
+        startDate: "2026-12-03T02:05:00+08:00",
+        endDate: "2026-12-03T03:35:00+08:00",
+        value: "Deep",
+        sourceName: "Apple Watch",
+      },
+      {
+        startDate: "2026-12-03T03:35:00+08:00",
+        endDate: "2026-12-03T03:50:00+08:00",
+        value: "Awake",
+        sourceName: "Apple Watch",
+      },
+      {
+        startDate: "2026-12-03T03:50:00+08:00",
+        endDate: "2026-12-03T05:20:00+08:00",
+        value: "REM",
+        sourceName: "Apple Watch",
+      },
+      {
+        startDate: "2026-12-03T05:20:00+08:00",
+        endDate: "2026-12-03T07:05:00+08:00",
+        value: "Core",
+        sourceName: "Apple Watch",
+      },
+      // Afternoon nap (> 45m gap) -> should increment napsCount to 1 and NOT pollute nocturnal stages
+      {
+        startDate: "2026-12-03T13:30:00+08:00",
+        endDate: "2026-12-03T13:55:00+08:00",
+        value: "Core",
+        sourceName: "Apple Watch",
+      },
+    ],
+  };
+
+  const tierARes = await fetch(`${baseUrl}/api/health/apple-shortcut`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-sleep-token": token,
+    },
+    body: JSON.stringify(tierAPayload),
+  });
+  assert.equal(tierARes.status, 200, "Tier A ingest should return 200");
+  const tierAData = (await tierARes.json()).session;
+  assert.equal(tierAData.tier, "tier_a_apple_watch");
+  // Core: 120 + 105 = 225, Deep: 90, REM: 90, Awake: 15 => totalSleepMin = 405
+  assert.equal(tierAData.stages.coreMin, 225);
+  assert.equal(tierAData.stages.deepMin, 90);
+  assert.equal(tierAData.stages.remMin, 90);
+  assert.equal(tierAData.stages.awakeMin, 15);
+  assert.equal(tierAData.totalSleepMin, 405);
+  assert.equal(tierAData.napsCount, 1);
+  assert.equal(tierAData.hrvSdnnMs, 44.6);
+
+  // Tier B: Xiaomi/Huawei via Apple Health (duration-only Unspecified, null stages/HRV)
+  const tierBPayload = {
+    date: "2026-12-04",
+    timezone: "Asia/Shanghai",
+    restingHeartRateBpm: 62,
+    sleepSamples: [
+      {
+        startDate: "2026-12-04T00:45:00+08:00",
+        endDate: "2026-12-04T07:25:00+08:00",
+        value: "asleepUnspecified",
+        sourceName: "Mi Fitness",
+      },
+    ],
+  };
+  const tierBRes = await fetch(`${baseUrl}/api/health/apple-shortcut?token=${encodeURIComponent(token)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(tierBPayload),
+  });
+  assert.equal(tierBRes.status, 200);
+  const tierBData = (await tierBRes.json()).session;
+  assert.equal(tierBData.tier, "tier_b_apple_health_sync");
+  assert.equal(tierBData.totalSleepMin, 400);
+  assert.equal(tierBData.stages.deepMin, null);
+  assert.equal(tierBData.hrvSdnnMs, null);
+  console.log("✓ 4. Apple Shortcut auth + Tier A overlap deduplication/nap split + Tier B verified");
+
+  // 5. Evening Shutdown
+  const shutdownRes = await fetch(`${baseUrl}/api/evening/shutdown`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      meTimeBudgetMin: 15,
+      meTimeCompleted: true,
+      concreteNextSteps: [
+        {
+          taskTitle: "Lab 3: 并发内存分配器实验报告",
+          nextStep: "明早打开 main.c 检查 free-list 合并边界",
+          tomorrowSlot: "明早 09:30",
+        },
+      ],
+      cardSealed: true,
+      ifThenTrigger: "23:30 准备上床时",
+      ifThenAction: "把手机放在书桌充电，戴上耳塞开启 15 分钟音频",
+      causeTag: "ddl",
+      lateNightRecoveryUsed: false,
+      mindfulPauseAbortedCount: 2,
+      breakpointBookmark: "B站高数第8讲 18:42",
+    }),
+  });
+  assert.equal(shutdownRes.status, 201);
+  const shutdownData = (await shutdownRes.json()).shutdown;
+  assert.equal(shutdownData.cardSealed, true);
+  assert.equal(shutdownData.mindfulPauseAbortedCount, 2);
+  console.log("✓ 5. Evening Safe Harbor Shutdown POST verified");
+
+  // 6. Morning Check-in (2 consecutive days for SRI & midnight-crossing delay gap)
+  const checkinGetRes = await fetch(`${baseUrl}/api/morning/checkin`);
+  assert.equal(checkinGetRes.status, 200);
+  const checkinGetData = await checkinGetRes.json();
+  assert.ok(checkinGetData.prefill.linkedSleepSessionId, "Prefill should link latest sleep session");
+
+  const chk1 = await fetch(`${baseUrl}/api/morning/checkin`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      sleepDate: "2026-12-03",
+      intendedBedtime: "23:30",
+      actualBedtime: "2026-12-03T00:05:00+08:00",
+      wakeTime: "2026-12-03T07:10:00+08:00",
+      sleepOnsetLatencyMin: 18,
+      sqsScore: 7,
+      morningEnergy: 4,
+      causeTag: "rbp",
+    }),
+  });
+  assert.equal(chk1.status, 201);
+  const chk1Data = await chk1.json();
+  assert.equal(chk1Data.checkin.bedtimeDelayGapMin, 35, "00:05 vs 23:30 = +35 min");
+
+  const chk2 = await fetch(`${baseUrl}/api/morning/checkin`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      sleepDate: "2026-12-04",
+      intendedBedtime: "23:30",
+      actualBedtime: "2026-12-04T00:45:00+08:00",
+      wakeTime: "2026-12-04T07:25:00+08:00",
+      sleepOnsetLatencyMin: 12,
+      totalSleepMin: 340,
+      sqsScore: 5,
+      morningEnergy: 2,
+      causeTag: "ddl",
+    }),
+  });
+  assert.equal(chk2.status, 201);
+  const chk2Data = await chk2.json();
+  assert.equal(chk2Data.checkin.bedtimeDelayGapMin, 75, "00:45 vs 23:30 = +75 min");
+  assert.ok(chk2Data.checkin.pacingAdvice.headline.includes("轻量护航模式"));
+  assert.ok(typeof chk2Data.summary.sriScore === "number", "2 consecutive nights should produce SRI");
+  console.log(`✓ 6. Morning Check-in + Midnight Delay Gap (+35/+75m) + SRI (${chk2Data.summary.sriScore}) verified`);
+
+  // 7. Winddown .ics Calendar Feed
+  const icsFeedRes = await fetch(`${baseUrl}/api/calendar/winddown.ics`);
+  assert.equal(icsFeedRes.status, 200);
+  const ct = icsFeedRes.headers.get("content-type") || "";
+  assert.ok(ct.includes("text/calendar"), "winddown.ics must return text/calendar");
+  const icsBody = await icsFeedRes.text();
+  assert.ok(icsBody.includes("BEGIN:VCALENDAR"));
+  assert.ok(icsBody.includes("RRULE:FREQ=DAILY"));
+  assert.ok(icsBody.includes("BEGIN:VALARM"));
+  console.log("✓ 7. Wind-down .ics calendar feed verified");
+
+  // 8. Pilot Data Export (JSON + CSV)
+  const expJsonRes = await fetch(`${baseUrl}/api/export/pilot-data?format=json`);
+  assert.equal(expJsonRes.status, 200);
+  const expJson = await expJsonRes.json();
+  assert.ok(expJson.dailyRows.length >= 2, "Export should include at least 2 daily rows");
+  assert.ok(expJson.dailyRows.some((r) => r.sleepDate === "2026-12-03"));
+  assert.ok(expJson.dailyRows.some((r) => r.sleepDate === "2026-12-04"));
+  assert.equal(expJson.profile.shortcutToken, undefined, "Export must redact shortcutToken");
+
+  const expCsvRes = await fetch(`${baseUrl}/api/export/pilot-data?format=csv`);
+  assert.equal(expCsvRes.status, 200);
+  const csvBytes = new Uint8Array(await expCsvRes.arrayBuffer());
+  assert.deepEqual(
+    Array.from(csvBytes.slice(0, 3)),
+    [0xef, 0xbb, 0xbf],
+    "CSV response should start with UTF-8 BOM bytes",
+  );
+  const csvText = new TextDecoder("utf-8", { ignoreBOM: true }).decode(csvBytes);
+  assert.ok(csvText.startsWith("\uFEFFsleepDate,pilotPhase"), "CSV should include UTF-8 BOM + headers");
+  assert.ok(csvText.includes("2026-12-03") && csvText.includes("2026-12-04"));
+  console.log("✓ 8. Pilot data export (JSON & UTF-8 BOM CSV) verified");
+
+  // 9. Dela Read-Only Status, Local Sync, Push Auth Guard & Push Ingestion
+  const delaStatusRes = await fetch(`${baseUrl}/api/dela/status`);
+  assert.equal(delaStatusRes.status, 200, "GET /api/dela/status should return 200");
+  const delaStatus = await delaStatusRes.json();
+  assert.equal(typeof delaStatus.available, "boolean");
+
+  if (delaStatus.available && delaStatus.sourceMode === "local_db") {
+    const localSyncRes = await fetch(`${baseUrl}/api/dela/sync`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "local" }),
+    });
+    assert.equal(localSyncRes.status, 200, "POST /api/dela/sync local should return 200");
+    const localSyncData = await localSyncRes.json();
+    assert.equal(localSyncData.ok, true);
+    assert.equal(localSyncData.mode, "local");
+    assert.ok(Array.isArray(localSyncData.morning8amDays));
+    assert.ok(localSyncData.lessons.length > 0, "Local sync should return lessons");
+  }
+
+  const pushPayload = {
+    semester: "2026-2027-1",
+    courses: [
+      { id: 97720, name: "工程实践", code: "本-(2026-2027-1)-ENG1001-01", term: "2026-2027 Fall" },
+      { id: 84409, name: "高等数学I", code: "本-(2026-2027-1)-MATH1201-01", term: "2026-2027 Fall" },
+    ],
+    todos: [
+      {
+        id: "canvas:fixture:84409:1001",
+        title: "第一次大作业：极限与连续",
+        dueAt: "2026-12-09T15:59:00Z",
+        status: "open",
+        statusLabel: "未完成",
+        url: "https://oc.sjtu.edu.cn/courses/84409/assignments/1001",
+        source: "canvas",
+        groupId: "84409",
+        groupLabel: "高等数学I",
+      },
+      {
+        id: "canvas:fixture:97720:1002",
+        title: "安全技术考试",
+        dueAt: null,
+        status: "done",
+        statusLabel: "已批改",
+        url: "https://oc.sjtu.edu.cn/courses/97720/assignments/1002",
+        source: "canvas",
+        groupId: "97720",
+        groupLabel: "工程实践",
+      },
+      {
+        id: "canvas:fixture:97720:1003",
+        title: "金工实习课堂签退",
+        dueAt: null,
+        status: "unknown",
+        statusLabel: "线下 / 无需在线提交",
+        source: "canvas",
+        groupId: "97720",
+        groupLabel: "工程实践",
+      },
+    ],
+    lessons: [
+      {
+        id: 1,
+        semester: "2026-2027-1",
+        courseCode: "MATH1201",
+        courseName: "高等数学I",
+        classroom: "上院100",
+        campus: "闵行",
+        weekday: 1,
+        startPeriod: 1,
+        endPeriod: 2,
+        periodsText: "1-2节",
+        weekNumbers: [1, 2, 3, 4],
+      },
+      {
+        id: 2,
+        semester: "2026-2027-1",
+        courseCode: "CS2309",
+        courseName: "问题求解与实践",
+        classroom: "东中院2-102",
+        campus: "闵行",
+        weekday: 4,
+        startPeriod: 1,
+        endPeriod: 2,
+        periodsText: "1-2节",
+        weekNumbers: [1, 2, 3, 4],
+      },
+      {
+        id: 3,
+        semester: "2026-2027-1",
+        courseCode: "PHYS1601",
+        courseName: "大学物理",
+        classroom: "中院200",
+        campus: "闵行",
+        weekday: 5,
+        startPeriod: 1,
+        endPeriod: 2,
+        periodsText: "1-2节",
+        weekNumbers: [1, 2, 3, 4],
+      },
+    ],
+  };
+
+  const unauthDelaRes = await fetch(`${baseUrl}/api/dela/sync`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mode: "push", payload: pushPayload }),
+  });
+  assert.equal(unauthDelaRes.status, 401, "Unauthorized Dela push must return 401");
+
+  const pushRes1 = await fetch(`${baseUrl}/api/dela/sync`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-sleep-token": token,
+    },
+    body: JSON.stringify({ mode: "push", payload: pushPayload }),
+  });
+  assert.equal(pushRes1.status, 200, "Authorized Dela push should return 200");
+  const pushData1 = await pushRes1.json();
+  assert.equal(pushData1.mode, "push");
+  assert.deepEqual(pushData1.morning8amDays, [1, 4, 5], "Mon/Thu/Fri 8am -> [1, 4, 5]");
+  assert.ok(pushData1.tomorrowClassAdvice, "Should compute tomorrowClassAdvice");
+  const openItem = pushData1.deadlines.find((d) => d.uid === "canvas:fixture:84409:1001");
+  const doneItem = pushData1.deadlines.find((d) => d.uid === "canvas:fixture:97720:1002");
+  const undatedItem = pushData1.deadlines.find((d) => d.uid === "canvas:fixture:97720:1003");
+  assert.equal(openItem?.delaStatusLabel, "未完成");
+  assert.equal(openItem?.courseCode, "MATH1201");
+  assert.equal(doneItem?.status, "done");
+  assert.equal(doneItem?.delaStatusLabel, "已批改");
+  assert.equal(undatedItem?.dueAt, null);
+
+  // Park the open item locally, re-push while still open -> parked preserved; then mark done -> done honored
+  await fetch(`${baseUrl}/api/canvas/deadlines/${openItem.id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status: "parked", concreteNextStep: "先做第1题" }),
+  });
+  const pushRes2 = await fetch(`${baseUrl}/api/dela/sync`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-sleep-token": token },
+    body: JSON.stringify({ mode: "push", payload: pushPayload }),
+  });
+  const pushData2 = await pushRes2.json();
+  const openAfterRepush = pushData2.deadlines.find((d) => d.uid === "canvas:fixture:84409:1001");
+  assert.equal(openAfterRepush?.status, "parked", "Parked status should survive Dela re-push");
+
+  const profCheckRes = await fetch(`${baseUrl}/api/profile`);
+  const profCheck = await profCheckRes.json();
+  assert.ok("tomorrowClassAdvice" in profCheck, "GET /api/profile should include tomorrowClassAdvice");
+  assert.ok("delaStatus" in profCheck, "GET /api/profile should include delaStatus");
+  assert.ok(typeof profCheck.ambientPeersCount === "number");
+  console.log("✓ 9. Dela read-only sync, push auth guard, [1,4,5] 8am detection & tomorrowClassAdvice verified");
+
+  // 10. POST /api/demo { action: "load" } + Multi-user ?uid= Apple Health Shortcut Webhook Isolation
+  const loadDemoRes = await fetch(`${baseUrl}/api/demo`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "load" }),
+  });
+  assert.equal(loadDemoRes.status, 200, "POST /api/demo { action: 'load' } should return 200");
+  const loadDemoData = await loadDemoRes.json();
+  assert.equal(loadDemoData.profile.isDemoMode, true);
+  assert.ok(loadDemoData.insights.dailySeries.length >= 7, "Reloading demo must restore 7-day series");
+
+  const alphaProfRes = await fetch(`${baseUrl}/api/profile?uid=nh_user_alpha`);
+  assert.equal(alphaProfRes.status, 200);
+  const alphaProf = (await alphaProfRes.json()).profile;
+  assert.ok(
+    alphaProf.shortcutToken.startsWith("nh_tok_"),
+    "Non-default visitor should get a per-user nh_tok_... shortcutToken",
+  );
+  assert.notEqual(alphaProf.shortcutToken, token, "Per-user shortcutToken must differ from default");
+
+  const crossRejectRes = await fetch(`${baseUrl}/api/health/apple-shortcut?uid=nh_user_alpha`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-sleep-token": token },
+    body: JSON.stringify({
+      date: "2026-12-20",
+      sleepSamples: [
+        {
+          startDate: "2026-12-20T00:10:00+08:00",
+          endDate: "2026-12-20T07:20:00+08:00",
+          value: "Core",
+          sourceName: "Apple Watch",
+        },
+      ],
+    }),
+  });
+  assert.equal(crossRejectRes.status, 401, "Default token must NOT authorize ?uid=nh_user_alpha");
+
+  const badUidRes = await fetch(`${baseUrl}/api/health/apple-shortcut?uid=../evil`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-sleep-token": token },
+    body: JSON.stringify({ sleepSamples: [] }),
+  });
+  assert.equal(badUidRes.status, 400, "Malformed ?uid= must be rejected with 400");
+
+  const alphaSyncRes = await fetch(`${baseUrl}/api/health/apple-shortcut?uid=nh_user_alpha`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-sleep-token": alphaProf.shortcutToken },
+    body: JSON.stringify({
+      date: "2026-12-20",
+      sleepSamples: [
+        {
+          startDate: "2026-12-20T00:10:00+08:00",
+          endDate: "2026-12-20T07:20:00+08:00",
+          value: "Core",
+          sourceName: "Apple Watch",
+        },
+      ],
+    }),
+  });
+  assert.equal(alphaSyncRes.status, 200, "Alpha's own token should authorize ?uid=nh_user_alpha");
+
+  const defaultSessionsRes = await fetch(`${baseUrl}/api/health/apple-shortcut`);
+  const defaultSessions = (await defaultSessionsRes.json()).sessions;
+  assert.ok(
+    !defaultSessions.some((s) => s.sleepDate === "2026-12-20"),
+    "Alpha's 2026-12-20 sleep session must NOT leak into default user",
+  );
+  await fetch(`${baseUrl}/api/demo?uid=nh_user_beta`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "clear" }),
+  });
+  const betaSessionsRes = await fetch(`${baseUrl}/api/health/apple-shortcut?uid=nh_user_beta`);
+  const betaSessions = (await betaSessionsRes.json()).sessions;
+  assert.equal(betaSessions.length, 0, "Cleared Beta user must have 0 sessions");
+  console.log("✓ 10. 7-day showcase demo/clear/load, rolling presence & ?uid= multi-user Shortcut isolation verified");
+
+  console.log("\nALL API INTEGRATION CHECKS PASSED!\n");
+}
+
+function createDelaFixtureDb(dbPath) {
+  const db = new DatabaseSync(dbPath);
+  db.exec(`
+    CREATE TABLE timetable_sync (semester TEXT PRIMARY KEY, last_synced_at TEXT, semester_start TEXT);
+    CREATE TABLE timetable_lessons (
+      id INTEGER PRIMARY KEY,
+      semester TEXT,
+      source_id TEXT,
+      course_code TEXT,
+      course_name TEXT,
+      class_name TEXT,
+      teacher TEXT,
+      campus TEXT,
+      classroom TEXT,
+      weekday INTEGER,
+      start_period INTEGER,
+      end_period INTEGER,
+      periods_text TEXT,
+      weeks_text TEXT,
+      week_numbers TEXT,
+      credits REAL,
+      note TEXT
+    );
+    CREATE TABLE canvas_courses (id INTEGER PRIMARY KEY, data TEXT, items TEXT);
+    CREATE TABLE todo_items (id TEXT PRIMARY KEY, owner TEXT, data TEXT, read_at TEXT, notice_at TEXT);
+  `);
+  db.prepare("INSERT INTO timetable_sync VALUES (?, ?, ?)").run(
+    "2026-2027-1",
+    "2026-11-08T07:15:15.603Z",
+    null,
+  );
+  const insertLesson = db.prepare(
+    "INSERT INTO timetable_lessons (id, semester, course_code, course_name, campus, classroom, weekday, start_period, end_period, periods_text, week_numbers) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  );
+  insertLesson.run(1, "2026-2027-1", "MATH1201", "高等数学I", "闵行", "上院100", 1, 1, 2, "1-2节", "[1,2,3]");
+  insertLesson.run(2, "2026-2027-1", "CS2309", "问题求解与实践", "闵行", "东中院2-102", 4, 1, 2, "1-2节", "[1,2,3]");
+  insertLesson.run(3, "2026-2027-1", "PHYS1601", "大学物理", "闵行", "中院200", 5, 1, 2, "1-2节", "[1,2,3]");
+  insertLesson.run(4, "2026-2027-1", "MATH1205", "线性代数", "闵行", "东上院201", 3, 3, 4, "3-4节", "[1,2,3]");
+
+  db.prepare("INSERT INTO canvas_courses (id, data, items) VALUES (?, ?, ?)").run(
+    84409,
+    JSON.stringify({ id: 84409, name: "高等数学I", code: "本-(2026-2027-1)-MATH1201-01" }),
+    "[]",
+  );
+  db.prepare("INSERT INTO todo_items (id, owner, data) VALUES (?, ?, ?)").run(
+    "canvas:local:84409:1",
+    "fixture",
+    JSON.stringify({
+      id: "canvas:local:84409:1",
+      title: "本地数据库测试作业",
+      time: { kind: "due", at: "2026-12-10T15:59:00Z" },
+      status: "open",
+      statusLabel: "未完成",
+      source: "canvas",
+      group: { id: "84409", label: "高等数学I" },
+    }),
+  );
+  db.close();
+}
+
+async function main() {
+  const externalBaseUrl = process.env.BASE_URL?.trim();
+  if (externalBaseUrl) {
+    await runTests(externalBaseUrl.replace(/\/$/, ""));
+    return;
+  }
+
+  const tmpDir = await mkdtemp(path.join(os.tmpdir(), "sjtu-sleep-verify-"));
+  const storePath = path.join(tmpDir, "store.json");
+  const delaFixturePath = path.join(tmpDir, "dela-fixture.db");
+  createDelaFixtureDb(delaFixturePath);
+  const port = await getFreePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  const server = spawn("pnpm", ["exec", "next", "start", "-H", "127.0.0.1", "-p", String(port)], {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      SLEEP_STORE_PATH: storePath,
+      SLEEP_SHORTCUT_TOKEN: DEFAULT_TOKEN,
+      DELA_DB_PATH: delaFixturePath,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+  let stderrBuf = "";
+  server.stderr.on("data", (chunk) => {
+    stderrBuf += chunk.toString();
+  });
+
+  try {
+    await waitForServer(baseUrl, 20000);
+    await runTests(baseUrl);
+  } catch (err) {
+    console.error("Server stderr:", stderrBuf);
+    throw err;
+  } finally {
+    server.kill("SIGTERM");
+    await new Promise((r) => setTimeout(r, 400));
+    await rm(tmpDir, { recursive: true, force: true });
+  }
+}
+
+main().catch((err) => {
+  console.error("Verification failed:", err);
+  process.exit(1);
+});

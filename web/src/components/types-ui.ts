@@ -1,0 +1,201 @@
+import type {
+  CauseAttributionSummary,
+  DailyInsightPoint,
+  DeadlineItem,
+  DelaStatusResponse,
+  EarlyClassComparisonSummary,
+  EnergyCurvePoint,
+  EnergyWindowsSummary,
+  EveningShutdownLog,
+  InsightsAnalytics,
+  MorningCheckinLog,
+  NormalizedSleepSession,
+  PilotMetricsSummary,
+  RootCauseTag,
+  TimetableLesson,
+  TomorrowClassAdvice,
+  UserProfile,
+  WearableInsightsSummary,
+  WearableTier,
+} from "@/lib/types";
+
+export type V4Tab = "today" | "insights" | "connect";
+
+export interface MorningPrefill {
+  sleepDate: string;
+  intendedBedtime: string;
+  actualBedtime: string;
+  wakeTime: string;
+  totalSleepMin: number;
+  sleepOnsetLatencyMin: number;
+  wearableTier: WearableTier;
+  linkedSleepSessionId?: string;
+  hrvSdnnMs: number | null;
+  restingHrBpm: number | null;
+  has8amClassToday: boolean;
+  todayFirstClass?: TimetableLesson | null;
+}
+
+export const TOMORROW_SLOTS = [
+  "明早 09:30",
+  "明早 10:30",
+  "午休后 13:30",
+  "明晚 19:00",
+];
+
+export const WEEKDAY_LABELS = ["日", "一", "二", "三", "四", "五", "六"];
+
+export function getDelaStatusBadgeClass(label?: string): string {
+  if (!label) return "";
+  if (label.includes("未完成")) {
+    return "bg-[#E0A458]/16 text-[#E0A458]";
+  }
+  if (label.includes("已提交") || label.includes("已批改") || label.includes("已完成")) {
+    return "bg-[#7CA98E]/16 text-[#7CA98E]";
+  }
+  return "bg-white/[0.06] text-[#ABA7A0]";
+}
+
+export function formatMorning8amDays(days: number[]): string {
+  if (!days || days.length === 0) return "暂无早八";
+  return days.map((d) => `周${WEEKDAY_LABELS[d] ?? d}`).join("、");
+}
+
+export function formatShanghaiHHmm(iso: string): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "--:--";
+  return new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(ms));
+}
+
+export function formatDueRelative(
+  dueIso: string | null,
+  referenceNowMs: number,
+): { label: string; isImminent: boolean } {
+  if (!dueIso) {
+    return { label: "暂无明确截止时间", isImminent: false };
+  }
+  const dueMs = Date.parse(dueIso);
+  if (!Number.isFinite(dueMs)) {
+    return { label: "暂无明确截止时间", isImminent: false };
+  }
+  const diffHours = (dueMs - referenceNowMs) / 3600000;
+  const timeText = new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(dueMs));
+
+  if (diffHours < 0) {
+    return { label: `已过参考时间 (${timeText})`, isImminent: true };
+  }
+  if (diffHours <= 24) {
+    return {
+      label: `${Math.max(1, Math.round(diffHours))} 小时后 · ${timeText}`,
+      isImminent: true,
+    };
+  }
+  const days = Math.ceil(diffHours / 24);
+  return { label: `${days} 天后 · ${timeText}`, isImminent: false };
+}
+
+export function getShanghaiPartsFromIso(iso: string): {
+  hour: number;
+  minute: number;
+  dayOfWeek: number;
+  hhmm: string;
+} {
+  const ms = Date.parse(iso);
+  const shifted = new Date((Number.isFinite(ms) ? ms : 0) + 8 * 3600 * 1000);
+  const hour = shifted.getUTCHours();
+  const minute = shifted.getUTCMinutes();
+  return {
+    hour,
+    minute,
+    dayOfWeek: shifted.getUTCDay(),
+    hhmm: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
+  };
+}
+
+export function computeSleepWindowHours(bedHHmm: string, wakeHHmm: string): string {
+  const [bh, bm] = bedHHmm.split(":").map(Number);
+  const [wh, wm] = wakeHHmm.split(":").map(Number);
+  const bedMin = ((bh || 0) * 60 + (bm || 0) + 1440) % 1440;
+  const wakeMin = ((wh || 0) * 60 + (wm || 0) + 1440) % 1440;
+  const diff = ((wakeMin - bedMin) % 1440 + 1440) % 1440;
+  return (diff / 60).toFixed(1);
+}
+
+export function computeRemainingSleepHours(
+  nowHour: number,
+  nowMinute: number,
+  wakeHHmm: string,
+): string {
+  const [whStr, wmStr] = (wakeHHmm || "07:30").split(":");
+  const wakeMin = (Number(whStr) || 7) * 60 + (Number(wmStr) || 30);
+  const nowMin = nowHour * 60 + nowMinute;
+  let diff = wakeMin - nowMin;
+  if (diff <= 0) diff += 24 * 60;
+  return Math.max(1.5, Math.min(10, diff / 60)).toFixed(1);
+}
+
+export function buildIsoFromShanghaiHHmm(
+  sleepDate: string,
+  hhmm: string,
+  isBedtime: boolean,
+): string {
+  const [hStr, mStr] = hhmm.split(":");
+  const h = Number(hStr) || 0;
+  const m = Number(mStr) || 0;
+  const baseUtc = Date.parse(`${sleepDate}T00:00:00Z`);
+  let targetMs = baseUtc + (h * 60 + m) * 60 * 1000 - 8 * 3600 * 1000;
+  if (isBedtime && h >= 16) {
+    targetMs -= 24 * 3600 * 1000;
+  }
+  return new Date(targetMs).toISOString();
+}
+
+export function isOpenActionableDeadline(item: DeadlineItem): boolean {
+  if (item.status === "done") return false;
+  if (
+    item.delaStatusLabel &&
+    (item.delaStatusLabel.includes("已提交") || item.delaStatusLabel.includes("已批改"))
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export function formatDelayMinutesHuman(min: number | null): string {
+  if (min === null) return "--";
+  if (min === 0) return "踩点入睡";
+  if (min < 0) return `提前 ${Math.abs(min)}m`;
+  return `晚睡 ${min}m`;
+}
+
+export type {
+  CauseAttributionSummary,
+  DailyInsightPoint,
+  DeadlineItem,
+  DelaStatusResponse,
+  EarlyClassComparisonSummary,
+  EnergyCurvePoint,
+  EnergyWindowsSummary,
+  EveningShutdownLog,
+  InsightsAnalytics,
+  MorningCheckinLog,
+  NormalizedSleepSession,
+  PilotMetricsSummary,
+  RootCauseTag,
+  TimetableLesson,
+  TomorrowClassAdvice,
+  UserProfile,
+  WearableInsightsSummary,
+};

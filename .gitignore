@@ -1,0 +1,23 @@
+# Dependencies & build artifacts
+node_modules/
+web/node_modules/
+web/.next/
+web/out/
+web/.vercel/
+.vercel/
+*.tsbuildinfo
+
+# Personal / runtime local store data (never commit)
+web/data/
+web/data/*.json
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# OS & logs
+.DS_Store
+*.log
+npm-debug.log*
+pnpm-debug.log*
