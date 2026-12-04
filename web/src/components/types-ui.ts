@@ -14,6 +14,7 @@ import type {
   EnergyWindowsSummary,
   EveningShutdownLog,
   ExperimentEvaluation,
+  FinalsAnchorSummary,
   InsightsAnalytics,
   Locale,
   MorningCheckinLog,
@@ -36,6 +37,7 @@ import type {
   WearableInsightsSummary,
   WearableTier,
   WeeklyStorySummary,
+  ZeitgeberStatus,
 } from "@/lib/types";
 
 export type V4Tab = "today" | "insights" | "connect";
@@ -264,6 +266,7 @@ export type {
   EnergyWindowsSummary,
   EveningShutdownLog,
   ExperimentEvaluation,
+  FinalsAnchorSummary,
   InsightsAnalytics,
   Locale,
   MorningCheckinLog,
@@ -285,4 +288,5 @@ export type {
   UserProfile,
   WearableInsightsSummary,
   WeeklyStorySummary,
+  ZeitgeberStatus,
 };

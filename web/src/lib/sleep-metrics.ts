@@ -14,6 +14,7 @@ import type {
   EnergyCurvePoint,
   EnergyWindowsSummary,
   EnergyZone,
+  FinalsAnchorSummary,
   InsightsAnalytics,
   Locale,
   MorningCheckinLog,
@@ -24,8 +25,10 @@ import type {
   SleepCycleOption,
   SleepStoreSnapshot,
   TimetableLesson,
+  UserProfile,
   WearableInsightsSummary,
   WeeklyStorySummary,
+  ZeitgeberStatus,
 } from "./types";
 
 const SHANGHAI_TZ = "Asia/Shanghai";
@@ -496,10 +499,14 @@ export function computeNapPlan(
     ? `before your ${nextAfternoonClass.lesson.startTime} ${nextAfternoonClass.lesson.courseName}`
     : "during your open afternoon block";
 
+  const isFinalsMode = Boolean(snapshot.profile.finalsMode);
+
   if (
     availableMin >= 95 &&
     idealStart <= 14 * 60 + 15 &&
-    (latestSleepMin < 330 || (sleepDebtHours >= 7 && latestSleepMin < 400))
+    (latestSleepMin < 330 ||
+      (sleepDebtHours >= 7 && latestSleepMin < 400) ||
+      (isFinalsMode && (latestSleepMin < 360 || sleepDebtHours >= 5)))
   ) {
     const startStr = formatMinToHHmm(idealStart);
     const endStr = formatMinToHHmm(idealStart + 90);
@@ -508,12 +515,21 @@ export function computeNapPlan(
       windowStart: startStr,
       windowEnd: endStr,
       durationMin: 90,
-      reasonZh: `昨晚睡眠偏短且本周累计少睡 ${sleepDebtHours}h，刚好${nextClassZh}有完整空档，睡满 1 个 90 分钟完整周期醒来更清醒。`,
-      reasonEn: `After a short night and ${sleepDebtHours}h weekly sleep debt, this open window ${nextClassEn} fits a full 90-min cycle without grogginess.`,
+      reasonZh: isFinalsMode
+        ? `期末备考护航：通宵不会帮你记住，先${nextClassZh}补满 90 分钟完整周期（${startStr}–${endStr}），下午复习与明早提取效率更稳。`
+        : `昨晚睡眠偏短且本周累计少睡 ${sleepDebtHours}h，刚好${nextClassZh}有完整空档，睡满 1 个 90 分钟完整周期醒来更清醒。`,
+      reasonEn: isFinalsMode
+        ? `Finals recall guard: all-nighters hurt retention—fit a full 90-min cycle (${startStr}–${endStr}) ${nextClassEn} so memory sticks cleanly.`
+        : `After a short night and ${sleepDebtHours}h weekly sleep debt, this open window ${nextClassEn} fits a full 90-min cycle without grogginess.`,
     };
   }
 
-  if (sleepDebtHours < 0.6 && latestSleepMin >= 450 && latestEnergy >= 4) {
+  if (
+    !isFinalsMode &&
+    sleepDebtHours < 0.6 &&
+    latestSleepMin >= 450 &&
+    latestEnergy >= 4
+  ) {
     const startStr = formatMinToHHmm(idealStart);
     return {
       recommendedType: "skip",
@@ -526,7 +542,10 @@ export function computeNapPlan(
     };
   }
 
-  if (availableMin >= 26 && (sleepDebtHours >= 2 || latestSleepMin < 420 || latestEnergy <= 3)) {
+  if (
+    availableMin >= 26 &&
+    (isFinalsMode || sleepDebtHours >= 2 || latestSleepMin < 420 || latestEnergy <= 3)
+  ) {
     const startStr = formatMinToHHmm(idealStart);
     const endStr = formatMinToHHmm(idealStart + 26);
     return {
@@ -534,8 +553,12 @@ export function computeNapPlan(
       windowStart: startStr,
       windowEnd: endStr,
       durationMin: 26,
-      reasonZh: `结合今日课表，${nextClassZh}建议小睡 26 分钟（${startStr}–${endStr}），既能显著恢复下午专注力又不会睡沉头晕。`,
-      reasonEn: `Anchored to your timetable ${nextClassEn}, a 26-min nap (${startStr}–${endStr}) boosts afternoon focus while avoiding grogginess.`,
+      reasonZh: isFinalsMode
+        ? `期末护航模式已开启：通宵不会帮你记住，${nextClassZh}先来 26 分钟闭眼小睡（${startStr}–${endStr}）帮大脑巩固记忆，今晚再守住完整周期。`
+        : `结合今日课表，${nextClassZh}建议小睡 26 分钟（${startStr}–${endStr}），既能显著恢复下午专注力又不会睡沉头晕。`,
+      reasonEn: isFinalsMode
+        ? `Finals survival mode: skip pushing blindly—take a 26-min consolidation nap (${startStr}–${endStr}) ${nextClassEn}, then protect tonight's core sleep block.`
+        : `Anchored to your timetable ${nextClassEn}, a 26-min nap (${startStr}–${endStr}) boosts afternoon focus while avoiding grogginess.`,
     };
   }
 
@@ -546,8 +569,93 @@ export function computeNapPlan(
     windowStart: startStr,
     windowEnd: endStr,
     durationMin: 20,
-    reasonZh: `${nextClassZh}适合安排 20 分钟快充小睡（${startStr}–${endStr}），轻度回血同时不耽误夜晚入睡。`,
-    reasonEn: `A crisp 20-min power nap (${startStr}–${endStr}) ${nextClassEn} refreshes alertness without stealing tonight's sleep drive.`,
+    reasonZh: isFinalsMode
+      ? `期末护航模式：通宵不会帮你记住，先${nextClassZh}小睡 20 分钟（${startStr}–${endStr}）清空脑雾，今晚保住连续完整睡眠周期。`
+      : `${nextClassZh}适合安排 20 分钟快充小睡（${startStr}–${endStr}），轻度回血同时不耽误夜晚入睡。`,
+    reasonEn: isFinalsMode
+      ? `Finals mode: take a 20-min power nap (${startStr}–${endStr}) ${nextClassEn} to clear brain fog and protect tonight's full cycle.`
+      : `A crisp 20-min power nap (${startStr}–${endStr}) ${nextClassEn} refreshes alertness without stealing tonight's sleep drive.`,
+  };
+}
+
+export function computeFinalsAnchor(profile: UserProfile): FinalsAnchorSummary {
+  const enabled = Boolean(profile.finalsMode);
+  const anchorHours: 4.5 | 6.0 = profile.finalsAnchorHours === 4.5 ? 4.5 : 6.0;
+  const wakeTargetHHmm = profile.wakeTimeTarget || "07:30";
+  const wakeMin = parseHHmmMinutes(wakeTargetHHmm) ?? 7 * 60 + 30;
+  const latestLightsOutHHmm = formatMinToHHmm(wakeMin - Math.round(anchorHours * 60));
+
+  return {
+    enabled,
+    anchorHours,
+    latestLightsOutHHmm,
+    wakeTargetHHmm,
+    noteZh: enabled
+      ? `期末护航已启用：通宵不会帮你记住，最晚 ${latestLightsOutHHmm} 停笔关灯保住 ${anchorHours} 小时连续完整睡眠周期，明早考场提取速度更稳。`
+      : `赶考或紧急阶段可随时开启期末护航，按 ${wakeTargetHHmm} 起床倒推最晚 ${latestLightsOutHHmm} 保住 ${anchorHours} 小时底线周期。`,
+    noteEn: enabled
+      ? `Finals shield active: all-nighters hurt recall—lights out by ${latestLightsOutHHmm} protects ${anchorHours}h of continuous sleep before ${wakeTargetHHmm}.`
+      : `During exam week, turn on Finals Shield to guard a ${anchorHours}h core sleep block (lights out by ${latestLightsOutHHmm} for ${wakeTargetHHmm} wake).`,
+  };
+}
+
+export function computeZeitgeberStatus(
+  snapshot: SleepStoreSnapshot,
+  now = new Date(),
+): ZeitgeberStatus {
+  const todayStr = getShanghaiDateStr(now);
+  const allDaylightDates = new Set<string>(snapshot.morningDaylightDates ?? []);
+  for (const c of snapshot.morningCheckins) {
+    if (c.tags?.includes("morning_daylight")) allDaylightDates.add(c.sleepDate);
+  }
+  for (const s of snapshot.eveningShutdowns) {
+    if (s.tags?.includes("morning_daylight")) allDaylightDates.add(s.sleepDate);
+  }
+
+  const morningDaylightDoneToday = allDaylightDates.has(todayStr);
+
+  let morningDaylightStreak = 0;
+  const startOffset = morningDaylightDoneToday ? 0 : -1;
+  for (let offset = startOffset; offset >= -30; offset--) {
+    const dStr = getShanghaiDateStr(new Date(now.getTime() + offset * 24 * 3600 * 1000));
+    if (allDaylightDates.has(dStr)) {
+      morningDaylightStreak++;
+    } else {
+      break;
+    }
+  }
+
+  const bedH = parseHHmmHours(snapshot.profile.targetBedtime, 23.5);
+  const dimCueMin = Math.round((((bedH - 2.5) % 24) + 24) % 24 * 60);
+  const melEndMin = Math.round((((bedH % 24) + 24) % 24) * 60);
+  const dimLightCueHHmm = formatMinToHHmm(dimCueMin);
+
+  const { hour, minute } = getShanghaiHourMinute(now);
+  const curMin = hour * 60 + minute;
+  const dimLightWindowActive =
+    dimCueMin <= melEndMin
+      ? curMin >= dimCueMin && curMin <= melEndMin
+      : curMin >= dimCueMin || curMin <= melEndMin;
+
+  const cueTextZh = dimLightWindowActive
+    ? `现在已过 ${dimLightCueHHmm} 晚间调暗窗：把屏幕亮度调低并切到暖色，配合白天晒过的自然光，睡意会更稳。`
+    : morningDaylightDoneToday
+      ? `今天已完成晨间 10 分钟采光，今晚 ${dimLightCueHHmm} 起记得调暗屏幕光。`
+      : `上午抽 10 分钟去室外晒晒自然光，今晚 ${dimLightCueHHmm} 起再把房间灯光和屏幕调暗，褪黑素分泌会更准时。`;
+
+  const cueTextEn = dimLightWindowActive
+    ? `Evening dim-light window (since ${dimLightCueHHmm}): lower screen brightness and switch to warm lighting so natural sleepiness rises.`
+    : morningDaylightDoneToday
+      ? `Today's 10-min morning daylight is logged—remember to dim screens around ${dimLightCueHHmm} tonight.`
+      : `Catch 10 minutes of outdoor morning daylight, then dim screens after ${dimLightCueHHmm} so bedtime sleepiness arrives smoothly.`;
+
+  return {
+    morningDaylightDoneToday,
+    morningDaylightStreak,
+    dimLightCueHHmm,
+    dimLightWindowActive,
+    cueTextZh,
+    cueTextEn,
   };
 }
 
@@ -1052,8 +1160,10 @@ export function computeInsightsAnalytics(
   const socialJetlag = computeSocialJetlag(snapshot);
   const experimentEvaluation = evaluateActiveExperiment(snapshot, locale);
   const tagDiscoveries = computeTagDiscoveries(snapshot);
+  const finalsAnchor = computeFinalsAnchor(snapshot.profile);
+  const zeitgeber = computeZeitgeberStatus(snapshot, now);
 
-  const insightsBase: Omit<InsightsAnalytics, "weeklyStory"> = {
+  const insightsBase: Omit<InsightsAnalytics, "weeklyStory" | "finalsAnchor" | "zeitgeber"> = {
     energyCurve,
     energyWindows,
     sleepDebtHours,
@@ -1073,6 +1183,8 @@ export function computeInsightsAnalytics(
 
   return {
     ...insightsBase,
+    finalsAnchor,
+    zeitgeber,
     weeklyStory: computeWeeklyStory(snapshot, insightsBase),
   };
 }
@@ -1082,7 +1194,7 @@ export function computeInsightsAnalytics(
  */
 export function computeWeeklyStory(
   snapshot: SleepStoreSnapshot,
-  insightsBase: Omit<InsightsAnalytics, "weeklyStory">,
+  insightsBase: Omit<InsightsAnalytics, "weeklyStory" | "finalsAnchor" | "zeitgeber">,
 ): WeeklyStorySummary {
   const recentCheckins = [...snapshot.morningCheckins]
     .sort((a, b) => a.sleepDate.localeCompare(b.sleepDate))

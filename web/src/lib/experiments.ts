@@ -66,6 +66,7 @@ export const LIFESTYLE_TAG_META: Record<
   high_stress: { labelZh: "压力较大", labelEn: "High Stress" },
   screen_in_bed: { labelZh: "床上刷屏", labelEn: "Screen in Bed" },
   afternoon_nap: { labelZh: "午后小睡", labelEn: "Afternoon Nap" },
+  morning_daylight: { labelZh: "晨间采光", labelEn: "Morning Daylight" },
 };
 
 export const VALID_LIFESTYLE_TAGS = new Set<DailyLifestyleTag>(
@@ -195,12 +196,16 @@ export function computeTagDiscoveries(snapshot: SleepStoreSnapshot): TagDiscover
     }
   }
 
-  const rows = snapshot.morningCheckins.map((c) => ({
-    checkin: c,
-    tags: new Set<DailyLifestyleTag>(
+  const daylightSet = new Set(snapshot.morningDaylightDates ?? []);
+  const rows = snapshot.morningCheckins.map((c) => {
+    const combined = new Set<DailyLifestyleTag>(
       c.tags && c.tags.length > 0 ? c.tags : (shutdownTagsByDate.get(c.sleepDate) ?? []),
-    ),
-  }));
+    );
+    if (daylightSet.has(c.sleepDate)) {
+      combined.add("morning_daylight");
+    }
+    return { checkin: c, tags: combined };
+  });
 
   const discoveries: TagDiscovery[] = [];
   for (const tag of Object.keys(LIFESTYLE_TAG_META) as DailyLifestyleTag[]) {

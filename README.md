@@ -32,3 +32,4 @@ Science-backed sleep, circadian energy, and DDL decompression companion built fo
 | `v0.8.0` | Habit Lab, Radar, Drift & Personas | 7-day Sleep Habit Lab, 7 lifestyle tags, non-alarmist Symptom Radar, Weekend Drift Guard, 3 SJTU personas, and 15s Voice Offload. |
 | `v0.9.0` | Adaptive Bedtime Zen & Sleep Story | Dual-Density `Full Studio` ↔ `Bedtime Zen` (`auto` after 22:30 or `?density=zen`) + shareable SVG/PNG Weekly Sleep Story card. |
 | `v1.0.0` | SJTU Canvas API Token Sync | Browser-local `oc.sjtu.edu.cn` Bearer token proxy (`Link` pagination, per-course `401` tolerance), peak-energy planner linkage, and `.ics` fallback. |
+| `v1.1.0` | Campus Ecosystem & Resilience | Finals Anchor Sleep + prophylactic naps, 10m Morning Daylight + 90m dim-light zeitgeber cues, Dorm Quiet Mode, and WeChat-ready SJTU Dorm Pact. |

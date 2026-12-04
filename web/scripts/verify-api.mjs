@@ -1305,6 +1305,74 @@ async function runTests(baseUrl, testContext = {}) {
   }
   console.log("✓ 16. Stateless SJTU Canvas API Token sync, pagination, archive skip, 401/502 & Zero-Token Audit verified");
 
+  // 17. Milestone 7 (v1.1.0): Finals Survival Mode, Morning Daylight / Dim-Light Zeitgeber & Dorm Quiet Mode
+  await fetch(`${baseUrl}/api/demo?uid=nh_v11_test`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "clear" }),
+  });
+  const v11OnRes = await fetch(`${baseUrl}/api/profile?uid=nh_v11_test`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      finalsMode: true,
+      finalsAnchorHours: 4.5,
+      dormQuietMode: true,
+      toggleMorningDaylightToday: true,
+    }),
+  });
+  assert.equal(v11OnRes.status, 200);
+  const v11OnData = await v11OnRes.json();
+  assert.equal(v11OnData.profile.finalsMode, true);
+  assert.equal(v11OnData.profile.finalsAnchorHours, 4.5);
+  assert.equal(v11OnData.profile.dormQuietMode, true);
+  assert.equal(v11OnData.insights.finalsAnchor.enabled, true);
+  assert.equal(v11OnData.insights.finalsAnchor.anchorHours, 4.5);
+  assert.equal(
+    v11OnData.insights.finalsAnchor.latestLightsOutHHmm,
+    "03:00",
+    "07:30 wake minus 4.5h anchor must equal 03:00",
+  );
+  assert.notEqual(
+    v11OnData.insights.napPlan.recommendedType,
+    "skip",
+    "Finals mode must recommend a prophylactic nap instead of skipping",
+  );
+  assert.equal(v11OnData.insights.zeitgeber.morningDaylightDoneToday, true);
+  assert.ok(/^\d{2}:\d{2}$/.test(v11OnData.insights.zeitgeber.dimLightCueHHmm));
+
+  // Toggle morning daylight off -> false
+  const v11ToggleOffRes = await fetch(`${baseUrl}/api/profile?uid=nh_v11_test`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ toggleMorningDaylightToday: true }),
+  });
+  assert.equal(v11ToggleOffRes.status, 200);
+  const v11ToggleOffData = await v11ToggleOffRes.json();
+  assert.equal(v11ToggleOffData.insights.zeitgeber.morningDaylightDoneToday, false);
+
+  // Verify steady_recovery seeds positive morning_daylight streak & tagDiscovery
+  const v11SteadyRes = await fetch(`${baseUrl}/api/demo?uid=nh_v11_steady`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "load", preset: "steady_recovery" }),
+  });
+  const v11SteadyData = await v11SteadyRes.json();
+  assert.ok(v11SteadyData.insights.zeitgeber.morningDaylightStreak >= 5);
+  assert.ok(v11SteadyData.insights.tagDiscoveries.some((t) => t.tag === "morning_daylight"));
+
+  // Reset nh_v11_test cleanly
+  const v11ResetRes = await fetch(`${baseUrl}/api/profile?uid=nh_v11_test`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ finalsMode: false, finalsAnchorHours: 6, dormQuietMode: false }),
+  });
+  assert.equal(v11ResetRes.status, 200);
+  const v11ResetData = await v11ResetRes.json();
+  assert.equal(v11ResetData.profile.finalsMode, false);
+  assert.equal(v11ResetData.profile.dormQuietMode, false);
+  console.log("✓ 17. Finals Survival Mode, Morning Daylight / Dim-Light Zeitgeber & Dorm Quiet Mode verified");
+
   console.log("\nALL API INTEGRATION CHECKS PASSED!\n");
 }
 

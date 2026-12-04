@@ -21,6 +21,7 @@ import {
   SlidersHorizontal,
   Smartphone,
   Trash2,
+  VolumeX,
 } from "lucide-react";
 import type {
   DeadlineItem,
@@ -57,6 +58,7 @@ interface ConnectViewProps {
   showPilotControls: boolean;
   onEnablePilotControls: () => void;
   onProfileUpdated: (profile: UserProfile) => void;
+  onToggleDormQuietMode?: (next: boolean) => Promise<void>;
   onDeadlinesReplaced: (deadlines: DeadlineItem[]) => void;
   onCanvasSynced?: (payload: {
     deadlines: DeadlineItem[];
@@ -111,6 +113,7 @@ export function ConnectView({
   showPilotControls,
   onEnablePilotControls,
   onProfileUpdated,
+  onToggleDormQuietMode,
   onDeadlinesReplaced,
   onCanvasSynced,
   onDeadlineUpdated,
@@ -593,6 +596,43 @@ export function ConnectView({
             {savingProfile
               ? t(locale, "保存中...", "Saving...")
               : t(locale, "保存作息设置", "Save Schedule")}
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={Boolean(profile.dormQuietMode)}
+            onClick={() => {
+              const next = !profile.dormQuietMode;
+              if (onToggleDormQuietMode) {
+                onToggleDormQuietMode(next);
+              } else {
+                fetch("/api/profile", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ dormQuietMode: next }),
+                })
+                  .then((r) => r.json())
+                  .then((d) => {
+                    if (d.profile) onProfileUpdated(d.profile);
+                  })
+                  .catch(() => undefined);
+              }
+            }}
+            className={`flex min-h-[40px] w-full items-center justify-between rounded-2xl px-3.5 text-xs transition-colors ${
+              profile.dormQuietMode
+                ? "bg-[var(--accent-lavender-soft)] font-medium text-[var(--accent-lavender)]"
+                : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              <VolumeX className="h-3.5 w-3.5" />
+              <span>{t(locale, "寝室静音护眠模式", "Dorm Quiet Mode")}</span>
+            </span>
+            <span>
+              {profile.dormQuietMode
+                ? t(locale, "已开启（建议耳机/静音）", "On (Headphones / Silent)")
+                : t(locale, "未开启", "Off")}
+            </span>
           </button>
         </section>
 

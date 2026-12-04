@@ -81,6 +81,10 @@ export interface SleepRepository {
   clearPlannerBlocks(dateStr: string): Promise<SleepStoreSnapshot>;
   listExperiments(): Promise<SelfExperiment[]>;
   saveExperiments(experiments: SelfExperiment[]): Promise<SelfExperiment[]>;
+  toggleMorningDaylightDate(
+    dateStr: string,
+    forceValue?: boolean,
+  ): Promise<{ morningDaylightDates: string[]; done: boolean }>;
 }
 
 interface SnapshotPersistenceAdapter {
@@ -128,6 +132,9 @@ export function createInitialSnapshot(
       locale,
       theme,
       densityMode: "auto",
+      finalsMode: false,
+      finalsAnchorHours: 6.0,
+      dormQuietMode: false,
       createdAt: iso,
       updatedAt: iso,
     },
@@ -139,19 +146,21 @@ export function createInitialSnapshot(
     caffeineLogs: showcase.caffeineLogs,
     acceptedPlannerBlocks: [],
     experiments: showcase.experiments,
+    morningDaylightDates: showcase.morningDaylightDates,
   };
 }
 
 function stripDemoRecords(snap: SleepStoreSnapshot): SleepStoreSnapshot {
   const remainingLessons = snap.timetableLessons.filter((l) => !l.id.startsWith("demo_lesson_"));
   const hasRealLessons = remainingLessons.length > 0;
+  const remainingCheckins = snap.morningCheckins.filter((c) => !c.id.startsWith("demo_chk_"));
   return {
     ...snap,
     deadlines: snap.deadlines.filter((d) => d.source !== "canvas_demo"),
     timetableLessons: remainingLessons,
     sleepSessions: snap.sleepSessions.filter((s) => !s.id.startsWith("demo_slp_")),
     eveningShutdowns: snap.eveningShutdowns.filter((s) => !s.id.startsWith("demo_shd_")),
-    morningCheckins: snap.morningCheckins.filter((c) => !c.id.startsWith("demo_chk_")),
+    morningCheckins: remainingCheckins,
     caffeineLogs: (snap.caffeineLogs ?? []).filter((c) => !c.id.startsWith("demo_")),
     acceptedPlannerBlocks: (snap.acceptedPlannerBlocks ?? []).filter(
       (b) =>
@@ -160,6 +169,10 @@ function stripDemoRecords(snap: SleepStoreSnapshot): SleepStoreSnapshot {
         (hasRealLessons || b.kind !== "class"),
     ),
     experiments: (snap.experiments ?? []).filter((e) => !e.id.startsWith("demo_exp_")),
+    morningDaylightDates:
+      remainingCheckins.length === 0 && snap.profile.isDemoMode
+        ? []
+        : (snap.morningDaylightDates ?? []),
   };
 }
 
@@ -275,6 +288,11 @@ function mergeShowcaseIntoSnapshot(
       ? (cleaned.acceptedPlannerBlocks ?? [])
       : (baseSnap.acceptedPlannerBlocks ?? []),
     experiments: mergedExperiments,
+    morningDaylightDates: options?.applyPresetOverrides
+      ? Array.from(
+          new Set([...(cleaned.morningDaylightDates ?? []), ...showcase.morningDaylightDates]),
+        ).sort()
+      : (baseSnap.morningDaylightDates ?? []),
   };
 }
 
@@ -305,6 +323,9 @@ function normalizeLoadedSnapshot(
       ...parsed.profile,
       id: parsed.profile.id || userId,
       densityMode: parsed.profile.densityMode ?? "auto",
+      finalsMode: parsed.profile.finalsMode ?? false,
+      finalsAnchorHours: parsed.profile.finalsAnchorHours === 4.5 ? 4.5 : 6.0,
+      dormQuietMode: parsed.profile.dormQuietMode ?? false,
     },
     deadlines: parsed.deadlines ?? [],
     timetableLessons: parsed.timetableLessons ?? [],
@@ -314,6 +335,7 @@ function normalizeLoadedSnapshot(
     caffeineLogs: parsed.caffeineLogs ?? [],
     acceptedPlannerBlocks: parsed.acceptedPlannerBlocks ?? [],
     experiments: parsed.experiments ?? [],
+    morningDaylightDates: parsed.morningDaylightDates ?? [],
   };
 }
 
@@ -869,6 +891,27 @@ class AdapterSleepRepository implements SleepRepository {
       return {
         next: { ...snap, experiments },
         result: experiments,
+      };
+    });
+  }
+
+  async toggleMorningDaylightDate(
+    dateStr: string,
+    forceValue?: boolean,
+  ): Promise<{ morningDaylightDates: string[]; done: boolean }> {
+    return this.runSerialized(async (snap) => {
+      const set = new Set<string>(snap.morningDaylightDates ?? []);
+      const currentlyDone = set.has(dateStr);
+      const nextDone = forceValue !== undefined ? forceValue : !currentlyDone;
+      if (nextDone) {
+        set.add(dateStr);
+      } else {
+        set.delete(dateStr);
+      }
+      const nextDates = Array.from(set).sort();
+      return {
+        next: { ...snap, morningDaylightDates: nextDates },
+        result: { morningDaylightDates: nextDates, done: nextDone },
       };
     });
   }

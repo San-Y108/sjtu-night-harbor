@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pause, Play, Timer, Volume2 } from "lucide-react";
+import { Headphones, Pause, Play, Timer, Volume2 } from "lucide-react";
 import type { Locale, SoundMixPreset } from "@/lib/types";
 import { t } from "./types-ui";
 
@@ -11,6 +11,7 @@ interface SoundMixerProps {
   locale: Locale;
   defaultPresetId?: string;
   compact?: boolean;
+  dormQuietMode?: boolean;
   onPlayingChange?: (playing: boolean) => void;
 }
 
@@ -177,6 +178,7 @@ export function SoundMixer({
   locale,
   defaultPresetId = "bedtime-drift",
   compact = false,
+  dormQuietMode = false,
   onPlayingChange,
 }: SoundMixerProps) {
   const initialPreset =
@@ -328,6 +330,18 @@ export function SoundMixer({
       } space-y-3`}
     >
       {/* Header + Play/Fade Timer Controls */}
+      {dormQuietMode && (
+        <div className="flex items-center gap-1.5 rounded-xl bg-[var(--accent-lavender-soft)] px-2.5 py-1.5 text-[11px] text-[var(--accent-lavender)]">
+          <Headphones className="h-3.5 w-3.5 shrink-0" />
+          <span>
+            {t(
+              locale,
+              "寝室静音护眠已开启 · 建议佩戴耳机或调低外放音量",
+              "Dorm Quiet Mode active · Headphones or low volume suggested",
+            )}
+          </span>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-primary)]">
           <Volume2 className="h-3.5 w-3.5 text-[var(--accent-sage)]" />

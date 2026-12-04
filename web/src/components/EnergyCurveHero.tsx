@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Coffee, GraduationCap, Moon, Sparkles, Sun } from "lucide-react";
+import { Coffee, Eye, GraduationCap, Moon, Sparkles, Sun } from "lucide-react";
 import type { InsightsAnalytics, Locale, TomorrowClassAdvice } from "@/lib/types";
 import { getShanghaiPartsFromIso, t } from "./types-ui";
 
@@ -375,6 +375,33 @@ export function EnergyCurveHero({
         <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-amber)]" />
         <span>{selectedPillObj.hint}</span>
       </div>
+
+      {/* Subtle 90m Pre-Sleep Dim-Light Zeitgeber Cue */}
+      {insights.zeitgeber && (
+        <div
+          className={`mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2 text-[11px] ${
+            insights.zeitgeber.dimLightWindowActive
+              ? "border border-[var(--accent-amber)]/35 bg-[var(--accent-amber-soft)] text-[var(--accent-amber)]"
+              : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+          }`}
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <Eye className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              {locale === "en"
+                ? insights.zeitgeber.cueTextEn
+                : insights.zeitgeber.cueTextZh}
+            </span>
+          </span>
+          <span className="shrink-0 tabular-nums opacity-85">
+            {t(
+              locale,
+              `调暗时刻 ${insights.zeitgeber.dimLightCueHHmm}`,
+              `Dim at ${insights.zeitgeber.dimLightCueHHmm}`,
+            )}
+          </span>
+        </div>
+      )}
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-3 text-xs">
         <div className="flex items-center gap-2 text-[var(--text-primary)]">

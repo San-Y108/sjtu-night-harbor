@@ -15,6 +15,7 @@ import { recordVisitorHeartbeat } from "@/lib/presence";
 import {
   computeInsightsAnalytics,
   computePilotMetricsSummary,
+  getShanghaiDateStr,
   getTodayCaffeineLogs,
 } from "@/lib/sleep-metrics";
 import { getSleepRepository, localizeSnapshotForLocale } from "@/lib/store";
@@ -73,6 +74,7 @@ export async function POST(request: NextRequest) {
     const visitor = resolveVisitorContext(request);
     const body = (await request.json()) as Partial<UserProfile> & {
       regenerateToken?: boolean;
+      toggleMorningDaylightToday?: boolean;
     };
     const repo = getSleepRepository(visitor.userId);
     const patch: Partial<UserProfile> = {};
@@ -121,15 +123,27 @@ export async function POST(request: NextRequest) {
     if (isValidDensityMode(body.densityMode)) {
       patch.densityMode = body.densityMode;
     }
+    if (typeof body.finalsMode === "boolean") {
+      patch.finalsMode = body.finalsMode;
+    }
+    if (body.finalsAnchorHours === 4.5 || body.finalsAnchorHours === 6) {
+      patch.finalsAnchorHours = body.finalsAnchorHours;
+    }
+    if (typeof body.dormQuietMode === "boolean") {
+      patch.dormQuietMode = body.dormQuietMode;
+    }
     if (body.regenerateToken) {
       patch.shortcutToken = `sjtu_${randomBytes(12).toString("hex")}`;
     }
 
+    const now = new Date();
     const profile = await repo.updateProfile(patch);
+    if (body.toggleMorningDaylightToday === true) {
+      await repo.toggleMorningDaylightDate(getShanghaiDateStr(now));
+    }
     const snapshot = await repo.getSnapshot();
     const effectiveLocale = patch.locale ?? resolveRequestLocale(request, profile);
-    const localizedSnapshot = localizeSnapshotForLocale(snapshot, effectiveLocale);
-    const now = new Date();
+    const localizedSnapshot = localizeSnapshotForLocale(snapshot, effectiveLocale, now);
     const insights = computeInsightsAnalytics(localizedSnapshot, now, effectiveLocale);
     const caffeineLogs = getTodayCaffeineLogs(localizedSnapshot, now);
     const plannerBlocks = buildTomorrowTimeBlocks(localizedSnapshot, now, effectiveLocale);
@@ -151,6 +165,7 @@ export async function POST(request: NextRequest) {
       caffeineLogs,
       plannerBlocks,
       experiments: localizedSnapshot.experiments ?? [],
+      morningDaylightDoneToday: insights.zeitgeber.morningDaylightDoneToday,
       delaStatus,
       tomorrowClassAdvice,
     });

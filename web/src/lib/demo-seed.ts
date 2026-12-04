@@ -31,6 +31,7 @@ export interface Sjtu7DayShowcaseDataset {
   morningCheckins: MorningCheckinLog[];
   caffeineLogs: CaffeineLogEntry[];
   experiments: SelfExperiment[];
+  morningDaylightDates: string[];
   morning8amDays: number[];
 }
 
@@ -202,6 +203,7 @@ export function buildSjtu7DayShowcase(
   let dayConfigs: DayConfig[];
   let caffeineLogs: CaffeineLogEntry[];
   let experiments: SelfExperiment[] = [];
+  let morningDaylightDates: string[] = [];
 
   if (preset === "rbp_night_owl") {
     profileOverrides = {
@@ -402,10 +404,10 @@ export function buildSjtu7DayShowcase(
         energy: 4,
         causeTag: "phone",
         shutdown: true,
-        tags: ["afternoon_nap"],
+        tags: ["afternoon_nap", "morning_daylight"],
         watch: { deepMin: 96, coreMin: 248, remMin: 110, awakeMin: 14, hrv: 54, rhr: 57 },
       },
-      { offset: -3, delayMin: 2, totalSleepMin: 474, solMin: 11, sqsScore: 8.3, energy: 4, causeTag: "rbp", shutdown: true },
+      { offset: -3, delayMin: 2, totalSleepMin: 474, solMin: 11, sqsScore: 8.3, energy: 4, causeTag: "rbp", shutdown: true, tags: ["morning_daylight"] },
       {
         offset: -2,
         delayMin: 0,
@@ -415,10 +417,10 @@ export function buildSjtu7DayShowcase(
         energy: 5,
         causeTag: "ddl",
         shutdown: true,
-        tags: ["afternoon_nap"],
+        tags: ["afternoon_nap", "morning_daylight"],
         watch: { deepMin: 104, coreMin: 252, remMin: 112, awakeMin: 12, hrv: 58, rhr: 55 },
       },
-      { offset: -1, delayMin: -4, totalSleepMin: 486, solMin: 9, sqsScore: 8.8, energy: 5, causeTag: "rbp", shutdown: true },
+      { offset: -1, delayMin: -4, totalSleepMin: 486, solMin: 9, sqsScore: 8.8, energy: 5, causeTag: "rbp", shutdown: true, tags: ["morning_daylight"] },
       {
         offset: 0,
         delayMin: -2,
@@ -428,9 +430,12 @@ export function buildSjtu7DayShowcase(
         energy: 5,
         causeTag: "phone",
         shutdown: true,
+        tags: ["morning_daylight"],
         watch: { deepMin: 108, coreMin: 246, remMin: 114, awakeMin: 12, hrv: 61, rhr: 54 },
       },
     ];
+
+    morningDaylightDates = [-4, -3, -2, -1, 0].map((offset) => shiftDaysDateStr(now, offset));
 
     experiments = [
       {
@@ -714,6 +719,7 @@ export function buildSjtu7DayShowcase(
     morningCheckins: morningCheckins.sort((a, b) => b.sleepDate.localeCompare(a.sleepDate)),
     caffeineLogs,
     experiments,
+    morningDaylightDates,
     morning8amDays: profileOverrides.morning8amDays,
   };
 }

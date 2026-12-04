@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Anchor, ArrowLeft, Clock, Moon, Sparkles } from "lucide-react";
+import { Anchor, ArrowLeft, Clock, Headphones, Moon, Sparkles } from "lucide-react";
 import type { Locale, TomorrowClassAdvice } from "@/lib/types";
 import { t } from "./types-ui";
 import { useSafeReducedMotion } from "./useSafeReducedMotion";
@@ -11,6 +11,7 @@ interface BedtimeZenViewProps {
   targetBedtime: string;
   tomorrowClassAdvice: TomorrowClassAdvice | null;
   ambientPeersCount: number;
+  dormQuietMode?: boolean;
   onOpenDdlSheet: () => void;
   onOpenMeTime: () => void;
   onOpenRecoverySheet: () => void;
@@ -22,6 +23,7 @@ export function BedtimeZenView({
   targetBedtime,
   tomorrowClassAdvice,
   ambientPeersCount,
+  dormQuietMode = false,
   onOpenDdlSheet,
   onOpenMeTime,
   onOpenRecoverySheet,
@@ -62,16 +64,26 @@ export function BedtimeZenView({
       </div>
 
       {/* Warm Bilingual Headline & Sleep Anchor */}
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-dusk-soft)] px-3 py-1 text-[11px] text-[var(--accent-dusk)]">
-        <Sparkles className="h-3 w-3" />
-        <span>
-          {t(
-            locale,
-            `今晚泊岸锚点 · ${sleepAnchor}`,
-            `Tonight's sleep anchor · ${sleepAnchor}`,
-          )}
+      <div className="flex flex-wrap items-center justify-center gap-1.5">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-dusk-soft)] px-3 py-1 text-[11px] text-[var(--accent-dusk)]">
+          <Sparkles className="h-3 w-3" />
+          <span>
+            {t(
+              locale,
+              `今晚泊岸锚点 · ${sleepAnchor}`,
+              `Tonight's sleep anchor · ${sleepAnchor}`,
+            )}
+          </span>
         </span>
-      </span>
+        {dormQuietMode && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-lavender-soft)] px-3 py-1 text-[11px] text-[var(--accent-lavender)]">
+            <Headphones className="h-3 w-3" />
+            <span>
+              {t(locale, "寝室静音 · 建议耳机/静音", "Dorm Quiet · Use headphones")}
+            </span>
+          </span>
+        )}
+      </div>
 
       <h1 className="font-sanctuary mt-4 text-2xl font-semibold leading-snug text-[var(--text-primary)]">
         {t(

@@ -30,6 +30,7 @@ import {
 import { BedtimeZenView } from "./BedtimeZenView";
 import { BrowserGates } from "./BrowserGates";
 import { ConnectView } from "./ConnectView";
+import { DormPactSheet } from "./DormPactSheet";
 import { InsightsView } from "./InsightsView";
 import { RitualSheet } from "./RitualSheet";
 import { SanctuaryBackdrop } from "./SanctuaryBackdrop";
@@ -131,6 +132,7 @@ export function NightHarborApp({
   const [caffeineSheetOpen, setCaffeineSheetOpen] = useState(false);
   const [plannerSheetOpen, setPlannerSheetOpen] = useState(false);
   const [plannerBusy, setPlannerBusy] = useState(false);
+  const [dormPactSheetOpen, setDormPactSheetOpen] = useState(false);
 
   const [manualPilotControls, setManualPilotControls] = useState(false);
   const pilotFromQuery = useSyncExternalStore(
@@ -379,6 +381,48 @@ export function NightHarborApp({
       if (res.ok) {
         const data = await res.json();
         if (data.profile) setProfile(data.profile);
+      }
+    } catch {
+      // ignore offline
+    }
+  };
+
+  const handleProfilePatch = async (patch: {
+    finalsMode?: boolean;
+    finalsAnchorHours?: 4.5 | 6.0;
+    dormQuietMode?: boolean;
+    toggleMorningDaylightToday?: boolean;
+  }) => {
+    try {
+      const res = await fetch("/api/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        if (data.profile) setProfile(data.profile);
+        if (data.insights) setInsights(data.insights);
+        if (Array.isArray(data.plannerBlocks)) setPlannerBlocks(data.plannerBlocks);
+        if (patch.toggleMorningDaylightToday) {
+          showToast(
+            data.morningDaylightDoneToday
+              ? t(locale, "已记下今日自然光采光，昼夜节律更稳了", "Logged today's outdoor daylight")
+              : t(locale, "已取消今日自然光标记", "Unchecked today's outdoor daylight"),
+          );
+        } else if (patch.finalsMode !== undefined) {
+          showToast(
+            patch.finalsMode
+              ? t(locale, "已开启期末周底线护航模式", "Finals survival mode enabled")
+              : t(locale, "已切回日常作息节律模式", "Switched back to regular schedule mode"),
+          );
+        } else if (patch.dormQuietMode !== undefined) {
+          showToast(
+            patch.dormQuietMode
+              ? t(locale, "已开启寝室静音护眠模式", "Dorm Quiet Mode enabled")
+              : t(locale, "已关闭寝室静音护眠模式", "Dorm Quiet Mode turned off"),
+          );
+        }
       }
     } catch {
       // ignore offline
@@ -637,6 +681,7 @@ export function NightHarborApp({
                   targetBedtime={profile.targetBedtime}
                   tomorrowClassAdvice={delaStatus.tomorrowClassAdvice}
                   ambientPeersCount={ambientPeersCount}
+                  dormQuietMode={Boolean(profile.dormQuietMode)}
                   onOpenDdlSheet={() => setDdlSheetOpen(true)}
                   onOpenMeTime={() => setMeTimeSheetOpen(true)}
                   onOpenRecoverySheet={() => setRecoverySheetOpen(true)}
@@ -669,6 +714,8 @@ export function NightHarborApp({
                   timerRunning={timerRunning}
                   demoPersonaSwitching={clearingDemo}
                   onDemoPersonaSwitch={(preset) => handleDemoSwitch("load", preset)}
+                  onProfilePatch={handleProfilePatch}
+                  onOpenDormPactSheet={() => setDormPactSheetOpen(true)}
                   onOpenMeTime={() => setMeTimeSheetOpen(true)}
                   onOpenDdlSheet={() => setDdlSheetOpen(true)}
                   onOpenMorningSheet={() => setMorningSheetOpen(true)}
@@ -703,6 +750,9 @@ export function NightHarborApp({
                   showPilotControls={showPilotControls}
                   onEnablePilotControls={() => setManualPilotControls(true)}
                   onProfileUpdated={handleProfileUpdated}
+                  onToggleDormQuietMode={(next) =>
+                    handleProfilePatch({ dormQuietMode: next })
+                  }
                   onDeadlinesReplaced={(items) => {
                     setDeadlines(items);
                     refreshState();
@@ -806,6 +856,7 @@ export function NightHarborApp({
         secondsLeft={secondsLeft}
         timerRunning={timerRunning}
         meTimeCompleted={meTimeCompleted}
+        dormQuietMode={Boolean(profile.dormQuietMode)}
         breakpointBookmark={breakpointBookmark}
         onChangeBookmark={setBreakpointBookmark}
         onToggleRun={handleToggleMeTimeRun}
@@ -876,6 +927,7 @@ export function NightHarborApp({
         serverNowIso={serverNowIso}
         cycleOptions={insights.cycleOptions}
         tomorrowClassAdvice={delaStatus.tomorrowClassAdvice}
+        dormQuietMode={Boolean(profile.dormQuietMode)}
         onSaved={(log, msg) => {
           setLatestShutdown(log);
           showToast(msg);
@@ -904,6 +956,14 @@ export function NightHarborApp({
         onToggleBlock={(blockId) => handlePlannerAction("toggle_block", blockId)}
         onRegenerate={() => handlePlannerAction("regenerate")}
         onApplyAll={() => handlePlannerAction("accept_all")}
+      />
+
+      <DormPactSheet
+        open={dormPactSheetOpen}
+        onClose={() => setDormPactSheetOpen(false)}
+        locale={locale}
+        dormQuietMode={Boolean(profile.dormQuietMode)}
+        onToggleDormQuietMode={(next) => handleProfilePatch({ dormQuietMode: next })}
       />
     </div>
   );

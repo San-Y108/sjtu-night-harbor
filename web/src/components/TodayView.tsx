@@ -9,8 +9,11 @@ import {
   Compass,
   HeartPulse,
   MoonStar,
+  Shield,
   Sparkles,
   Sun,
+  Users,
+  VolumeX,
 } from "lucide-react";
 import type {
   CaffeineLogEntry,
@@ -49,6 +52,13 @@ interface TodayViewProps {
   timerRunning: boolean;
   demoPersonaSwitching?: boolean;
   onDemoPersonaSwitch?: (preset: DemoPersonaKey) => void;
+  onProfilePatch?: (patch: {
+    finalsMode?: boolean;
+    finalsAnchorHours?: 4.5 | 6.0;
+    dormQuietMode?: boolean;
+    toggleMorningDaylightToday?: boolean;
+  }) => Promise<void>;
+  onOpenDormPactSheet?: () => void;
   onOpenMeTime: () => void;
   onOpenDdlSheet: () => void;
   onOpenMorningSheet: () => void;
@@ -74,6 +84,8 @@ export function TodayView({
   timerRunning,
   demoPersonaSwitching,
   onDemoPersonaSwitch,
+  onProfilePatch,
+  onOpenDormPactSheet,
   onOpenMeTime,
   onOpenDdlSheet,
   onOpenMorningSheet,
@@ -133,7 +145,11 @@ export function TodayView({
 
   const radar = insights.symptomRadar;
   const jetlag = insights.socialJetlag;
+  const finals = insights.finalsAnchor;
+  const zeitgeber = insights.zeitgeber;
   const isGentleRest = radar.level === "gentle_rest";
+  const finalsEnabled = Boolean(profile.finalsMode ?? finals?.enabled);
+  const anchorHours = profile.finalsAnchorHours ?? finals?.anchorHours ?? 6.0;
 
   return (
     <div className="space-y-5 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6 lg:space-y-0">
@@ -230,6 +246,110 @@ export function TodayView({
                 {locale === "en" ? jetlag.sundayTipEn : jetlag.sundayTipZh}
               </span>
             </div>
+          </div>
+        )}
+
+        {/* Campus Resilience Quick Strip: Finals Mode + Morning Daylight + Dorm Pact */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={finalsEnabled}
+            onClick={() => onProfilePatch?.({ finalsMode: !finalsEnabled })}
+            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3 text-[11px] font-medium transition-colors ${
+              finalsEnabled
+                ? "bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] ring-1 ring-[var(--accent-amber)]/35"
+                : "border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <Shield className="h-3.5 w-3.5" />
+            <span>{t(locale, "期末周模式", "Finals Mode")}</span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={zeitgeber?.morningDaylightDoneToday ?? false}
+            onClick={() => onProfilePatch?.({ toggleMorningDaylightToday: true })}
+            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3 text-[11px] font-medium transition-colors ${
+              zeitgeber?.morningDaylightDoneToday
+                ? "bg-[var(--accent-sage-soft)] text-[var(--accent-sage)] ring-1 ring-[var(--accent-sage)]/35"
+                : "border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <Sun className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+            <span>{t(locale, "见 10 分钟自然光", "10m Outdoor Daylight")}</span>
+            {(zeitgeber?.morningDaylightStreak ?? 0) > 0 && (
+              <span className="rounded-full bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] tabular-nums">
+                {t(
+                  locale,
+                  `${zeitgeber.morningDaylightStreak}天`,
+                  `${zeitgeber.morningDaylightStreak}d`,
+                )}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenDormPactSheet?.()}
+            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3 text-[11px] font-medium transition-colors ${
+              profile.dormQuietMode
+                ? "bg-[var(--accent-lavender-soft)] text-[var(--accent-lavender)] ring-1 ring-[var(--accent-lavender)]/35"
+                : "border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            {profile.dormQuietMode ? (
+              <VolumeX className="h-3.5 w-3.5" />
+            ) : (
+              <Users className="h-3.5 w-3.5 text-[var(--accent-lavender)]" />
+            )}
+            <span>{t(locale, "寝室公约", "Dorm Pact")}</span>
+            {profile.dormQuietMode && (
+              <span className="text-[10px] opacity-85">
+                · {t(locale, "静音中", "Quiet")}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Finals Survival Mode Anchor Sleep Banner */}
+        {finalsEnabled && finals && (
+          <div
+            style={{ boxShadow: "var(--card-shadow)" }}
+            className="space-y-2.5 rounded-[22px] border border-[var(--accent-amber)]/35 bg-[var(--accent-amber-soft)] p-4 text-xs"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 font-semibold text-[var(--accent-amber)]">
+                <Shield className="h-4 w-4 shrink-0" />
+                <span>
+                  {t(
+                    locale,
+                    `期末底线保护 · 最晚 ${finals.latestLightsOutHHmm} 闭眼`,
+                    `Finals Anchor · Lights out by ${finals.latestLightsOutHHmm}`,
+                  )}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1">
+                {([4.5, 6.0] as const).map((hrs) => (
+                  <button
+                    key={hrs}
+                    type="button"
+                    aria-pressed={anchorHours === hrs}
+                    onClick={() => onProfilePatch?.({ finalsAnchorHours: hrs })}
+                    className={`min-h-[28px] rounded-full px-2.5 text-[11px] font-medium tabular-nums transition-colors ${
+                      anchorHours === hrs
+                        ? "bg-[var(--accent-amber)] text-[var(--accent-amber-ink)]"
+                        : "bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    {hrs}h
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="leading-relaxed text-[var(--text-primary)]">
+              {locale === "en" ? finals.noteEn : finals.noteZh}
+            </p>
           </div>
         )}
 

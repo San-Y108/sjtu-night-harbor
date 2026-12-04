@@ -15,7 +15,8 @@ export type DailyLifestyleTag =
   | "dorm_noise"
   | "high_stress"
   | "screen_in_bed"
-  | "afternoon_nap";
+  | "afternoon_nap"
+  | "morning_daylight";
 
 export type RootCauseTag = "rbp" | "ddl" | "phone";
 
@@ -67,6 +68,9 @@ export interface UserProfile {
   locale?: Locale;
   theme?: ThemeMode;
   densityMode?: DensityMode;
+  finalsMode?: boolean;
+  finalsAnchorHours?: 4.5 | 6.0;
+  dormQuietMode?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -485,6 +489,24 @@ export interface WeeklyStorySummary {
   nextWeekFocusEn: string;
 }
 
+export interface FinalsAnchorSummary {
+  enabled: boolean;
+  anchorHours: 4.5 | 6.0;
+  latestLightsOutHHmm: string;
+  wakeTargetHHmm: string;
+  noteZh: string;
+  noteEn: string;
+}
+
+export interface ZeitgeberStatus {
+  morningDaylightDoneToday: boolean;
+  morningDaylightStreak: number;
+  dimLightCueHHmm: string;
+  dimLightWindowActive: boolean;
+  cueTextZh: string;
+  cueTextEn: string;
+}
+
 export interface InsightsAnalytics {
   energyCurve: EnergyCurvePoint[];
   energyWindows: EnergyWindowsSummary;
@@ -502,6 +524,8 @@ export interface InsightsAnalytics {
   experimentEvaluation: ExperimentEvaluation | null;
   tagDiscoveries: TagDiscovery[];
   weeklyStory: WeeklyStorySummary;
+  finalsAnchor: FinalsAnchorSummary;
+  zeitgeber: ZeitgeberStatus;
 }
 
 export type TimeBlockKind =
@@ -550,4 +574,5 @@ export interface SleepStoreSnapshot {
   caffeineLogs?: CaffeineLogEntry[];
   acceptedPlannerBlocks?: TimeBlockRecommendation[];
   experiments?: SelfExperiment[];
+  morningDaylightDates?: string[];
 }

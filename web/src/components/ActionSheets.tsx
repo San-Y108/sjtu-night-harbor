@@ -95,6 +95,7 @@ interface MeTimeSheetProps {
   secondsLeft: number;
   timerRunning: boolean;
   meTimeCompleted: boolean;
+  dormQuietMode?: boolean;
   breakpointBookmark: string;
   onChangeBookmark: (val: string) => void;
   onToggleRun: () => void;
@@ -110,6 +111,7 @@ export function MeTimeSheet({
   secondsLeft,
   timerRunning,
   meTimeCompleted,
+  dormQuietMode = false,
   breakpointBookmark,
   onChangeBookmark,
   onToggleRun,
@@ -270,6 +272,7 @@ export function MeTimeSheet({
           locale={locale}
           defaultPresetId="bedtime-drift"
           compact
+          dormQuietMode={dormQuietMode}
           onPlayingChange={setAudioPlaying}
         />
       </div>
@@ -333,6 +336,7 @@ export function MorningSheet({
   ];
 
   const lifestyleTagChips: Array<{ id: DailyLifestyleTag; label: string }> = [
+    { id: "morning_daylight", label: t(locale, "☀️ 晨间自然光", "☀️ Morning Daylight") },
     { id: "caffeine_late", label: t(locale, "晚间咖啡因", "Late caffeine") },
     { id: "heavy_dinner", label: t(locale, "夜宵偏重", "Heavy dinner") },
     { id: "evening_workout", label: t(locale, "傍晚运动", "Evening workout") },
@@ -555,6 +559,7 @@ interface RecoverySheetProps {
   serverNowIso: string;
   cycleOptions: SleepCycleOption[];
   tomorrowClassAdvice: TomorrowClassAdvice | null;
+  dormQuietMode?: boolean;
   onSaved: (log: EveningShutdownLog, msg: string) => void;
 }
 
@@ -636,6 +641,7 @@ export function RecoverySheet({
   serverNowIso,
   cycleOptions,
   tomorrowClassAdvice,
+  dormQuietMode = false,
   onSaved,
 }: RecoverySheetProps) {
   const prefersReducedMotion = useSafeReducedMotion();
@@ -1028,7 +1034,12 @@ export function RecoverySheet({
         </button>
         {mixerExpanded && (
           <div className="mt-2">
-            <SoundMixer locale={locale} defaultPresetId="bedtime-drift" compact />
+            <SoundMixer
+              locale={locale}
+              defaultPresetId="bedtime-drift"
+              compact
+              dormQuietMode={dormQuietMode}
+            />
           </div>
         )}
       </div>

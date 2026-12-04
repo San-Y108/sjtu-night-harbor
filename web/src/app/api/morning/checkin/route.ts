@@ -218,6 +218,9 @@ export async function POST(request: NextRequest) {
     };
 
     const saved = await repo.upsertMorningCheckin(log);
+    if (validTags.includes("morning_daylight")) {
+      await repo.toggleMorningDaylightDate(sleepDate, true);
+    }
     const rawSnapshot = await repo.getSnapshot();
     const snapshot = localizeSnapshotForLocale(rawSnapshot, locale, now);
     const insights = computeInsightsAnalytics(snapshot, now, locale);
