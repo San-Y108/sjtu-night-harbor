@@ -2,7 +2,7 @@
 
 > **适用对象**：使用 Mac + iPhone 进行本地开发调试或参加交大校园内测的同学  
 > **配套脚本与示例载荷目录**：[`ios-kit/`](file:///Users/yanshuo/Desktop/syl睡眠项目/ios-kit)  
-> **后端接口对齐基准**：[`web/src/lib/types.ts`](file:///Users/yanshuo/Desktop/syl睡眠项目/web/src/lib/types.ts)、[`web/src/lib/dela-bridge.ts`](file:///Users/yanshuo/Desktop/syl睡眠项目/web/src/lib/dela-bridge.ts)、[`POST /api/dela/sync`](file:///Users/yanshuo/Desktop/syl睡眠项目/web/src/app/api/dela/sync/route.ts)、[`POST /api/health/apple-shortcut`](file:///Users/yanshuo/Desktop/syl睡眠项目/web/src/app/api/health/apple-shortcut/route.ts)、[`GET /api/calendar/winddown.ics`](file:///Users/yanshuo/Desktop/syl睡眠项目/web/src/app/api/calendar/winddown.ics/route.ts)
+> **后端接口对齐基准**：[`web/src/lib/types.ts`](file:///Users/yanshuo/Desktop/syl睡眠项目/web/src/lib/types.ts)、[`web/src/lib/dela-bridge.ts`](file:///Users/yanshuo/Desktop/syl睡眠项目/web/src/lib/dela-bridge.ts)、[`POST /api/dela/sync`](file:///Users/yanshuo/Desktop/syl睡眠项目/web/src/app/api/dela/sync/route.ts)、[`POST /api/health/apple-shortcut`](file:///Users/yanshuo/Desktop/syl睡眠项目/web/src/app/api/health/apple-shortcut/route.ts)、[`POST /api/evening/shutdown`](file:///Users/yanshuo/Desktop/syl睡眠项目/web/src/app/api/evening/shutdown/route.ts)、[`POST /api/caffeine`](file:///Users/yanshuo/Desktop/syl睡眠项目/web/src/app/api/caffeine/route.ts)、[`GET /api/calendar/winddown.ics`](file:///Users/yanshuo/Desktop/syl睡眠项目/web/src/app/api/calendar/winddown.ics/route.ts)
 
 ---
 
@@ -15,7 +15,9 @@
 | **2. Mac 启动并让 iPhone 安装 PWA** | 局域网扫码访问 + Safari 添加到主屏幕（解锁 iOS 16.4+ Web Push） | 1 分钟 | [`start-iphone-preview.sh`](file:///Users/yanshuo/Desktop/syl睡眠项目/ios-kit/start-iphone-preview.sh) |
 | **3. 快捷指令 #1：晨间睡眠与 HRV 同步** | 零 App Store 审核读取 Apple 健康，兼容 Apple Watch (Tier A) 与小米/华为/Garmin (Tier B) | 2 分钟 | iPhone「快捷指令」App |
 | **4. 快捷指令 #2：23:00 10 秒正念停顿门** | 打开小红书/B站/抖音时触发 10 秒呼吸停顿 +「放下手机，明早再看」退出按钮（*PNAS* Grüning et al., 2023） | 2 分钟 | iPhone「快捷指令」个人自动化 |
-| **5. Layer-2 兜底：订阅日历睡前提醒** | 即使推送被静音，也能通过 iOS 原生系统日历在睡前稳定弹窗 | 30 秒 | iPhone「设置 → 日历」 |
+| **5. 快捷指令 #3 (v2)：睡前自动变暗与 Zen 启动** | 22:45 或开启睡眠专注模式时自动开启灰度+降低白点值，并直达 `/?density=zen` | 1 分钟 | iPhone「快捷指令」个人自动化 |
+| **6. 快捷指令 #4 (v2)：2 秒锁屏一键记咖啡因** | 锁屏/操作按钮 1 键记录美式 140mg / 奶茶 65mg / 抹茶 50mg，免开 App | 1 分钟 | iPhone 锁屏小组件 / Action Button |
+| **7. Layer-2 兜底：订阅日历睡前提醒** | 即使推送被静音，也能通过 iOS 原生系统日历在睡前稳定弹窗 | 30 秒 | iPhone「设置 → 日历」 |
 
 ---
 
@@ -215,7 +217,7 @@ cd /Users/yanshuo/Desktop/syl睡眠项目
 # BASE_URL=http://10.181.30.124:3000 ./ios-kit/test-shortcut-webhook.sh
 ```
 
-脚本会依次检验：无效 Token 返回 `401` → 上传 Tier A（`totalSleepMin=444`, `deepMin=90`, `remMin=95`, `hrvSdnnMs=48.6`）→ 上传 Tier B（`totalSleepMin=415`, `deepMin=null`, `hrvSdnnMs=null`）→ `GET /api/health/apple-shortcut` 列表 → `GET /api/calendar/winddown.ics` 格式。
+脚本会依次检验：无效 Token 返回 `401` → 上传 Tier A（`totalSleepMin=444`, `deepMin=90`, `remMin=95`, `hrvSdnnMs=48.6`）→ 上传 Tier B（`totalSleepMin=415`, `deepMin=null`, `hrvSdnnMs=null`）→ `GET /api/health/apple-shortcut` 列表 → `GET /api/calendar/winddown.ics` 格式 → 快捷指令 #3（`POST /api/evening/shutdown?uid=...`）→ 快捷指令 #4（`POST /api/caffeine?uid=...` 美式/奶茶/抹茶）。若本机未启动服务且未传 `BASE_URL`，脚本会自动切换为静态载荷检查并安全退出。
 
 ---
 
@@ -260,18 +262,89 @@ cd /Users/yanshuo/Desktop/syl睡眠项目
 
 ---
 
-## 第五步：Layer-2 兜底 —— 订阅 `/api/calendar/winddown.ics` 获取原生系统睡前提醒
+## 第五步（Shortcuts v2）：快捷指令 #3 —— 睡前自动变暗与 Zen 启动 (`Bedtime Auto-Dim & Zen Launch`)
+
+> **适用场景**：到了 `22:45` 或打开 iOS **睡眠专注模式 (Sleep Focus)** 时，自动把屏幕切到「灰度 + 低白点值」降低多巴胺刺激，并直接打开夜泊的极简夜间视图（`/?density=zen`），无需在深夜翻找 App。  
+> **多端云端部署提示（Vercel）**：如果使用在线 HTTPS 域名，请在所有 Webhook URL 末尾加上你在「连接同步」页看到的 `?uid=<你的访客ID>`（本机局域网调试可省略），确保数据写入你自己的隔离账号。
+
+### 5.1 双语搭建步骤 / Bilingual Setup Steps
+
+1. **创建个人自动化 / Create Personal Automation**：
+   - 打开 iPhone **「快捷指令 (Shortcuts)」→「自动化 (Automation)」→ `+`**。
+   - **触发条件二选一 / Choose Trigger**：
+     - 方案 A（定时）：**特定时间 (Time of Day)** → 设为 **`22:45`**，重复 **每天 (Daily)**；
+     - 方案 B（联动专注）：**睡眠 (Sleep)** → **开启就寝时间 / 开启睡眠专注模式时 (When Bedtime Begins / Sleep Focus Turns On)**。
+   - 开启 **「立即运行 (Run Immediately)」**，关闭「运行时通知 (Notify When Run)」，点击「新建空白自动化」。
+2. **动作 1 — 降低视觉刺激 / Dim Screen & Remove Color Glare**：
+   - 添加 **「设定色彩滤镜 (Set Color Filters)」** → 设为 **打开 (Turn On)**（需提前在 iOS「设置 → 辅助功能 → 显示与文字大小 → 色彩滤镜」勾选**灰度 / Grayscale**）。
+   - 添加 **「设定白点值 (Set Reduce White Point)」** → 设为 **打开 (Turn On)**（推荐在辅助功能中预设为 `75%–85%`，比最低亮度更护眼）。
+3. **动作 2（可选）— 记录睡前切换时间戳 / Optional Bedtime Proxy Webhook**：
+   - 添加 **「日期 (Date)」**（当前日期）→ **「格式化日期 (Format Date)」** → 日期格式选 **ISO 8601**。
+   - 添加 **「获取 URL 内容 (Get Contents of URL)」**：
+     - **URL**：`http://<LAN_IP>:3000/api/evening/shutdown?uid=<你的访客ID>` *(本机局域网可省略 `?uid=...`)*
+     - **方法 (Method)**：`POST`
+     - **标头 (Headers)**：
+       - `Content-Type`: `application/json`
+       - `x-sleep-token`: `<你的个人令牌>`（默认 `sjtu-sleep-dev-token`）
+     - **请求体 (Request Body → JSON)**：
+       - `bedtimeProxyAt`（文本）：选择上一步的 ISO 8601 日期
+4. **动作 3 — 打开极简夜间页面 / Launch Zen Mode in Safari**：
+   - 添加 **「打开 URL (Open URLs)」**：`http://<LAN_IP>:3000/?density=zen`（或你的线上 HTTPS 域名 `https://<domain>/?density=zen`）。
+
+---
+
+## 第六步（Shortcuts v2）：快捷指令 #4 —— 2 秒锁屏一键记咖啡因 (`2s 1-Tap Caffeine Quick Log`)
+
+> **适用场景**：午后在教学楼/图书馆买完咖啡或奶茶，**无需解锁打开 PWA**，通过 iPhone **锁屏小组件 (Lock Screen Widget)** 或 **iPhone 15/16 Pro 操作按钮 (Action Button)** 2 秒完成记录，帮助夜泊估算晚间体内剩余咖啡因对入睡的影响。
+
+### 6.1 后端接口契约 / API Contract
+
+- **URL**：`POST http://<LAN_IP>:3000/api/caffeine?uid=<你的访客ID>` *(本机可省略 `?uid=...`)*
+- **Headers**：
+  - `Content-Type: application/json`
+  - `x-sleep-token: <你的个人令牌>`
+- **Body (JSON)**：
+  - `presetKey`: `"americano"` | `"milk_tea"` | `"matcha"`
+  - `mg`: `140` | `65` | `50`
+  - `timeHHmm`: 当前时间 `"HH:mm"`（24 小时制）
+
+### 6.2 双语搭建步骤 / Bilingual Setup Steps
+
+1. **新建快捷指令 / Create Shortcut**：
+   - 打开 **「快捷指令 (Shortcuts)」→ `+`**，命名为 **`夜泊·一键记咖啡因` (`Night Harbor · Caffeine Log`)**。
+2. **动作 1 — 获取当前时间 `HH:mm` / Format Current Time (`HH:mm`)**：
+   - 添加 **「日期 (Date)」**（当前日期）。
+   - 添加 **「格式化日期 (Format Date)」** → 格式选 **自定义 (Custom)**，格式字符串填 **`HH:mm`**（注意大写 `HH` 为 24 小时制，例如 `14:35`）。
+3. **动作 2 — 3 选 1 快捷菜单 / Choose from Menu (3 Presets)**：
+   - 添加 **「从菜单中选择 (Choose from Menu)」**，提示语：`这杯饮品大概有多少咖啡因？ / Pick your drink:`
+   - 建立以下 3 个菜单项，并在每个分支内添加 **「文本 (Text)」**（填入对应 `presetKey`）或直接发请求：
+     - **分支 1**：`☕️ 美式咖啡 (140mg)` → `POST /api/caffeine?uid=<你的访客ID>`
+       - JSON：`{ "presetKey": "americano", "mg": 140, "timeHHmm": "<动作1的HH:mm>" }`
+     - **分支 2**：`🧋 霸王茶姬 / 奶茶 (65mg)` → `POST /api/caffeine?uid=<你的访客ID>`
+       - JSON：`{ "presetKey": "milk_tea", "mg": 65, "timeHHmm": "<动作1的HH:mm>" }`
+     - **分支 3**：`🍵 抹茶拿铁 (50mg)` → `POST /api/caffeine?uid=<你的访客ID>`
+       - JSON：`{ "presetKey": "matcha", "mg": 50, "timeHHmm": "<动作1的HH:mm>" }`
+     - *(以上 3 个 **「获取 URL 内容 (Get Contents of URL)」** 均设方法 `POST`，标头含 `Content-Type: application/json` 与 `x-sleep-token: <你的个人令牌>`)*。
+4. **动作 3 — 轻反馈通知 / Confirmation Toast**：
+   - 在菜单结束后添加 **「显示通知 (Show Notification)」**：`已记录咖啡因摄入，今晚会自动帮我避开影响窗口 / Caffeine logged cleanly.`
+5. **固定到锁屏或操作按钮 / Pin to Lock Screen or Action Button**：
+   - **锁屏小组件 (Lock Screen)**：长按锁屏壁纸 → 自定 → 点击时间下方小组件栏 → 添加「快捷指令」→ 选中 **`夜泊·一键记咖啡因`**；
+   - **操作按钮 (Action Button, iPhone 15 Pro 及以上)**：系统「设置 → 操作按钮 → 快捷指令」绑定该指令，随时盲操 2 秒记完。
+
+---
+
+## 第七步：Layer-2 兜底 —— 订阅 `/api/calendar/winddown.ics` 获取原生系统睡前提醒
 
 由于 iOS 仅在「主屏幕 PWA」模式下支持 Web Push，订阅本地日历 `.ics` 是最稳妥的**零依赖 OS 原生级兜底通道**（即使不联网、手机开启睡眠专注模式前也能准时弹窗）。
 
-### 5.1 后端日历源特性
+### 7.1 后端日历源特性
 
 访问 `GET http://<LAN_IP>:3000/api/calendar/winddown.ics`（源码见 [`generateWinddownIcs`](file:///Users/yanshuo/Desktop/syl睡眠项目/web/src/lib/ics-parser.ts#L357-L409)）会实时返回：
 - 时区锁定 `Asia/Shanghai` 的每日重复事件（`RRULE:FREQ=DAILY`）；
 - 事件开始时间自动对齐你的个人设置：**目标入睡时间 (`targetBedtime`) 提前 `meTimeMinutes + 15` 分钟**（例如目标 `23:30`、无愧自我时间 `15 分钟`，则每日 `23:00` 开启 Safe Harbor 缓冲）；
 - 内置 `VALARM` (`TRIGGER:-PT10M`)，在缓冲开始前 **10 分钟** 自动触发 iPhone 原生系统横幅与声音提醒。
 
-### 5.2 iPhone 订阅步骤
+### 7.2 iPhone 订阅步骤
 
 1. 打开 iPhone **「设置 (Settings)」→「日历 (Calendar)」→「账户 (Accounts)」**。
 2. 点击 **「添加账户 (Add Account)」→「其他 (Other)」→「添加已订阅的日历 (Add Subscribed Calendar)」**。

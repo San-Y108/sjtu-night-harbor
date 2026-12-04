@@ -564,6 +564,36 @@ export interface SoundMixPreset {
   timerMin: number;
 }
 
+export type CoachQuestionId =
+  | "can_i_drink_coffee"
+  | "early_class_ddl_unfinished"
+  | "weekend_sleep_in"
+  | "tired_despite_sleep"
+  | "cant_fall_asleep_now"
+  | "finals_damage_control";
+
+export type CoachSuggestedActionType =
+  | "open_nap"
+  | "open_ritual"
+  | "open_zen"
+  | "enable_finals"
+  | "open_caffeine"
+  | "open_planner";
+
+export interface CoachAnswer {
+  intent: CoachQuestionId;
+  answerTitleZh: string;
+  answerTitleEn: string;
+  answerBodyZh: string;
+  answerBodyEn: string;
+  dataPointsUsed: string[];
+  suggestedAction?: {
+    type: CoachSuggestedActionType;
+    labelZh: string;
+    labelEn: string;
+  };
+}
+
 export interface SleepStoreSnapshot {
   profile: UserProfile;
   deadlines: DeadlineItem[];

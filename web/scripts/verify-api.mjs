@@ -1373,6 +1373,127 @@ async function runTests(baseUrl, testContext = {}) {
   assert.equal(v11ResetData.profile.dormQuietMode, false);
   console.log("✓ 17. Finals Survival Mode, Morning Daylight / Dim-Light Zeitgeber & Dorm Quiet Mode verified");
 
+  // 18. Milestone 8 (v1.2.0): Deterministic Personal Sleep Coach & Full JSON Backup/Restore
+  const coachIntents = [
+    "can_i_drink_coffee",
+    "early_class_ddl_unfinished",
+    "weekend_sleep_in",
+    "tired_despite_sleep",
+    "cant_fall_asleep_now",
+    "finals_damage_control",
+  ];
+  for (const qId of coachIntents) {
+    const coachRes = await fetch(`${baseUrl}/api/coach/ask`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ questionId: qId }),
+    });
+    assert.equal(coachRes.status, 200, `POST /api/coach/ask (${qId}) must return 200`);
+    const coachData = await coachRes.json();
+    assert.equal(coachData.intent, qId);
+    assert.ok(coachData.answerTitleZh.length > 0 && coachData.answerTitleEn.length > 0);
+    assert.ok(coachData.answerBodyZh.length > 0 && coachData.answerBodyEn.length > 0);
+    assert.ok(Array.isArray(coachData.dataPointsUsed) && coachData.dataPointsUsed.length >= 1);
+    assert.ok(coachData.suggestedAction?.type);
+  }
+
+  const customCases = [
+    { text: "今晚还能喝冰美式吗？", expected: "can_i_drink_coffee" },
+    { text: "Got an 8 AM class tomorrow and unfinished homework", expected: "early_class_ddl_unfinished" },
+    { text: "周末想补觉到十二点行吗？", expected: "weekend_sleep_in" },
+    { text: "期末周通宵复习怎么办？", expected: "finals_damage_control" },
+  ];
+  for (const c of customCases) {
+    const res = await fetch(`${baseUrl}/api/coach/ask`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ customText: c.text }),
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.intent, c.expected, `customText "${c.text}" should classify as ${c.expected}`);
+  }
+
+  // Backup Export (redacted by default)
+  const backupRes = await fetch(`${baseUrl}/api/export/backup`);
+  assert.equal(backupRes.status, 200, "GET /api/export/backup should return 200");
+  assert.ok(
+    (backupRes.headers.get("content-disposition") || "").includes("night-harbor-backup-"),
+    "Backup export must set attachment filename",
+  );
+  const backupJson = await backupRes.json();
+  assert.equal(backupJson.schemaVersion, "1.2.0");
+  assert.equal(
+    backupJson.snapshot.profile.shortcutToken,
+    "[REDACTED]",
+    "Backup export must redact shortcutToken by default",
+  );
+
+  const backupSecretRes = await fetch(`${baseUrl}/api/export/backup?includeSecrets=1`);
+  const backupSecretJson = await backupSecretRes.json();
+  assert.notEqual(backupSecretJson.snapshot.profile.shortcutToken, "[REDACTED]");
+
+  // Invalid Backup Import rejections -> 400
+  const invalidPayloads = [
+    { mode: "merge", backup: null },
+    { mode: "merge", backup: { schemaVersion: "1.2.0" } },
+    { mode: "replace", backup: { snapshot: { profile: { targetBedtime: "23:30", wakeTimeTarget: "07:30" }, deadlines: "bad" } } },
+    { mode: "merge", backup: { snapshot: { profile: { targetBedtime: "23:30", wakeTimeTarget: "07:30", displayName: "x".repeat(12000) } } } },
+  ];
+  for (const bad of invalidPayloads) {
+    const badRes = await fetch(`${baseUrl}/api/import/backup?uid=nh_backup_target`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(bad),
+    });
+    assert.equal(badRes.status, 400, "Malformed backup payload must return 400");
+  }
+
+  // Prepare target session & capture its own id/shortcutToken before merge & replace
+  const targetProfRes = await fetch(`${baseUrl}/api/profile?uid=nh_backup_target`);
+  const targetProf = (await targetProfRes.json()).profile;
+  await fetch(`${baseUrl}/api/demo?uid=nh_backup_target`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "clear" }),
+  });
+  await fetch(`${baseUrl}/api/canvas/deadlines?uid=nh_backup_target`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Target User Local Task" }),
+  });
+
+  // Merge backup into target
+  const mergeRes = await fetch(`${baseUrl}/api/import/backup?uid=nh_backup_target`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mode: "merge", backup: backupJson }),
+  });
+  assert.equal(mergeRes.status, 200, "Valid merge backup import must return 200");
+  const mergeData = await mergeRes.json();
+  assert.equal(mergeData.ok, true);
+  assert.equal(mergeData.profile.id, targetProf.id, "Import merge must preserve target session profile.id");
+  assert.equal(mergeData.profile.shortcutToken, targetProf.shortcutToken, "Import merge must preserve target shortcutToken");
+  assert.ok(mergeData.deadlines.some((d) => d.title === "Target User Local Task"), "Merge must preserve existing user tasks");
+  assert.ok(mergeData.counts.morningCheckins >= 1, "Merge must import check-ins from backup");
+
+  // Replace backup into target
+  const replaceRes = await fetch(`${baseUrl}/api/import/backup?uid=nh_backup_target`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mode: "replace", backup: backupJson }),
+  });
+  assert.equal(replaceRes.status, 200, "Valid replace backup import must return 200");
+  const replaceData = await replaceRes.json();
+  assert.equal(replaceData.profile.id, targetProf.id, "Import replace must preserve target session profile.id");
+  assert.equal(replaceData.profile.shortcutToken, targetProf.shortcutToken, "Import replace must preserve target shortcutToken");
+  assert.equal(
+    replaceData.deadlines.some((d) => d.title === "Target User Local Task"),
+    false,
+    "Replace must overwrite previous deadlines cleanly",
+  );
+  console.log("✓ 18. Deterministic Personal Sleep Coach (/api/coach/ask) & JSON Backup/Restore verified");
+
   console.log("\nALL API INTEGRATION CHECKS PASSED!\n");
 }
 

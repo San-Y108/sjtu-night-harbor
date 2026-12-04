@@ -8,6 +8,7 @@ import {
   Coffee,
   Compass,
   HeartPulse,
+  MessageCircleHeart,
   MoonStar,
   Shield,
   Sparkles,
@@ -59,6 +60,7 @@ interface TodayViewProps {
     toggleMorningDaylightToday?: boolean;
   }) => Promise<void>;
   onOpenDormPactSheet?: () => void;
+  onOpenCoachSheet?: () => void;
   onOpenMeTime: () => void;
   onOpenDdlSheet: () => void;
   onOpenMorningSheet: () => void;
@@ -86,6 +88,7 @@ export function TodayView({
   onDemoPersonaSwitch,
   onProfilePatch,
   onOpenDormPactSheet,
+  onOpenCoachSheet,
   onOpenMeTime,
   onOpenDdlSheet,
   onOpenMorningSheet,
@@ -308,6 +311,15 @@ export function TodayView({
                 · {t(locale, "静音中", "Quiet")}
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenCoachSheet?.()}
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-elevated)]"
+          >
+            <MessageCircleHeart className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+            <span>{t(locale, "问问睡眠助手", "Ask Sleep Coach")}</span>
           </button>
         </div>
 

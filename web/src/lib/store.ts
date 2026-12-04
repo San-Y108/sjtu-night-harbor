@@ -85,6 +85,10 @@ export interface SleepRepository {
     dateStr: string,
     forceValue?: boolean,
   ): Promise<{ morningDaylightDates: string[]; done: boolean }>;
+  importBackupSnapshot(
+    mode: "merge" | "replace",
+    incoming: SleepStoreSnapshot,
+  ): Promise<SleepStoreSnapshot>;
 }
 
 interface SnapshotPersistenceAdapter {
@@ -312,6 +316,131 @@ export function localizeSnapshotForLocale(
     return withLocale;
   }
   return mergeShowcaseIntoSnapshot(withLocale, locale, now);
+}
+
+function isPlainObject(val: unknown): val is Record<string, unknown> {
+  return Boolean(val) && typeof val === "object" && !Array.isArray(val);
+}
+
+function hasOversizedString(val: unknown, depth = 0): boolean {
+  if (depth > 8) return true;
+  if (typeof val === "string") return val.length > 10000;
+  if (Array.isArray(val)) {
+    if (val.length > 2000) return true;
+    return val.some((item) => hasOversizedString(item, depth + 1));
+  }
+  if (isPlainObject(val)) {
+    return Object.values(val).some((v) => hasOversizedString(v, depth + 1));
+  }
+  return false;
+}
+
+function mergeByKey<T>(
+  existing: T[],
+  incoming: T[],
+  keyFn: (item: T) => string,
+): T[] {
+  const map = new Map<string, T>();
+  for (const item of existing) {
+    map.set(keyFn(item), item);
+  }
+  for (const item of incoming) {
+    map.set(keyFn(item), item);
+  }
+  return Array.from(map.values());
+}
+
+/**
+ * Strictly validate an imported Night Harbor JSON backup envelope before merging or replacing state.
+ */
+export function validateAndNormalizeBackupPayload(
+  raw: unknown,
+): { ok: true; snapshot: SleepStoreSnapshot } | { ok: false; error: string } {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: "备份文件必须是有效的 JSON 对象 / Backup must be a JSON object." };
+  }
+  if (hasOversizedString(raw)) {
+    return { ok: false, error: "备份包含超长字段或异常嵌套 / Oversized field or excessive nesting." };
+  }
+  const snapRaw = raw.snapshot;
+  if (!isPlainObject(snapRaw)) {
+    return { ok: false, error: "缺少 snapshot 对象 / Missing snapshot object." };
+  }
+  const profRaw = snapRaw.profile;
+  if (!isPlainObject(profRaw)) {
+    return { ok: false, error: "缺少 snapshot.profile / Missing snapshot.profile." };
+  }
+  if (
+    typeof profRaw.targetBedtime !== "string" ||
+    !/^\d{2}:\d{2}$/.test(profRaw.targetBedtime) ||
+    typeof profRaw.wakeTimeTarget !== "string" ||
+    !/^\d{2}:\d{2}$/.test(profRaw.wakeTimeTarget)
+  ) {
+    return {
+      ok: false,
+      error: "profile.targetBedtime 与 wakeTimeTarget 必须为 HH:mm 格式 / Invalid bedtime or wake time.",
+    };
+  }
+
+  const objectArrayKeys = [
+    "deadlines",
+    "timetableLessons",
+    "sleepSessions",
+    "eveningShutdowns",
+    "morningCheckins",
+    "caffeineLogs",
+    "acceptedPlannerBlocks",
+    "experiments",
+  ] as const;
+
+  for (const key of objectArrayKeys) {
+    const val = snapRaw[key];
+    if (val !== undefined) {
+      if (!Array.isArray(val) || val.some((item) => !isPlainObject(item))) {
+        return {
+          ok: false,
+          error: `snapshot.${key} 必须是对象数组 / snapshot.${key} must be an array of objects.`,
+        };
+      }
+    }
+  }
+
+  if (snapRaw.morningDaylightDates !== undefined) {
+    if (
+      !Array.isArray(snapRaw.morningDaylightDates) ||
+      snapRaw.morningDaylightDates.some(
+        (d) => typeof d !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d),
+      )
+    ) {
+      return {
+        ok: false,
+        error: "snapshot.morningDaylightDates 必须是 YYYY-MM-DD 数组",
+      };
+    }
+  }
+
+  const safeProfileObj: Record<string, unknown> = { ...profRaw };
+  delete safeProfileObj.canvasToken;
+  delete safeProfileObj.shortcutToken;
+
+  const normalized = normalizeLoadedSnapshot(
+    {
+      profile: safeProfileObj as unknown as UserProfile,
+      deadlines: (snapRaw.deadlines as DeadlineItem[] | undefined) ?? [],
+      timetableLessons: (snapRaw.timetableLessons as TimetableLesson[] | undefined) ?? [],
+      sleepSessions: (snapRaw.sleepSessions as NormalizedSleepSession[] | undefined) ?? [],
+      eveningShutdowns: (snapRaw.eveningShutdowns as EveningShutdownLog[] | undefined) ?? [],
+      morningCheckins: (snapRaw.morningCheckins as MorningCheckinLog[] | undefined) ?? [],
+      caffeineLogs: (snapRaw.caffeineLogs as CaffeineLogEntry[] | undefined) ?? [],
+      acceptedPlannerBlocks:
+        (snapRaw.acceptedPlannerBlocks as TimeBlockRecommendation[] | undefined) ?? [],
+      experiments: (snapRaw.experiments as SelfExperiment[] | undefined) ?? [],
+      morningDaylightDates: (snapRaw.morningDaylightDates as string[] | undefined) ?? [],
+    },
+    typeof profRaw.id === "string" && profRaw.id ? profRaw.id : DEFAULT_USER_ID,
+  );
+
+  return { ok: true, snapshot: normalized };
 }
 
 function normalizeLoadedSnapshot(
@@ -913,6 +1042,126 @@ class AdapterSleepRepository implements SleepRepository {
         next: { ...snap, morningDaylightDates: nextDates },
         result: { morningDaylightDates: nextDates, done: nextDone },
       };
+    });
+  }
+
+  async importBackupSnapshot(
+    mode: "merge" | "replace",
+    incoming: SleepStoreSnapshot,
+  ): Promise<SleepStoreSnapshot> {
+    return this.runSerialized(async (snap) => {
+      const nowIso = new Date().toISOString();
+      const preservedSessionProfile: UserProfile = {
+        ...snap.profile,
+        displayName: incoming.profile.displayName || snap.profile.displayName,
+        targetBedtime: incoming.profile.targetBedtime || snap.profile.targetBedtime,
+        wakeTimeTarget: incoming.profile.wakeTimeTarget || snap.profile.wakeTimeTarget,
+        chronotype: incoming.profile.chronotype || snap.profile.chronotype,
+        morning8amDays: Array.isArray(incoming.profile.morning8amDays)
+          ? incoming.profile.morning8amDays
+          : snap.profile.morning8amDays,
+        chosenHelpers: Array.isArray(incoming.profile.chosenHelpers)
+          ? incoming.profile.chosenHelpers
+          : snap.profile.chosenHelpers,
+        meTimeMinutes:
+          typeof incoming.profile.meTimeMinutes === "number"
+            ? incoming.profile.meTimeMinutes
+            : snap.profile.meTimeMinutes,
+        finalsMode: incoming.profile.finalsMode ?? snap.profile.finalsMode,
+        finalsAnchorHours: incoming.profile.finalsAnchorHours ?? snap.profile.finalsAnchorHours,
+        dormQuietMode: incoming.profile.dormQuietMode ?? snap.profile.dormQuietMode,
+        locale: incoming.profile.locale ?? snap.profile.locale,
+        theme: incoming.profile.theme ?? snap.profile.theme,
+        densityMode: incoming.profile.densityMode ?? snap.profile.densityMode,
+        id: snap.profile.id,
+        shortcutToken: snap.profile.shortcutToken,
+        createdAt: snap.profile.createdAt,
+        updatedAt: nowIso,
+      };
+
+      if (mode === "replace") {
+        const replaced: SleepStoreSnapshot = {
+          profile: {
+            ...preservedSessionProfile,
+            isDemoMode: Boolean(incoming.profile.isDemoMode),
+          },
+          deadlines: [...incoming.deadlines].sort(compareDeadlines),
+          timetableLessons: [...incoming.timetableLessons],
+          sleepSessions: [...incoming.sleepSessions].sort((a, b) =>
+            b.sleepDate.localeCompare(a.sleepDate),
+          ),
+          eveningShutdowns: [...incoming.eveningShutdowns].sort((a, b) =>
+            b.createdAt.localeCompare(a.createdAt),
+          ),
+          morningCheckins: [...incoming.morningCheckins].sort((a, b) =>
+            b.sleepDate.localeCompare(a.sleepDate),
+          ),
+          caffeineLogs: [...(incoming.caffeineLogs ?? [])].sort((a, b) =>
+            a.date === b.date ? a.timeHHmm.localeCompare(b.timeHHmm) : b.date.localeCompare(a.date),
+          ),
+          acceptedPlannerBlocks: [...(incoming.acceptedPlannerBlocks ?? [])],
+          experiments: [...(incoming.experiments ?? [])],
+          morningDaylightDates: Array.from(new Set(incoming.morningDaylightDates ?? [])).sort(),
+        };
+        return { next: replaced, result: replaced };
+      }
+
+      // mode === "merge"
+      const merged: SleepStoreSnapshot = {
+        profile: {
+          ...preservedSessionProfile,
+          isDemoMode: snap.profile.isDemoMode && Boolean(incoming.profile.isDemoMode),
+        },
+        deadlines: mergeByKey(
+          snap.deadlines,
+          incoming.deadlines,
+          (d) => d.uid || d.id,
+        ).sort(compareDeadlines),
+        timetableLessons: mergeByKey(
+          snap.timetableLessons,
+          incoming.timetableLessons,
+          (l) => l.id,
+        ),
+        sleepSessions: mergeByKey(
+          snap.sleepSessions,
+          incoming.sleepSessions,
+          (s) => s.sleepDate,
+        ).sort((a, b) => b.sleepDate.localeCompare(a.sleepDate)),
+        eveningShutdowns: mergeByKey(
+          snap.eveningShutdowns,
+          incoming.eveningShutdowns,
+          (s) => s.id,
+        ).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+        morningCheckins: mergeByKey(
+          snap.morningCheckins,
+          incoming.morningCheckins,
+          (c) => c.sleepDate,
+        ).sort((a, b) => b.sleepDate.localeCompare(a.sleepDate)),
+        caffeineLogs: mergeByKey(
+          snap.caffeineLogs ?? [],
+          incoming.caffeineLogs ?? [],
+          (c) => c.id,
+        ).sort((a, b) =>
+          a.date === b.date ? a.timeHHmm.localeCompare(b.timeHHmm) : b.date.localeCompare(a.date),
+        ),
+        acceptedPlannerBlocks: mergeByKey(
+          snap.acceptedPlannerBlocks ?? [],
+          incoming.acceptedPlannerBlocks ?? [],
+          (b) => b.id,
+        ),
+        experiments: mergeByKey(
+          snap.experiments ?? [],
+          incoming.experiments ?? [],
+          (e) => e.id,
+        ),
+        morningDaylightDates: Array.from(
+          new Set([
+            ...(snap.morningDaylightDates ?? []),
+            ...(incoming.morningDaylightDates ?? []),
+          ]),
+        ).sort(),
+      };
+      return { next: merged, result: merged };
     });
   }
 }

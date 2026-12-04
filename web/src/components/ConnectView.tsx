@@ -21,9 +21,11 @@ import {
   SlidersHorizontal,
   Smartphone,
   Trash2,
+  Upload,
   VolumeX,
 } from "lucide-react";
 import type {
+  CaffeineLogEntry,
   DeadlineItem,
   DelaStatusResponse,
   InsightsAnalytics,
@@ -31,6 +33,7 @@ import type {
   NormalizedSleepSession,
   PilotMetricsSummary,
   PilotPhase,
+  SelfExperiment,
   TimeBlockRecommendation,
   UserProfile,
 } from "@/lib/types";
@@ -64,6 +67,15 @@ interface ConnectViewProps {
     deadlines: DeadlineItem[];
     profile?: UserProfile;
     insights?: InsightsAnalytics;
+    plannerBlocks?: TimeBlockRecommendation[];
+  }) => void;
+  onBackupRestored?: (payload: {
+    profile: UserProfile;
+    deadlines: DeadlineItem[];
+    summary: PilotMetricsSummary;
+    insights: InsightsAnalytics;
+    experiments?: SelfExperiment[];
+    caffeineLogs?: CaffeineLogEntry[];
     plannerBlocks?: TimeBlockRecommendation[];
   }) => void;
   onDeadlineUpdated: (deadline: DeadlineItem) => void;
@@ -116,6 +128,7 @@ export function ConnectView({
   onToggleDormQuietMode,
   onDeadlinesReplaced,
   onCanvasSynced,
+  onBackupRestored,
   onDeadlineUpdated,
   onDeadlineCreated,
   onDelaSynced,
@@ -140,6 +153,8 @@ export function ConnectView({
   const [icsUrl, setIcsUrl] = useState(profile.canvasIcsUrl || "");
   const [syncingDela, setSyncingDela] = useState(false);
   const [syncingIcs, setSyncingIcs] = useState(false);
+  const [restoreMode, setRestoreMode] = useState<"merge" | "replace">("merge");
+  const [restoringBackup, setRestoringBackup] = useState(false);
 
   const canvasToken = tokenDraft ?? storedCanvasToken;
 
@@ -419,6 +434,59 @@ export function ConnectView({
     });
     const data = await res.json();
     if (res.ok && data.profile) onProfileUpdated(data.profile);
+  };
+
+  const handleRestoreBackupFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setRestoringBackup(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const rawText = await file.text();
+      const parsed = JSON.parse(rawText) as unknown;
+      const res = await fetch("/api/import/backup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: restoreMode, backup: parsed }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || t(locale, "备份格式无效", "Invalid backup file"));
+      }
+      if (onBackupRestored && data.profile && data.summary && data.insights) {
+        onBackupRestored({
+          profile: data.profile,
+          deadlines: data.deadlines ?? [],
+          summary: data.summary,
+          insights: data.insights,
+          experiments: data.experiments,
+          caffeineLogs: data.caffeineLogs,
+          plannerBlocks: data.plannerBlocks,
+        });
+      }
+      if (data.profile) {
+        setTargetBedtime(data.profile.targetBedtime);
+        setWakeTimeTarget(data.profile.wakeTimeTarget);
+        setMeTimeMinutes(data.profile.meTimeMinutes || 15);
+        setMorning8amDays(data.profile.morning8amDays || []);
+      }
+      const c = data.counts ?? {};
+      setStatusMsg(
+        t(
+          locale,
+          `已按「${restoreMode === "merge" ? "增量合并" : "完整覆盖"}」恢复：${c.morningCheckins ?? 0} 条晨间记录、${c.deadlines ?? 0} 项作业、${c.caffeineLogs ?? 0} 条咖啡因记录`,
+          `Restored (${restoreMode}): ${c.morningCheckins ?? 0} check-ins, ${c.deadlines ?? 0} tasks, ${c.caffeineLogs ?? 0} caffeine logs`,
+        ),
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : t(locale, "备份恢复失败", "Backup restore failed"),
+      );
+    } finally {
+      setRestoringBackup(false);
+    }
   };
 
   const copyText = async (text: string, key: "webhook" | "token") => {
@@ -751,6 +819,64 @@ export function ConnectView({
               <Download className="h-3.5 w-3.5" />
               <span>{t(locale, "导出 JSON", "Export JSON")}</span>
             </a>
+          </div>
+
+          {/* Full JSON Backup & Restore */}
+          <div className="space-y-2.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-medium text-[var(--text-primary)]">
+                {t(locale, "完整数据备份与迁移", "Full JSON Backup & Restore")}
+              </span>
+              <div className="inline-flex items-center rounded-full bg-[var(--bg-surface)] p-0.5 text-[10px]">
+                {(
+                  [
+                    { id: "merge", zh: "增量合并", en: "Merge" },
+                    { id: "replace", zh: "完整覆盖", en: "Replace" },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    aria-pressed={restoreMode === m.id}
+                    onClick={() => setRestoreMode(m.id)}
+                    className={`rounded-full px-2.5 py-1 font-medium transition-colors ${
+                      restoreMode === m.id
+                        ? "bg-[var(--accent-amber-soft)] text-[var(--accent-amber)]"
+                        : "text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    {locale === "en" ? m.en : m.zh}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <a
+                href="/api/export/backup"
+                download="night-harbor-backup.json"
+                className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-full bg-[var(--bg-surface)] px-3 text-[11px] font-medium text-[var(--text-primary)] ring-1 ring-[var(--border-hairline)] hover:opacity-85"
+              >
+                <Download className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+                <span>{t(locale, "下载完整备份", "Download Backup")}</span>
+              </a>
+
+              <label className="flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--accent-sage-soft)] px-3 text-[11px] font-medium text-[var(--accent-sage)] hover:opacity-85">
+                <Upload className="h-3.5 w-3.5" />
+                <span>
+                  {restoringBackup
+                    ? t(locale, "恢复中...", "Restoring...")
+                    : t(locale, "从 JSON 恢复", "Restore JSON")}
+                </span>
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  disabled={restoringBackup}
+                  onChange={handleRestoreBackupFile}
+                  className="sr-only"
+                />
+              </label>
+            </div>
           </div>
 
           {showPilotControls ? (

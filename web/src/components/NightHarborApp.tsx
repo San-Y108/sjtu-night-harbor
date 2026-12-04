@@ -6,6 +6,7 @@ import { BarChart3, Compass, Moon, SlidersHorizontal, Sparkles, Sun } from "luci
 import type {
   CaffeineLogEntry,
   CaffeinePresetKey,
+  CoachSuggestedActionType,
   DeadlineItem,
   DelaStatusResponse,
   DemoPersonaKey,
@@ -29,6 +30,7 @@ import {
 } from "./ActionSheets";
 import { BedtimeZenView } from "./BedtimeZenView";
 import { BrowserGates } from "./BrowserGates";
+import { CoachSheet } from "./CoachSheet";
 import { ConnectView } from "./ConnectView";
 import { DormPactSheet } from "./DormPactSheet";
 import { InsightsView } from "./InsightsView";
@@ -133,6 +135,7 @@ export function NightHarborApp({
   const [plannerSheetOpen, setPlannerSheetOpen] = useState(false);
   const [plannerBusy, setPlannerBusy] = useState(false);
   const [dormPactSheetOpen, setDormPactSheetOpen] = useState(false);
+  const [coachSheetOpen, setCoachSheetOpen] = useState(false);
 
   const [manualPilotControls, setManualPilotControls] = useState(false);
   const pilotFromQuery = useSyncExternalStore(
@@ -515,6 +518,28 @@ export function NightHarborApp({
     }
   };
 
+  const handleCoachAction = (actionType: CoachSuggestedActionType) => {
+    if (actionType === "open_nap") {
+      if (isZenActive) {
+        setPlannerSheetOpen(true);
+      } else {
+        document
+          .getElementById("smart-nap-strip")
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    } else if (actionType === "open_ritual") {
+      setDdlSheetOpen(true);
+    } else if (actionType === "open_zen") {
+      handleSelectDensity("zen");
+    } else if (actionType === "enable_finals") {
+      handleProfilePatch({ finalsMode: true });
+    } else if (actionType === "open_caffeine") {
+      setCaffeineSheetOpen(true);
+    } else if (actionType === "open_planner") {
+      setPlannerSheetOpen(true);
+    }
+  };
+
   const handleToggleMeTimeRun = () => {
     if (!meTimeActive) {
       setMeTimeActive(true);
@@ -716,6 +741,7 @@ export function NightHarborApp({
                   onDemoPersonaSwitch={(preset) => handleDemoSwitch("load", preset)}
                   onProfilePatch={handleProfilePatch}
                   onOpenDormPactSheet={() => setDormPactSheetOpen(true)}
+                  onOpenCoachSheet={() => setCoachSheetOpen(true)}
                   onOpenMeTime={() => setMeTimeSheetOpen(true)}
                   onOpenDdlSheet={() => setDdlSheetOpen(true)}
                   onOpenMorningSheet={() => setMorningSheetOpen(true)}
@@ -767,6 +793,27 @@ export function NightHarborApp({
                     if (nextProfile) setProfile(nextProfile);
                     if (nextInsights) setInsights(nextInsights);
                     if (Array.isArray(nextBlocks)) setPlannerBlocks(nextBlocks);
+                    refreshState();
+                  }}
+                  onBackupRestored={({
+                    profile: nextProfile,
+                    deadlines: nextDeadlines,
+                    summary: nextSummary,
+                    insights: nextInsights,
+                    experiments: nextExps,
+                    caffeineLogs: nextCaf,
+                    plannerBlocks: nextBlocks,
+                  }) => {
+                    setProfile(nextProfile);
+                    setDeadlines(nextDeadlines);
+                    setSummary(nextSummary);
+                    setInsights(nextInsights);
+                    if (Array.isArray(nextExps)) setExperiments(nextExps);
+                    if (Array.isArray(nextCaf)) setCaffeineLogs(nextCaf);
+                    if (Array.isArray(nextBlocks)) setPlannerBlocks(nextBlocks);
+                    showToast(
+                      t(locale, "已恢复备份数据并刷新今日节律", "Backup restored & rhythm refreshed"),
+                    );
                     refreshState();
                   }}
                   onDeadlineUpdated={(updated) => {
@@ -964,6 +1011,13 @@ export function NightHarborApp({
         locale={locale}
         dormQuietMode={Boolean(profile.dormQuietMode)}
         onToggleDormQuietMode={(next) => handleProfilePatch({ dormQuietMode: next })}
+      />
+
+      <CoachSheet
+        open={coachSheetOpen}
+        onClose={() => setCoachSheetOpen(false)}
+        locale={locale}
+        onTriggerAction={handleCoachAction}
       />
     </div>
   );
