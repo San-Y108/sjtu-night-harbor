@@ -1931,7 +1931,7 @@ async function runTests(baseUrl, testContext = {}) {
   const healthData = await healthRes.json();
   assert.equal(healthData.ok, true);
   assert.equal(healthData.service, "night-harbor");
-  assert.equal(healthData.version, "2.2.0");
+  assert.equal(healthData.version, "2.3.0");
   assert.ok(healthData.runtime === "local" || healthData.runtime === "vercel");
   assert.ok(
     ["upstash_redis", "tmp_ephemeral", "local_json"].includes(healthData.persistence),
@@ -2054,6 +2054,154 @@ async function runTests(baseUrl, testContext = {}) {
   });
   assert.equal(restoreDemo27.status, 200);
   console.log("✓ 27. Brand-New Real-User Empty-State Hardening (zero NaN/undefined across all endpoints & 6 coach intents) verified");
+
+  // 28. v2.3.0: End-to-End Real-Student Day Lifecycle & Lossless Backup Roundtrip
+  const e2eUid = "nh_e2e_v23";
+  const e2eClear1 = await fetch(`${baseUrl}/api/demo?uid=${e2eUid}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "clear" }),
+  });
+  assert.equal(e2eClear1.status, 200);
+
+  const e2eProfRes = await fetch(`${baseUrl}/api/profile?uid=${e2eUid}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      chronotypeQuizAnswers: [1, 1, 1, 1, 2],
+      bedtimeFlowSteps: ["mind_shuffle", "park_ddl", "dim_lights"],
+    }),
+  });
+  assert.equal(e2eProfRes.status, 200);
+  const e2eProfData = await e2eProfRes.json();
+  assert.equal(e2eProfData.profile.chronotype, "evening");
+  assert.deepEqual(e2eProfData.profile.bedtimeFlowSteps, ["mind_shuffle", "park_ddl", "dim_lights"]);
+
+  await logNightOffset(e2eUid, 0, "00:10", 415);
+
+  const e2eCafRes = await fetch(`${baseUrl}/api/caffeine?uid=${e2eUid}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ timeHHmm: "10:30", presetKey: "americano" }),
+  });
+  assert.equal(e2eCafRes.status, 201);
+
+  const e2eNapRes = await fetch(`${baseUrl}/api/nap/complete?uid=${e2eUid}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ durationMin: 26, coffeeNapUsed: false }),
+  });
+  assert.equal(e2eNapRes.status, 200);
+
+  const e2eDdlRes = await fetch(`${baseUrl}/api/canvas/deadlines?uid=${e2eUid}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      title: "E2E Real Student Report",
+      courseCode: "CS3308",
+      dueAt: `${shDateStrOffset(2)}T23:59:00+08:00`,
+    }),
+  });
+  assert.equal(e2eDdlRes.status, 201);
+  const e2eDdlId = (await e2eDdlRes.json()).deadline.id;
+
+  const e2ePlannerRes = await fetch(`${baseUrl}/api/planner/blocks?uid=${e2eUid}`);
+  assert.equal(e2ePlannerRes.status, 200);
+  const e2ePlannerData = await e2ePlannerRes.json();
+  assert.ok(e2ePlannerData.blocks.some((b) => b.deadlineId === e2eDdlId));
+
+  const e2eShutRes = await fetch(`${baseUrl}/api/evening/shutdown?uid=${e2eUid}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      meTimeBudgetMin: 15,
+      meTimeCompleted: true,
+      concreteNextSteps: [
+        {
+          taskTitle: "E2E Real Student Report",
+          nextStep: "明早 09:30 先整理实验结果表格",
+          tomorrowSlot: "明早 09:30",
+        },
+      ],
+      cardSealed: true,
+      ifThenTrigger: "23:30 准备睡前收工",
+      ifThenAction: "放下手机启动 3 步睡前流程",
+      causeTag: "ddl",
+    }),
+  });
+  assert.equal(e2eShutRes.status, 201);
+
+  const e2eExpStartRes = await fetch(`${baseUrl}/api/experiments?uid=${e2eUid}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "start_preset", presetKey: "no_caffeine_15" }),
+  });
+  assert.equal(e2eExpStartRes.status, 200);
+  const e2eExpLogRes = await fetch(`${baseUrl}/api/experiments?uid=${e2eUid}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "log_today", adhered: true }),
+  });
+  assert.equal(e2eExpLogRes.status, 200);
+
+  const e2eCoachRes = await fetch(`${baseUrl}/api/coach/ask?uid=${e2eUid}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ customText: "今天喝了一杯美式还能早睡吗" }),
+  });
+  assert.equal(e2eCoachRes.status, 200);
+  const e2eCoachData = await e2eCoachRes.json();
+  assert.equal(e2eCoachData.intent, "can_i_drink_coffee");
+
+  const e2eMdRes = await fetch(`${baseUrl}/api/export/weekly-markdown?uid=${e2eUid}&locale=zh`);
+  assert.equal(e2eMdRes.status, 200);
+  const e2eMdText = await e2eMdRes.text();
+  assert.ok(e2eMdText.includes("# 夜泊周睡眠笔记"));
+  assert.equal(e2eMdText.includes("E2E Real Student Report"), false);
+
+  const e2eBackupRes = await fetch(`${baseUrl}/api/export/backup?uid=${e2eUid}`);
+  assert.equal(e2eBackupRes.status, 200);
+  const backup28 = await e2eBackupRes.json();
+  assert.equal(backup28.snapshot.morningCheckins.length, 1);
+  assert.equal(backup28.snapshot.eveningShutdowns.length, 1);
+  assert.equal(backup28.snapshot.caffeineLogs.length, 1);
+  assert.equal(backup28.snapshot.napLogs.length, 1);
+  assert.equal(backup28.snapshot.deadlines.length, 1);
+  assert.equal(backup28.snapshot.experiments.length, 1);
+
+  const e2eClear2 = await fetch(`${baseUrl}/api/demo?uid=${e2eUid}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "clear" }),
+  });
+  assert.equal(e2eClear2.status, 200);
+
+  const e2eRestoreRes = await fetch(`${baseUrl}/api/import/backup?uid=${e2eUid}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mode: "replace", backup: backup28 }),
+  });
+  assert.equal(e2eRestoreRes.status, 200);
+
+  const e2eVerifyBackupRes = await fetch(`${baseUrl}/api/export/backup?uid=${e2eUid}`);
+  assert.equal(e2eVerifyBackupRes.status, 200);
+  const restored28 = await e2eVerifyBackupRes.json();
+  assert.equal(restored28.snapshot.profile.chronotype, "evening");
+  assert.deepEqual(restored28.snapshot.profile.bedtimeFlowSteps, ["mind_shuffle", "park_ddl", "dim_lights"]);
+  assert.deepEqual(restored28.snapshot.morningCheckins, backup28.snapshot.morningCheckins);
+  assert.deepEqual(restored28.snapshot.eveningShutdowns, backup28.snapshot.eveningShutdowns);
+  assert.deepEqual(restored28.snapshot.caffeineLogs, backup28.snapshot.caffeineLogs);
+  assert.deepEqual(restored28.snapshot.napLogs, backup28.snapshot.napLogs);
+  assert.deepEqual(restored28.snapshot.deadlines, backup28.snapshot.deadlines);
+  assert.deepEqual(restored28.snapshot.experiments, backup28.snapshot.experiments);
+
+  const e2eDemoRestore = await fetch(`${baseUrl}/api/demo?uid=${e2eUid}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "load", preset: "ddl_sprinter" }),
+  });
+  assert.equal(e2eDemoRestore.status, 200);
+  console.log("✓ 28. Full Real-Student Day Lifecycle & Lossless Backup Roundtrip verified");
 
   console.log("\nALL API INTEGRATION CHECKS PASSED!\n");
 }

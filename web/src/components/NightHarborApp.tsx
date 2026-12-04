@@ -394,7 +394,7 @@ export function NightHarborApp({
     }
   };
 
-  const handleSelectDensity = async (nextMode: DensityMode) => {
+  const handleSelectDensity = useCallback(async (nextMode: DensityMode) => {
     setDensityMode(nextMode);
     try {
       const res = await fetch("/api/profile", {
@@ -409,7 +409,47 @@ export function NightHarborApp({
     } catch {
       // ignore offline
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"]')) return;
+
+      if (e.key === "1") {
+        setActiveTab("today");
+        if (isZenActive) {
+          void handleSelectDensity("studio");
+        }
+      } else if (e.key === "2") {
+        setActiveTab("insights");
+        if (isZenActive) {
+          void handleSelectDensity("studio");
+        }
+      } else if (e.key === "3") {
+        setActiveTab("connect");
+        if (isZenActive) {
+          void handleSelectDensity("studio");
+        }
+      } else if (e.key === "z" || e.key === "Z") {
+        void handleSelectDensity(isZenActive ? "studio" : "zen");
+      } else if (e.key === "t" || e.key === "T") {
+        setToolkitSheetOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isZenActive, handleSelectDensity]);
 
   const handleProfilePatch = async (patch: {
     finalsMode?: boolean;

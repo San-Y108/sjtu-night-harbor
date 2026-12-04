@@ -7,6 +7,7 @@ import {
   Download,
   FileText,
   Image as ImageIcon,
+  Printer,
   Sparkles,
   X,
 } from "lucide-react";
@@ -427,6 +428,14 @@ export function WeeklyStoryCard({ weeklyStory, locale }: WeeklyStoryCardProps) {
                 <FileText className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
                 <span>{t(locale, "下载 .md", "Download .md")}</span>
               </a>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="col-span-2 inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface)]"
+              >
+                <Printer className="h-3.5 w-3.5 text-[var(--accent-lavender)]" />
+                <span>{t(locale, "打印 / 存 PDF", "Print / PDF")}</span>
+              </button>
             </div>
           </div>
         </div>

@@ -357,6 +357,17 @@ export function ToolkitSheet({
           <span>{t(locale, "立即进入睡前极简模式 (Zen)", "Switch to Bedtime Zen Now")}</span>
           <Sparkles className="h-3 w-3" />
         </button>
+
+        {/* Desktop Keyboard Shortcuts Legend */}
+        <div className="hidden items-center justify-center rounded-2xl bg-[var(--bg-subtle)] px-3.5 py-2 text-[11px] text-[var(--text-secondary)] sm:flex">
+          <span>
+            {t(
+              locale,
+              "快捷键：1/2/3 切换标签 · Z 切换极简 · T 打开工具箱 · Esc 关闭弹窗",
+              "Shortcuts: 1/2/3 Tabs · Z Toggle Zen · T Toolkit · Esc Close",
+            )}
+          </span>
+        </div>
       </div>
     </SheetShell>
   );

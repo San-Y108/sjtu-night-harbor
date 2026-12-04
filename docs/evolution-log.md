@@ -144,3 +144,10 @@
   - Verified WCAG AA/AAA text contrast ratios across both Dark Obsidian (`16.86:1` primary, `8.21:1` secondary) and Warm Paper Light (`15.96:1` primary, `6.80:1` secondary).
   - Bumped `GET /api/health` to `version: "2.2.0"`.
 - **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (25 routes / 23 static pages, exit 0), `node scripts/verify-api.mjs` (**27/27** suites passed including Suite 27 Clear-Demo invariants), `VERCEL=1` checks, and live Playwright Clear-Demo walkthrough (`errs: []`, `badTokens: []`, `0px` overflow).
+
+## `v2.3.0` — Desktop Keyboard Navigation, 1-Tap Print/PDF Weekly Report & Full Lifecycle E2E (`2026-12-05 04:11 +08:00`)
+- **Summary:**
+  - Added guarded desktop keyboard shortcuts (`1` Today, `2` Insights, `3` Connect, `Z` Studio↔Zen, `T` Campus Toolkit, `Esc` close dialog — disabled inside inputs/modifiers/open dialogs) + `hidden sm:flex` shortcut hint in `ToolkitSheet.tsx`.
+  - Added 1-tap `Print / PDF` (`window.print()`) trigger inside `WeeklyStoryCard.tsx` backed by `@media print` styling.
+  - Added **Suite 28** in `web/scripts/verify-api.mjs` verifying a complete end-to-end student day lifecycle (`clear` -> `profile` -> `morning` -> `caffeine` -> `nap` -> `deadline` -> `planner` -> `evening` -> `experiment` -> `coach` -> `weekly-markdown` -> `export/backup` -> `clear` -> `import/backup replace` lossless roundtrip) + bumped `/api/health` to `2.3.0`.
+- **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (25 routes / 23 static pages, exit 0), `node scripts/verify-api.mjs` (**28/28** suites passed), `VERCEL=1` checks, and desktop `1280×800` Playwright QA (`key2Insights: true`, `hasPrintBtn: true`, `keyTToolkit: true`, `keyZZen: true`, **0** console errors, **0** overflow).
