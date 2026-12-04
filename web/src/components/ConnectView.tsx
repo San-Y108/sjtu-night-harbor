@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Compass,
   Copy,
   Database,
   Download,
@@ -68,6 +69,7 @@ interface ConnectViewProps {
   onEnablePilotControls: () => void;
   onOpenPilotBattery?: () => void;
   onOpenChronotypeQuiz?: () => void;
+  onOpenWelcomeGuide?: () => void;
   onProfileUpdated: (profile: UserProfile) => void;
   onToggleDormQuietMode?: (next: boolean) => Promise<void>;
   onDeadlinesReplaced: (deadlines: DeadlineItem[]) => void;
@@ -112,6 +114,7 @@ export function ConnectView({
   onEnablePilotControls,
   onOpenPilotBattery,
   onOpenChronotypeQuiz,
+  onOpenWelcomeGuide,
   onProfileUpdated,
   onToggleDormQuietMode,
   onDeadlinesReplaced,
@@ -511,6 +514,34 @@ export function ConnectView({
           <p className="rounded-2xl bg-[var(--accent-dusk-soft)] px-4 py-2.5 text-xs text-[var(--accent-dusk)]">
             {errorMsg}
           </p>
+        )}
+
+        {onOpenWelcomeGuide && (
+          <section
+            style={{ boxShadow: "var(--card-shadow)" }}
+            className="flex flex-wrap items-center justify-between gap-3 rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-3.5"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
+                <Compass className="h-4 w-4 text-[var(--accent-amber)]" />
+                <span>{t(locale, "新手 30 秒指南", "30s Quick Guide")}</span>
+              </div>
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                {t(
+                  locale,
+                  "三步了解 Canvas 同步、下午小睡与 22:30 自动极简",
+                  "Quick tour of Canvas sync, power naps & 22:30 Bedtime Zen",
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenWelcomeGuide}
+              className="min-h-[36px] shrink-0 rounded-full bg-[var(--accent-amber-soft)] px-3.5 text-xs font-medium text-[var(--accent-amber)] transition-opacity hover:opacity-85"
+            >
+              {t(locale, "新手 30 秒指南", "30s Quick Guide")}
+            </button>
+          </section>
         )}
 
         {showDelaCard && (

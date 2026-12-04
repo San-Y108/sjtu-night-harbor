@@ -1931,7 +1931,7 @@ async function runTests(baseUrl, testContext = {}) {
   const healthData = await healthRes.json();
   assert.equal(healthData.ok, true);
   assert.equal(healthData.service, "night-harbor");
-  assert.equal(healthData.version, "2.0.0");
+  assert.equal(healthData.version, "2.1.0");
   assert.ok(healthData.runtime === "local" || healthData.runtime === "vercel");
   assert.ok(
     ["upstash_redis", "tmp_ephemeral", "local_json"].includes(healthData.persistence),
@@ -1948,6 +1948,41 @@ async function runTests(baseUrl, testContext = {}) {
   assert.ok(swText.includes('request.mode === "navigate"'), "sw.js must treat navigate requests as network-first without caching");
   assert.ok(swText.includes("当前处于离线"), "sw.js offline fallback must include calming ZH offline card");
   console.log("✓ 25. Read-Only /api/health & Safe Offline sw.js (night-harbor-v2) verified");
+
+  // 26. v2.1.0: Weekly Markdown Journal Export & Health v2.1.0
+  await fetch(`${baseUrl}/api/demo?uid=nh_md_v21`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "load", preset: "ddl_sprinter" }),
+  });
+
+  const mdZhRes = await fetch(`${baseUrl}/api/export/weekly-markdown?uid=nh_md_v21&locale=zh`);
+  assert.equal(mdZhRes.status, 200);
+  assert.ok((mdZhRes.headers.get("content-type") || "").includes("text/markdown"));
+  const mdZh = await mdZhRes.text();
+  assert.ok(mdZh.includes("# 夜泊周睡眠笔记"));
+  assert.ok(mdZh.includes("## 近 7 天睡眠概览"));
+  assert.ok(mdZh.includes("## 前后半段变化对照"));
+  assert.ok(mdZh.includes("## 下周温和重心"));
+
+  const mdEnRes = await fetch(
+    `${baseUrl}/api/export/weekly-markdown?uid=nh_md_v21&locale=en&download=1`,
+  );
+  assert.equal(mdEnRes.status, 200);
+  assert.ok((mdEnRes.headers.get("content-type") || "").includes("text/markdown"));
+  const mdDisp = mdEnRes.headers.get("content-disposition") || "";
+  assert.ok(mdDisp.includes('attachment; filename="night-harbor-weekly-') && mdDisp.includes('.md"'));
+  const mdEn = await mdEnRes.text();
+  assert.ok(mdEn.includes("# Night Harbor Weekly Sleep Journal"));
+  assert.ok(mdEn.includes("## 7-Day Rhythm Snapshot"));
+  assert.ok(mdEn.includes("## Progress Delta"));
+  assert.ok(mdEn.includes("## Next Week Gentle Intention"));
+
+  const bannedPattern =
+    /Concurrent Memory Allocator|并发内存分配器|shortcutToken|nh_tok_|DLMO|SQS|SRI|SOL|SDI|N-of-1|Tier A|Tier B|Scullin|If-Then|基线观察期|rMEQ|MCTQ|BPS-9|WSPS-6|ISI-3/;
+  assert.equal(bannedPattern.test(mdZh), false, "ZH weekly markdown leaked banned jargon or private task/token");
+  assert.equal(bannedPattern.test(mdEn), false, "EN weekly markdown leaked banned jargon or private task/token");
+  console.log("✓ 26. Weekly Markdown Journal Export (ZH/EN + Privacy Guard) & Health v2.1.0 verified");
 
   console.log("\nALL API INTEGRATION CHECKS PASSED!\n");
 }

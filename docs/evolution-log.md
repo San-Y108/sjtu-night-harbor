@@ -129,3 +129,10 @@
   - Fixed 3 real `390px` mobile visual QA catches: compact `Harbor`/`夜泊` mobile header brand (zero truncation), responsive `WeeklyStoryCard` full-width header wrapping on mobile, and `"Tmrw"` compact tile label in `SemesterHeatmapCard`.
   - Fixed `ios-kit/test-shortcut-webhook.sh` `[1/7]–[5/7]` `?uid=` visitor routing under `VERCEL=1`; bumped `/api/health` to `version: "2.0.0"`.
 - **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (24 routes / 23 static pages, exit 0), `node scripts/verify-api.mjs` (**25/25** suites passed), `bash ios-kit/doctor.sh` (`errors=0`), `bash ios-kit/test-shortcut-webhook.sh` (**7/7** live `VERCEL=1` checks passed), 4-matrix Playwright QA (**0** console errors, **0** overflow), and live Browser Subagent Dark/Warm-Light visual inspection (`final_step_131.png`).
+
+## `v2.1.0` — 30-Second Interactive Campus Onboarding & Weekly Markdown Journal Export (`2026-12-05 04:00 +08:00`)
+- **Summary:**
+  - Built `GET /api/export/weekly-markdown` (bilingual Obsidian/Notion-ready Markdown weekly sleep journal summarizing 7d protected hours, bedtime shift, progress delta, cause attribution, Habit Lab discovery, and 14d Sleep Banking horizon — zero tokens, zero private DDL titles, zero banned jargon; supports `?download=1`).
+  - Built `WelcomeGuideSheet.tsx` (3-step interactive onboarding tour with quick jump actions, strictly user-triggered from `ToolkitSheet.tsx` & `ConnectView.tsx` so initial SSR stays zero-interruption) and wired `Copy Markdown` + `Download .md` inside `WeeklyStoryCard.tsx`.
+  - Bumped `GET /api/health` to `version: "2.1.0"`.
+- **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (25 routes / 23 static pages, exit 0), `node scripts/verify-api.mjs` (**26/26** suites passed including Suite 26), `VERCEL=1` checks, and live Playwright QA (`noAutoDialog: true`, `hasGuideContent: true`, `hasMarkdownExport: true`, **0** console errors, **0** overflow).

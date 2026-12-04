@@ -44,6 +44,7 @@ import { TodayView } from "./TodayView";
 import { TomorrowPlannerSheet } from "./TomorrowPlannerSheet";
 import { TonightDockedCard } from "./TonightDockedCard";
 import { ToolkitSheet } from "./ToolkitSheet";
+import { WelcomeGuideSheet } from "./WelcomeGuideSheet";
 import {
   MorningPrefill,
   V4Tab,
@@ -155,6 +156,7 @@ export function NightHarborApp({
   const [napSheetOpen, setNapSheetOpen] = useState(false);
   const [dockedCardOpen, setDockedCardOpen] = useState(false);
   const [toolkitSheetOpen, setToolkitSheetOpen] = useState(false);
+  const [welcomeGuideOpen, setWelcomeGuideOpen] = useState(false);
 
   const [manualPilotControls, setManualPilotControls] = useState(false);
   const pilotFromQuery = useSyncExternalStore(
@@ -863,6 +865,7 @@ export function NightHarborApp({
                   onEnablePilotControls={() => setManualPilotControls(true)}
                   onOpenPilotBattery={() => setPilotBatteryOpen(true)}
                   onOpenChronotypeQuiz={() => setChronotypeQuizOpen(true)}
+                  onOpenWelcomeGuide={() => setWelcomeGuideOpen(true)}
                   onProfileUpdated={handleProfileUpdated}
                   onToggleDormQuietMode={(next) =>
                     handleProfilePatch({ dormQuietMode: next })
@@ -1172,7 +1175,26 @@ export function NightHarborApp({
         onProfilePatch={handleProfilePatch}
         onOpenChronotypeQuiz={() => setChronotypeQuizOpen(true)}
         onOpenDormPactSheet={() => setDormPactSheetOpen(true)}
+        onOpenWelcomeGuide={() => setWelcomeGuideOpen(true)}
         onSwitchToZen={() => handleSelectDensity("zen")}
+      />
+
+      <WelcomeGuideSheet
+        open={welcomeGuideOpen}
+        onClose={() => setWelcomeGuideOpen(false)}
+        locale={locale}
+        onTryNap={() => {
+          setWelcomeGuideOpen(false);
+          setNapSheetOpen(true);
+        }}
+        onTryCanvas={() => {
+          setWelcomeGuideOpen(false);
+          setActiveTab("connect");
+        }}
+        onTryZen={() => {
+          setWelcomeGuideOpen(false);
+          handleSelectDensity("zen");
+        }}
       />
     </div>
   );

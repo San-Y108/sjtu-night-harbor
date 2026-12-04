@@ -1,7 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BookOpen, Download, Image as ImageIcon, Sparkles, X } from "lucide-react";
+import {
+  BookOpen,
+  Copy,
+  Download,
+  FileText,
+  Image as ImageIcon,
+  Sparkles,
+  X,
+} from "lucide-react";
 import type { Locale, WeeklyStorySummary } from "@/lib/types";
 import {
   downloadPngFromSvgPoster,
@@ -91,6 +99,7 @@ function buildPosterSvgString(story: WeeklyStorySummary, locale: Locale): string
 export function WeeklyStoryCard({ weeklyStory, locale }: WeeklyStoryCardProps) {
   const [modalOpen, setModalOpen] = useState(false);
   const [downloadNote, setDownloadNote] = useState<string | null>(null);
+  const [copyingMd, setCopyingMd] = useState(false);
 
   useEffect(() => {
     if (!modalOpen) return;
@@ -134,6 +143,32 @@ export function WeeklyStoryCard({ weeklyStory, locale }: WeeklyStoryCardProps) {
       () => setDownloadNote(t(locale, "已保存高清 PNG 海报", "Saved PNG poster")),
       () => setDownloadNote(t(locale, "PNG 生成失败，请尝试下载 SVG", "PNG failed—try SVG")),
     );
+  };
+
+  const handleCopyMarkdown = async () => {
+    if (copyingMd) return;
+    setCopyingMd(true);
+    try {
+      const res = await fetch(`/api/export/weekly-markdown?locale=${locale}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        throw new Error("Markdown export failed");
+      }
+      const mdText = await res.text();
+      await navigator.clipboard.writeText(mdText);
+      setDownloadNote(t(locale, "已复制 Markdown", "Copied Markdown"));
+    } catch {
+      setDownloadNote(
+        t(
+          locale,
+          "复制失败，请点击下载 .md 文件",
+          "Clipboard unavailable—use Download .md",
+        ),
+      );
+    } finally {
+      setCopyingMd(false);
+    }
   };
 
   return (
@@ -356,6 +391,30 @@ export function WeeklyStoryCard({ weeklyStory, locale }: WeeklyStoryCardProps) {
                 <Download className="h-3.5 w-3.5" />
                 <span>{t(locale, "下载 SVG", "Download SVG")}</span>
               </button>
+              <button
+                type="button"
+                disabled={copyingMd}
+                onClick={handleCopyMarkdown}
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface)] disabled:opacity-60"
+              >
+                <Copy className="h-3.5 w-3.5 text-[var(--accent-sage)]" />
+                <span>
+                  {copyingMd
+                    ? t(locale, "正在生成...", "Preparing...")
+                    : t(locale, "复制 Markdown 周报", "Copy Markdown")}
+                </span>
+              </button>
+              <a
+                href={`/api/export/weekly-markdown?locale=${locale}&download=1`}
+                download
+                onClick={() =>
+                  setDownloadNote(t(locale, "正在下载 Markdown 周报", "Downloading .md journal"))
+                }
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface)]"
+              >
+                <FileText className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+                <span>{t(locale, "下载 .md", "Download .md")}</span>
+              </a>
             </div>
           </div>
         </div>

@@ -42,3 +42,4 @@ Science-backed sleep, circadian energy, and DDL decompression companion built fo
 | `v1.8.0` | Live Smart Power & Coffee Nap | `20m / 26m / 90m` live SVG countdown ring with pre-15:30 Coffee Nap guard, gentle chime & afternoon recovery lift. |
 | `v1.9.0` | Calm Closure Card & Safe PWA | Privacy-safe `"Tonight Docked"` SVG/PNG closure poster, cookie-safe `sw.js` v2, `/api/health`, and `ios-kit/doctor.sh`. |
 | `v2.0.0` | Capstone 3-Tier IA & Visual QA | Airy Tier-1 `Today`, Tier-2 `Campus Toolkit` drawer, Tier-3 `Bedtime Zen` (`<= 3` controls), `390px` visual polish, 25/25 API suites. |
+| `v2.1.0` | Onboarding Tour & Markdown Export | Replayable 30s Campus Guide (`WelcomeGuideSheet`), Obsidian/Notion Weekly Markdown export (`/api/export/weekly-markdown`), 26/26 API suites. |

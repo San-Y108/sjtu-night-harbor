@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   Clock,
+  Compass,
   Moon,
   Shield,
   SlidersHorizontal,
@@ -122,6 +123,7 @@ interface ToolkitSheetProps {
   }) => Promise<void>;
   onOpenChronotypeQuiz: () => void;
   onOpenDormPactSheet: () => void;
+  onOpenWelcomeGuide: () => void;
   onSwitchToZen: () => void;
 }
 
@@ -134,6 +136,7 @@ export function ToolkitSheet({
   onProfilePatch,
   onOpenChronotypeQuiz,
   onOpenDormPactSheet,
+  onOpenWelcomeGuide,
   onSwitchToZen,
 }: ToolkitSheetProps) {
   const [savingFlow, setSavingFlow] = useState(false);
@@ -314,7 +317,34 @@ export function ToolkitSheet({
           }}
         />
 
-        {/* 5. Quick Switch to Bedtime Zen */}
+        {/* 5. 30s Interactive Campus Guide */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5 text-xs">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 font-medium text-[var(--text-primary)]">
+              <Compass className="h-4 w-4 text-[var(--accent-amber)]" />
+              <span>{t(locale, "新手 30 秒指南", "30s Quick Guide")}</span>
+            </div>
+            <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
+              {t(
+                locale,
+                "快速体验精力曲线、作业停靠与极简护眼流程",
+                "Walk through energy curve, DDL harbor & Bedtime Zen",
+              )}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenWelcomeGuide();
+            }}
+            className="min-h-[34px] shrink-0 rounded-full bg-[var(--bg-surface)] px-3 text-[11px] font-medium text-[var(--text-primary)] ring-1 ring-[var(--border-hairline)] hover:opacity-85"
+          >
+            {t(locale, "打开指南", "Open Guide")}
+          </button>
+        </div>
+
+        {/* 6. Quick Switch to Bedtime Zen */}
         <button
           type="button"
           onClick={() => {
