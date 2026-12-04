@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getTodayFirstClass } from "@/lib/dela-bridge";
 import { buildTomorrowTimeBlocks } from "@/lib/day-planner";
+import { VALID_LIFESTYLE_TAGS } from "@/lib/experiments";
 import { resolveRequestLocale } from "@/lib/i18n";
 import { recordVisitorHeartbeat } from "@/lib/presence";
 import {
@@ -14,7 +15,7 @@ import {
   getTodayCaffeineLogs,
 } from "@/lib/sleep-metrics";
 import { getSleepRepository, localizeSnapshotForLocale } from "@/lib/store";
-import type { MorningCheckinLog, RootCauseTag, WearableTier } from "@/lib/types";
+import type { DailyLifestyleTag, MorningCheckinLog, RootCauseTag, WearableTier } from "@/lib/types";
 import { attachVisitorCookie, resolveVisitorContext } from "@/lib/visitor";
 
 const VALID_CAUSES = new Set<RootCauseTag>(["rbp", "ddl", "phone"]);
@@ -111,6 +112,7 @@ export async function POST(request: NextRequest) {
       sqsScore?: number;
       morningEnergy?: number;
       causeTag?: RootCauseTag;
+      tags?: DailyLifestyleTag[];
       wearableTier?: WearableTier;
       linkedSleepSessionId?: string;
     };
@@ -185,6 +187,16 @@ export async function POST(request: NextRequest) {
       locale,
     });
 
+    const validTags = Array.isArray(body.tags)
+      ? Array.from(
+          new Set(
+            body.tags.filter((t): t is DailyLifestyleTag =>
+              VALID_LIFESTYLE_TAGS.has(t as DailyLifestyleTag),
+            ),
+          ),
+        )
+      : [];
+
     const log: MorningCheckinLog = {
       id: `chk_${randomUUID().slice(0, 8)}`,
       sleepDate,
@@ -197,6 +209,7 @@ export async function POST(request: NextRequest) {
       morningEnergy,
       causeTag:
         body.causeTag && VALID_CAUSES.has(body.causeTag) ? body.causeTag : undefined,
+      tags: validTags.length > 0 ? validTags : undefined,
       wearableTier,
       linkedSleepSessionId: linkedSession?.id,
       bedtimeDelayGapMin,

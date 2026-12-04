@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { VALID_LIFESTYLE_TAGS } from "@/lib/experiments";
 import { resolveRequestLocale } from "@/lib/i18n";
 import { getAmbientPeersCount, recordVisitorHeartbeat } from "@/lib/presence";
 import {
@@ -8,7 +9,12 @@ import {
   resolveShutdownSleepDate,
 } from "@/lib/sleep-metrics";
 import { getSleepRepository, localizeSnapshotForLocale } from "@/lib/store";
-import type { ConcreteNextStepEntry, EveningShutdownLog, RootCauseTag } from "@/lib/types";
+import type {
+  ConcreteNextStepEntry,
+  DailyLifestyleTag,
+  EveningShutdownLog,
+  RootCauseTag,
+} from "@/lib/types";
 import { attachVisitorCookie, resolveVisitorContext } from "@/lib/visitor";
 
 const VALID_CAUSES = new Set<RootCauseTag>(["rbp", "ddl", "phone"]);
@@ -40,6 +46,7 @@ export async function POST(request: NextRequest) {
       ifThenTrigger?: string;
       ifThenAction?: string;
       causeTag?: RootCauseTag;
+      tags?: DailyLifestyleTag[];
       lateNightRecoveryUsed?: boolean;
       mindfulPauseAbortedCount?: number;
       breakpointBookmark?: string;
@@ -91,6 +98,16 @@ export async function POST(request: NextRequest) {
       ? new Date(parsedProxy).toISOString()
       : nowIso;
 
+    const validTags = Array.isArray(body.tags)
+      ? Array.from(
+          new Set(
+            body.tags.filter((t): t is DailyLifestyleTag =>
+              VALID_LIFESTYLE_TAGS.has(t as DailyLifestyleTag),
+            ),
+          ),
+        )
+      : [];
+
     const log: EveningShutdownLog = {
       id: `shd_${randomUUID().slice(0, 8)}`,
       eveningDate,
@@ -107,6 +124,7 @@ export async function POST(request: NextRequest) {
       ifThenAction: body.ifThenAction?.trim() || undefined,
       causeTag:
         body.causeTag && VALID_CAUSES.has(body.causeTag) ? body.causeTag : undefined,
+      tags: validTags.length > 0 ? validTags : undefined,
       lateNightRecoveryUsed: Boolean(body.lateNightRecoveryUsed),
       mindfulPauseAbortedCount:
         typeof body.mindfulPauseAbortedCount === "number" &&

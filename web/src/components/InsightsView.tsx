@@ -3,15 +3,20 @@
 import { useState } from "react";
 import { Sparkles } from "lucide-react";
 import type {
+  DemoPersonaKey,
   InsightsAnalytics,
   Locale,
   PilotMetricsSummary,
+  SelfExperiment,
   UserProfile,
 } from "@/lib/types";
 import { CauseBreakdownCard } from "./CauseBreakdownCard";
 import { EarlyClassComparisonCard } from "./EarlyClassComparisonCard";
+import { ExperimentLabCard } from "./ExperimentLabCard";
+import { PersonaSwitcher } from "./PersonaSwitcher";
 import { SleepDebtChart } from "./SleepDebtChart";
 import { WearableStageCard } from "./WearableStageCard";
+import { WeekendDriftCard } from "./WeekendDriftCard";
 import { WhatIfSimulatorCard } from "./WhatIfSimulatorCard";
 import { formatDelayMinutesHuman, t } from "./types-ui";
 
@@ -19,16 +24,25 @@ interface InsightsViewProps {
   profile: UserProfile;
   summary: PilotMetricsSummary;
   insights: InsightsAnalytics;
+  experiments: SelfExperiment[];
   locale: Locale;
-  onDemoSwitch: (action: "load" | "clear") => Promise<void>;
+  onDemoSwitch: (action: "load" | "clear", preset?: DemoPersonaKey) => Promise<void>;
+  onExperimentAction: (payload: {
+    action: "start_preset" | "log_today" | "stop";
+    presetKey?: string;
+    experimentId?: string;
+    adhered?: boolean;
+  }) => Promise<void>;
 }
 
 export function InsightsView({
   profile,
   summary,
   insights,
+  experiments,
   locale,
   onDemoSwitch,
+  onExperimentAction,
 }: InsightsViewProps) {
   const [switching, setSwitching] = useState(false);
 
@@ -40,10 +54,10 @@ export function InsightsView({
       : t(locale, "2天+生成", "2+ nights");
   const avgDelay = formatDelayMinutesHuman(summary.avgBedtimeDelayGapMin, locale);
 
-  const handleToggleDemo = async (action: "load" | "clear") => {
+  const handleToggleDemo = async (action: "load" | "clear", preset?: DemoPersonaKey) => {
     setSwitching(true);
     try {
-      await onDemoSwitch(action);
+      await onDemoSwitch(action, preset);
     } finally {
       setSwitching(false);
     }
@@ -51,6 +65,24 @@ export function InsightsView({
 
   return (
     <div className="space-y-5">
+      {profile.isDemoMode && (
+        <div
+          style={{ boxShadow: "var(--card-shadow)" }}
+          className="flex flex-wrap items-center justify-between gap-2 rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs"
+        >
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
+            <Sparkles className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+            <span>{t(locale, "切换交大示例角色观察洞察变化", "Switch SJTU persona to compare insights")}</span>
+          </span>
+          <PersonaSwitcher
+            currentPersona={profile.demoPersona}
+            locale={locale}
+            busy={switching}
+            onSelect={(preset) => handleToggleDemo("load", preset)}
+          />
+        </div>
+      )}
+
       {/* 4-Metric Summary Strip */}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         <div
@@ -114,7 +146,17 @@ export function InsightsView({
 
         <EarlyClassComparisonCard comparison={insights.earlyClassComparison} locale={locale} />
 
+        <WeekendDriftCard socialJetlag={insights.socialJetlag} locale={locale} />
+
         <WearableStageCard wearable={insights.wearableInsights} locale={locale} />
+
+        <ExperimentLabCard
+          experiments={experiments}
+          evaluation={insights.experimentEvaluation}
+          tagDiscoveries={insights.tagDiscoveries}
+          locale={locale}
+          onExperimentAction={onExperimentAction}
+        />
       </div>
 
       {/* 1-Tap Showcase Switcher Card */}
@@ -146,18 +188,28 @@ export function InsightsView({
           </div>
         </div>
 
-        <button
-          type="button"
-          disabled={switching}
-          onClick={() => handleToggleDemo(profile.isDemoMode ? "clear" : "load")}
-          className="min-h-[42px] rounded-full bg-[var(--bg-subtle)] px-4 text-xs font-medium text-[var(--text-primary)] transition-colors hover:opacity-85 disabled:opacity-60"
-        >
-          {switching
-            ? t(locale, "切换中...", "Switching...")
-            : profile.isDemoMode
-              ? t(locale, "清空示例，记录我自己", "Clear demo & track mine")
-              : t(locale, "切换为 7 天交大示例", "Load 7-day sample")}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {profile.isDemoMode && (
+            <PersonaSwitcher
+              currentPersona={profile.demoPersona}
+              locale={locale}
+              busy={switching}
+              onSelect={(preset) => handleToggleDemo("load", preset)}
+            />
+          )}
+          <button
+            type="button"
+            disabled={switching}
+            onClick={() => handleToggleDemo(profile.isDemoMode ? "clear" : "load")}
+            className="min-h-[42px] rounded-full bg-[var(--bg-subtle)] px-4 text-xs font-medium text-[var(--text-primary)] transition-colors hover:opacity-85 disabled:opacity-60"
+          >
+            {switching
+              ? t(locale, "切换中...", "Switching...")
+              : profile.isDemoMode
+                ? t(locale, "清空示例，记录我自己", "Clear demo & track mine")
+                : t(locale, "切换为 7 天交大示例", "Load 7-day sample")}
+          </button>
+        </div>
       </section>
     </div>
   );

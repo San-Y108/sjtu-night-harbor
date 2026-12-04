@@ -129,6 +129,7 @@ export default async function HomePage() {
         initialInsights={insights}
         initialCaffeineLogs={todayCaffeineLogs}
         initialPlannerBlocks={tomorrowBlocks}
+        initialExperiments={snapshot.experiments ?? []}
         initialDelaStatus={delaStatus}
         serverNowIso={now.toISOString()}
         isCloudDeploy={isVercelRuntime()}

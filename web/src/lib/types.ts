@@ -4,6 +4,17 @@ export type Locale = "zh" | "en";
 
 export type ThemeMode = "dark" | "warm-light";
 
+export type DemoPersonaKey = "ddl_sprinter" | "rbp_night_owl" | "steady_recovery";
+
+export type DailyLifestyleTag =
+  | "caffeine_late"
+  | "heavy_dinner"
+  | "evening_workout"
+  | "dorm_noise"
+  | "high_stress"
+  | "screen_in_bed"
+  | "afternoon_nap";
+
 export type RootCauseTag = "rbp" | "ddl" | "phone";
 
 export type WearableTier =
@@ -47,6 +58,7 @@ export interface UserProfile {
   delaLastSyncedAt?: string;
   delaSemester?: string;
   isDemoMode?: boolean;
+  demoPersona?: DemoPersonaKey;
   locale?: Locale;
   theme?: ThemeMode;
   createdAt: string;
@@ -223,6 +235,7 @@ export interface EveningShutdownLog {
   ifThenTrigger?: string;
   ifThenAction?: string;
   causeTag?: RootCauseTag;
+  tags?: DailyLifestyleTag[];
   lateNightRecoveryUsed: boolean;
   mindfulPauseAbortedCount: number;
   breakpointBookmark?: string;
@@ -248,6 +261,7 @@ export interface MorningCheckinLog {
   sqsScore: number; // 0-10 Single-Item Sleep Quality Scale
   morningEnergy: 1 | 2 | 3 | 4 | 5;
   causeTag?: RootCauseTag;
+  tags?: DailyLifestyleTag[];
   wearableTier: WearableTier;
   linkedSleepSessionId?: string;
   bedtimeDelayGapMin: number; // actual lights-out minus intended bedtime (signed min)
@@ -388,6 +402,64 @@ export interface CaffeineImpactSummary {
   adjustedEnergyCurve: EnergyCurvePoint[];
 }
 
+export interface SelfExperiment {
+  id: string;
+  presetKey?: string;
+  titleZh: string;
+  titleEn: string;
+  hypothesisZh: string;
+  hypothesisEn: string;
+  targetDays: number;
+  startDate: string;
+  active: boolean;
+  logs: Array<{ date: string; adhered: boolean }>;
+}
+
+export interface ExperimentEvaluation {
+  experiment: SelfExperiment;
+  adheredDays: number;
+  nonAdheredDays: number;
+  avgDelayDeltaMin: number | null;
+  avgSolDeltaMin: number | null;
+  avgSqsDelta: number | null;
+  hrvDeltaMs: number | null;
+  statusTextZh: string;
+  statusTextEn: string;
+  ready: boolean;
+}
+
+export interface TagDiscovery {
+  tag: DailyLifestyleTag;
+  labelZh: string;
+  labelEn: string;
+  count: number;
+  avgSolDeltaMin: number | null;
+  avgDelayDeltaMin: number | null;
+  insightZh: string;
+  insightEn: string;
+}
+
+export interface SymptomRadarAlert {
+  level: "steady" | "watch" | "gentle_rest";
+  titleZh: string;
+  titleEn: string;
+  triggersZh: string[];
+  triggersEn: string[];
+  recommendationZh: string;
+  recommendationEn: string;
+}
+
+export interface SocialJetlagSummary {
+  weekdayMidSleepHHmm: string | null;
+  weekendMidSleepHHmm: string | null;
+  jetlagMin: number | null;
+  status: "steady" | "mild_drift" | "high_drift";
+  sundayTipZh: string;
+  sundayTipEn: string;
+  weekendAnchorRuleZh: string;
+  weekendAnchorRuleEn: string;
+}
+
 export interface InsightsAnalytics {
   energyCurve: EnergyCurvePoint[];
   energyWindows: EnergyWindowsSummary;
@@ -400,6 +472,10 @@ export interface InsightsAnalytics {
   caffeineImpact: CaffeineImpactSummary;
   napPlan: NapPlanSummary;
   cycleOptions: SleepCycleOption[];
+  symptomRadar: SymptomRadarAlert;
+  socialJetlag: SocialJetlagSummary;
+  experimentEvaluation: ExperimentEvaluation | null;
+  tagDiscoveries: TagDiscovery[];
 }
 
 export type TimeBlockKind =
@@ -447,4 +523,5 @@ export interface SleepStoreSnapshot {
   morningCheckins: MorningCheckinLog[];
   caffeineLogs?: CaffeineLogEntry[];
   acceptedPlannerBlocks?: TimeBlockRecommendation[];
+  experiments?: SelfExperiment[];
 }

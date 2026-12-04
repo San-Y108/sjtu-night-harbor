@@ -56,6 +56,7 @@ export async function GET(request: NextRequest) {
       insights,
       caffeineLogs,
       plannerBlocks,
+      experiments: snapshot.experiments ?? [],
       tomorrowClassAdvice,
       delaStatus,
       ambientPeersCount,
@@ -143,6 +144,7 @@ export async function POST(request: NextRequest) {
       insights,
       caffeineLogs,
       plannerBlocks,
+      experiments: localizedSnapshot.experiments ?? [],
       delaStatus,
       tomorrowClassAdvice,
     });

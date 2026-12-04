@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Bell,
   BellOff,
@@ -27,6 +27,7 @@ import type {
   CaffeineImpactSummary,
   CaffeineLogEntry,
   CaffeinePresetKey,
+  DailyLifestyleTag,
   EveningShutdownLog,
   Locale,
   MorningCheckinLog,
@@ -37,6 +38,8 @@ import type {
   UserProfile,
 } from "@/lib/types";
 import { SoundMixer } from "./SoundMixer";
+import { useSafeReducedMotion } from "./useSafeReducedMotion";
+import { VoiceOffloadButton } from "./VoiceOffloadButton";
 import { PeacefulnessSlider } from "./ui/EnergyWave";
 import {
   MorningPrefill,
@@ -55,7 +58,7 @@ interface SheetShellProps {
 }
 
 export function SheetShell({ open, label, onClose, children }: SheetShellProps) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useSafeReducedMotion();
   return (
     <AnimatePresence>
       {open && (
@@ -113,7 +116,7 @@ export function MeTimeSheet({
   onExtend5m,
   onReset,
 }: MeTimeSheetProps) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useSafeReducedMotion();
   const [audioPlaying, setAudioPlaying] = useState(false);
   const totalSec = Math.max(60, budgetMin * 60);
   const progress = Math.max(0, Math.min(1, (totalSec - secondsLeft) / totalSec));
@@ -309,6 +312,9 @@ export function MorningSheet({
   const [causeTag, setCauseTag] = useState<RootCauseTag | undefined>(
     todayCheckin?.causeTag,
   );
+  const [selectedTags, setSelectedTags] = useState<DailyLifestyleTag[]>(
+    todayCheckin?.tags ?? [],
+  );
   const [saving, setSaving] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
@@ -316,7 +322,7 @@ export function MorningSheet({
     { value: 1, label: t(locale, "很沉", "Heavy") },
     { value: 2, label: t(locale, "偏累", "Tired") },
     { value: 3, label: t(locale, "还行", "Okay") },
-    { value: 4, label: t(locale, "清醒", "Clear") },
+    { value: 4, label: t(locale, "清醒", "Clear-headed") },
     { value: 5, label: t(locale, "充沛", "Fresh") },
   ];
 
@@ -325,6 +331,22 @@ export function MorningSheet({
     { id: "ddl", label: t(locale, "DDL 收尾", "Wrapping a DDL") },
     { id: "phone", label: t(locale, "睡前刷手机", "Phone scrolling") },
   ];
+
+  const lifestyleTagChips: Array<{ id: DailyLifestyleTag; label: string }> = [
+    { id: "caffeine_late", label: t(locale, "晚间咖啡因", "Late caffeine") },
+    { id: "heavy_dinner", label: t(locale, "夜宵偏重", "Heavy dinner") },
+    { id: "evening_workout", label: t(locale, "傍晚运动", "Evening workout") },
+    { id: "dorm_noise", label: t(locale, "宿舍吵闹", "Dorm noise") },
+    { id: "high_stress", label: t(locale, "压力较大", "High stress") },
+    { id: "screen_in_bed", label: t(locale, "床上刷屏", "Screen in bed") },
+    { id: "afternoon_nap", label: t(locale, "午后小睡", "Afternoon nap") },
+  ];
+
+  const toggleLifestyleTag = (tag: DailyLifestyleTag) => {
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag],
+    );
+  };
 
   const handleSave = async () => {
     setSaving(true);
@@ -350,6 +372,7 @@ export function MorningSheet({
           sqsScore: peaceScore,
           morningEnergy,
           causeTag,
+          tags: selectedTags,
           wearableTier: unchangedFromHealth ? latestSession?.tier : prefill.wearableTier,
           linkedSleepSessionId: latestSession?.id,
         }),
@@ -473,6 +496,32 @@ export function MorningSheet({
           </div>
         </div>
 
+        <div className="space-y-2">
+          <span className="block text-xs text-[var(--text-secondary)]">
+            {t(locale, "可选：昨晚或昨天的生活小标签", "Optional: yesterday's lifestyle tags")}
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {lifestyleTagChips.map((chip) => {
+              const active = selectedTags.includes(chip.id);
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => toggleLifestyleTag(chip.id)}
+                  aria-pressed={active}
+                  className={`min-h-[34px] rounded-full px-3 text-[11px] transition-colors ${
+                    active
+                      ? "bg-[var(--accent-lavender-soft)] font-medium text-[var(--accent-lavender)] ring-1 ring-[var(--accent-lavender)]/30"
+                      : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {errMsg && (
           <p className="rounded-xl bg-[var(--accent-dusk-soft)] px-3 py-2 text-xs text-[var(--accent-dusk)]">
             {errMsg}
@@ -589,7 +638,7 @@ export function RecoverySheet({
   tomorrowClassAdvice,
   onSaved,
 }: RecoverySheetProps) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useSafeReducedMotion();
   const [calmingMode, setCalmingMode] = useState<"breath" | "shuffle">("breath");
   const [breathPattern, setBreathPattern] = useState<"sigh_216" | "slow_426">("sigh_216");
   const [breathIdx, setBreathIdx] = useState(0);
@@ -984,17 +1033,25 @@ export function RecoverySheet({
         )}
       </div>
 
-      <textarea
-        rows={2}
-        value={brainDump}
-        onChange={(e) => setBrainDump(e.target.value)}
-        placeholder={t(
-          locale,
-          "脑子里还在转的事，先倒在这里（可选，不用整理格式）",
-          "Empty any racing thought here (optional, no formatting needed)",
-        )}
-        className="mt-4 w-full rounded-2xl bg-[var(--bg-subtle)] p-3.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
-      />
+      <div className="mt-4 space-y-2">
+        <VoiceOffloadButton
+          locale={locale}
+          onTranscript={(text) =>
+            setBrainDump((prev) => (prev ? `${prev} ${text}` : text))
+          }
+        />
+        <textarea
+          rows={2}
+          value={brainDump}
+          onChange={(e) => setBrainDump(e.target.value)}
+          placeholder={t(
+            locale,
+            "脑子里还在转的事，先倒在这里（可选，不用整理格式）",
+            "Empty any racing thought here (optional, no formatting needed)",
+          )}
+          className="w-full rounded-2xl bg-[var(--bg-subtle)] p-3.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+        />
+      </div>
 
       <button
         type="button"

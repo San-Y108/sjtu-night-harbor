@@ -23,3 +23,13 @@
 ## `v0.7.0` — Study-Sleep Day Planner, 4-Channel WebAudio Mixer, Mind Shuffle & Physiological Sigh (`2026-12-05 01:36 +08:00`)
 - **Summary:** Added `web/src/lib/day-planner.ts` + `GET/POST /api/planner/blocks` (Tiimo-style energy-matched tomorrow DDL time-blocking between real classes, syncing `parkedSlot` back to `DeadlineItem`s), procedural 4-channel WebAudio `SoundMixer.tsx` (`Warm Brown / Window Rain / Night Hum / Soft Wind` + 3 presets + fade-out timer), and upgraded `RecoverySheet` with **Cyclic Physiological Sigh (2-1-6)** + **32-card Bilingual Mind Shuffle (6s SDI imagery deck)**. Added `notranslate` + dynamic `<html lang>` in `layout.tsx` (caught & fixed demo-mode `accept_all` persistence bug via verifier).
 - **Verification:** `pnpm lint` (0 errors), `pnpm build` (17 routes), `verify-api.mjs` (13/13), live `VERCEL=1` simulation, and browser visual QA on Planner, 4-ch SoundMixer & Mind Shuffle.
+
+## `v0.8.0` — 7-Day Sleep Habit Lab, Symptom Radar, Weekend Drift Guard, 3 SJTU Personas & 15s Voice Offload (`2026-12-05 02:06 +08:00`)
+- **Research Basis:** `docs/16-deep-exploration-roadmap.md` & `docs/17-deep-exploration-wave2.md` (N-of-1 self-experiments like Bearable/Sleep Cycle, Oura Symptom Radar early strain detection, Roenneberg Social Jetlag $|MSF - MSW|$, and 15s bedtime cognitive offload).
+- **Summary:**
+  - Added 3 switchable SJTU showcase personas (`ddl_sprinter`, `rbp_night_owl`, `steady_recovery`) via `PersonaSwitcher.tsx` + `POST /api/demo { action: "load", preset }`.
+  - Added non-alarmist **Symptom Radar** (`steady` / `watch` / `gentle_rest` from HRV, RHR & cumulative debt) banner in `TodayView.tsx` jumping directly to `#smart-nap-strip`.
+  - Added **Weekend Drift Guard** (`WeekendDriftCard.tsx` comparing weekday vs weekend mid-sleep, `jetlagMin`, `09:00 Anchor + 13:30 90m Nap` rule & Sunday evening nudge).
+  - Added **7-Day Sleep Habit Lab** (`web/src/lib/experiments.ts`, `GET/POST /api/experiments`, `ExperimentLabCard.tsx` with 4 presets, 1-tap `Done today / Skipped`, split bar delta, and 7 lifestyle tags in `MorningSheet` driving `tagDiscoveries`).
+  - Added `VoiceOffloadButton.tsx` (15s `SpeechRecognition` with graceful fallback) and fixed `useSafeReducedMotion.ts` + deterministic `+8h` UTC date math in `types-ui.ts` (zero hydration errors in Playwright `zh/dark` & `en/warm-light`).
+- **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (18 routes, exit 0), `node scripts/verify-api.mjs` (**14/14** suites passed), live `VERCEL=1` simulation, Playwright hydration check (**0** errors), and live headless browser QA across EN/Warm Paper Light.

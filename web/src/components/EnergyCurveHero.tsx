@@ -102,15 +102,18 @@ export function EnergyCurveHero({
       if (matching.length === 0) return null;
       const minX = Math.max(padX, matching[0].x - 8);
       const maxX = Math.min(W - padX, matching[matching.length - 1].x + 8);
-      return { x: minX, width: Math.max(24, maxX - minX) };
+      return {
+        x: Number(minX.toFixed(1)),
+        width: Number(Math.max(24, maxX - minX).toFixed(1)),
+      };
     };
 
     return {
       linePath: d,
       areaPath: area,
       caffeinePath: cafPath,
-      nowX: nx,
-      nowY: ny,
+      nowX: Number(nx.toFixed(1)),
+      nowY: Number(ny.toFixed(1)),
       zoneHighlights: {
         peak: findBand("morning_peak"),
         dip: findBand("afternoon_dip"),

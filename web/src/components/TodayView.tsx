@@ -6,12 +6,16 @@ import {
   CalendarClock,
   Clock,
   Coffee,
+  Compass,
+  HeartPulse,
   MoonStar,
+  Sparkles,
   Sun,
 } from "lucide-react";
 import type {
   CaffeineLogEntry,
   DeadlineItem,
+  DemoPersonaKey,
   InsightsAnalytics,
   Locale,
   MorningCheckinLog,
@@ -20,6 +24,7 @@ import type {
   UserProfile,
 } from "@/lib/types";
 import { EnergyCurveHero } from "./EnergyCurveHero";
+import { PersonaSwitcher } from "./PersonaSwitcher";
 import {
   computeSleepWindowHours,
   formatDueRelative,
@@ -42,6 +47,8 @@ interface TodayViewProps {
   meTimeActive: boolean;
   secondsLeft: number;
   timerRunning: boolean;
+  demoPersonaSwitching?: boolean;
+  onDemoPersonaSwitch?: (preset: DemoPersonaKey) => void;
   onOpenMeTime: () => void;
   onOpenDdlSheet: () => void;
   onOpenMorningSheet: () => void;
@@ -65,6 +72,8 @@ export function TodayView({
   meTimeActive,
   secondsLeft,
   timerRunning,
+  demoPersonaSwitching,
+  onDemoPersonaSwitch,
   onOpenMeTime,
   onOpenDdlSheet,
   onOpenMorningSheet,
@@ -122,10 +131,32 @@ export function TodayView({
           `${plannerBlocks.length} circadian block(s) ready for tomorrow`,
         );
 
+  const radar = insights.symptomRadar;
+  const jetlag = insights.socialJetlag;
+  const isGentleRest = radar.level === "gentle_rest";
+
   return (
     <div className="space-y-5 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6 lg:space-y-0">
-      {/* Left 7 Cols: Rise x Oura Hero Energy Curve + Smart Nap/Caffeine Strip + 3-Tile Strip */}
+      {/* Left 7 Cols: Demo Persona Switcher + Hero Curve + Radar + Nap/Caffeine + 3-Tile Strip */}
       <div className="space-y-4 lg:col-span-7">
+        {profile.isDemoMode && onDemoPersonaSwitch && (
+          <div
+            style={{ boxShadow: "var(--card-shadow)" }}
+            className="flex flex-wrap items-center justify-between gap-2 rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs"
+          >
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
+              <Sparkles className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+              <span>{t(locale, "交大示例角色", "SJTU Demo Persona")}</span>
+            </span>
+            <PersonaSwitcher
+              currentPersona={profile.demoPersona}
+              locale={locale}
+              busy={demoPersonaSwitching}
+              onSelect={onDemoPersonaSwitch}
+            />
+          </div>
+        )}
+
         <EnergyCurveHero
           insights={insights}
           tomorrowClassAdvice={tomorrowClassAdvice}
@@ -135,8 +166,76 @@ export function TodayView({
           hasCaffeineLogs={caffeineLogs.length > 0 || insights.caffeineImpact.todayTotalMg > 0}
         />
 
+        {/* Gentle Symptom Radar Banner (when recovery/watch flagged) */}
+        {radar.level !== "steady" && (
+          <div
+            style={{ boxShadow: "var(--card-shadow)" }}
+            className={`rounded-[22px] border p-4 text-xs ${
+              isGentleRest
+                ? "border-[var(--accent-dusk)]/35 bg-[var(--accent-dusk-soft)]"
+                : "border-[var(--accent-amber)]/35 bg-[var(--accent-amber-soft)]"
+            }`}
+          >
+            <div className="flex flex-wrap items-start justify-between gap-2.5">
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div
+                  className={`flex items-center gap-1.5 font-semibold ${
+                    isGentleRest ? "text-[var(--accent-dusk)]" : "text-[var(--accent-amber)]"
+                  }`}
+                >
+                  <HeartPulse className="h-4 w-4 shrink-0" />
+                  <span>{locale === "en" ? radar.titleEn : radar.titleZh}</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(locale === "en" ? radar.triggersEn : radar.triggersZh).map((trig) => (
+                    <span
+                      key={trig}
+                      className="rounded-full bg-[var(--bg-surface)] px-2.5 py-0.5 text-[10px] text-[var(--text-secondary)]"
+                    >
+                      {trig}
+                    </span>
+                  ))}
+                </div>
+                <p className="leading-relaxed text-[var(--text-primary)]">
+                  {locale === "en" ? radar.recommendationEn : radar.recommendationZh}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  document
+                    .getElementById("smart-nap-strip")
+                    ?.scrollIntoView({ behavior: "smooth", block: "center" });
+                }}
+                className="inline-flex min-h-[32px] shrink-0 items-center rounded-full bg-[var(--bg-surface)] px-3 text-[11px] font-medium text-[var(--text-primary)] ring-1 ring-[var(--border-hairline)] hover:opacity-90"
+              >
+                {t(locale, "看看午睡减负", "View Nap Tip")}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Weekend Drift Guard Gentle Nudge */}
+        {jetlag.status === "high_drift" && (
+          <div
+            style={{ boxShadow: "var(--card-shadow)" }}
+            className="flex items-start gap-2.5 rounded-[20px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3 text-xs"
+          >
+            <Compass className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-lavender)]" />
+            <div className="min-w-0 flex-1">
+              <span className="font-medium text-[var(--accent-lavender)]">
+                {t(locale, "周末作息漂移守护 · ", "Weekend Drift Guard · ")}
+              </span>
+              <span className="text-[var(--text-secondary)]">
+                {locale === "en" ? jetlag.sundayTipEn : jetlag.sundayTipZh}
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* Smart Nap & Quick Caffeine Strip */}
         <div
+          id="smart-nap-strip"
           style={{ boxShadow: "var(--card-shadow)" }}
           className="flex flex-wrap items-center justify-between gap-2.5 rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3 text-xs"
         >

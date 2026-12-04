@@ -1,19 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { BarChart3, Compass, Moon, SlidersHorizontal, Sparkles, Sun } from "lucide-react";
 import type {
   CaffeineLogEntry,
   CaffeinePresetKey,
   DeadlineItem,
   DelaStatusResponse,
+  DemoPersonaKey,
   EveningShutdownLog,
   InsightsAnalytics,
   Locale,
   MorningCheckinLog,
   NormalizedSleepSession,
   PilotMetricsSummary,
+  SelfExperiment,
   ThemeMode,
   TimeBlockRecommendation,
   UserProfile,
@@ -32,6 +34,7 @@ import { SanctuaryBackdrop } from "./SanctuaryBackdrop";
 import { TodayView } from "./TodayView";
 import { TomorrowPlannerSheet } from "./TomorrowPlannerSheet";
 import { MorningPrefill, V4Tab, t } from "./types-ui";
+import { useSafeReducedMotion } from "./useSafeReducedMotion";
 
 export interface NightHarborAppProps {
   initialProfile: UserProfile;
@@ -45,6 +48,7 @@ export interface NightHarborAppProps {
   initialDelaStatus: DelaStatusResponse;
   initialCaffeineLogs?: CaffeineLogEntry[];
   initialPlannerBlocks?: TimeBlockRecommendation[];
+  initialExperiments?: SelfExperiment[];
   serverNowIso: string;
   isCloudDeploy: boolean;
   ambientPeersCount: number;
@@ -69,13 +73,14 @@ export function NightHarborApp({
   initialDelaStatus,
   initialCaffeineLogs,
   initialPlannerBlocks,
+  initialExperiments,
   serverNowIso,
   isCloudDeploy,
   ambientPeersCount: initialPeersCount,
   initialLocale,
   initialTheme,
 }: NightHarborAppProps) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useSafeReducedMotion();
 
   const [locale, setLocale] = useState<Locale>(initialLocale);
   const [theme, setTheme] = useState<ThemeMode>(initialTheme);
@@ -87,6 +92,9 @@ export function NightHarborApp({
   );
   const [plannerBlocks, setPlannerBlocks] = useState<TimeBlockRecommendation[]>(
     initialPlannerBlocks ?? [],
+  );
+  const [experiments, setExperiments] = useState<SelfExperiment[]>(
+    initialExperiments ?? [],
   );
   const [latestSession, setLatestSession] =
     useState<NormalizedSleepSession | null>(initialLatestSession);
@@ -172,12 +180,13 @@ export function NightHarborApp({
   const refreshState = useCallback(async (overrideLocale?: Locale) => {
     const locQuery = overrideLocale ? `?locale=${overrideLocale}` : "";
     try {
-      const [morningRes, delaRes, profileRes, cafRes, plannerRes] = await Promise.all([
+      const [morningRes, delaRes, profileRes, cafRes, plannerRes, expRes] = await Promise.all([
         fetch(`/api/morning/checkin${locQuery}`, { cache: "no-store" }),
         fetch(`/api/dela/status${locQuery}`, { cache: "no-store" }),
         fetch(`/api/profile${locQuery}`, { cache: "no-store" }),
         fetch(`/api/caffeine${locQuery}`, { cache: "no-store" }),
         fetch(`/api/planner/blocks${locQuery}`, { cache: "no-store" }),
+        fetch(`/api/experiments${locQuery}`, { cache: "no-store" }),
       ]);
       if (morningRes.ok) {
         const data = await morningRes.json();
@@ -203,6 +212,7 @@ export function NightHarborApp({
         if (pData.insights) setInsights(pData.insights);
         if (Array.isArray(pData.caffeineLogs)) setCaffeineLogs(pData.caffeineLogs);
         if (Array.isArray(pData.plannerBlocks)) setPlannerBlocks(pData.plannerBlocks);
+        if (Array.isArray(pData.experiments)) setExperiments(pData.experiments);
         if (typeof pData.ambientPeersCount === "number") {
           setAmbientPeersCount(pData.ambientPeersCount);
         }
@@ -216,6 +226,11 @@ export function NightHarborApp({
         const plData = await plannerRes.json();
         if (Array.isArray(plData.blocks)) setPlannerBlocks(plData.blocks);
         if (plData.insights) setInsights(plData.insights);
+      }
+      if (expRes.ok) {
+        const exData = await expRes.json();
+        if (Array.isArray(exData.experiments)) setExperiments(exData.experiments);
+        if (exData.insights) setInsights(exData.insights);
       }
     } catch {
       // silent offline fallback
@@ -303,6 +318,33 @@ export function NightHarborApp({
     }
   };
 
+  const handleExperimentAction = async (payload: {
+    action: "start_preset" | "log_today" | "stop";
+    presetKey?: string;
+    experimentId?: string;
+    adhered?: boolean;
+  }) => {
+    const res = await fetch("/api/experiments", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      if (Array.isArray(data.experiments)) setExperiments(data.experiments);
+      if (data.insights) setInsights(data.insights);
+      if (payload.action === "log_today") {
+        showToast(
+          payload.adhered
+            ? t(locale, "已记下今日坚持，继续保持这份节奏", "Logged today's habit win")
+            : t(locale, "已温柔记录，明天再试一次就行", "Logged gently—we can try again tomorrow"),
+        );
+      } else if (payload.action === "start_preset") {
+        showToast(t(locale, "已开启 7 天睡眠小实验", "Started 7-day habit experiment"));
+      }
+    }
+  };
+
   const handleToggleTheme = async () => {
     const nextTheme: ThemeMode = theme === "dark" ? "warm-light" : "dark";
     setTheme(nextTheme);
@@ -341,6 +383,7 @@ export function NightHarborApp({
         if (data.delaStatus) setDelaStatus(data.delaStatus);
         if (Array.isArray(data.caffeineLogs)) setCaffeineLogs(data.caffeineLogs);
         if (Array.isArray(data.plannerBlocks)) setPlannerBlocks(data.plannerBlocks);
+        if (Array.isArray(data.experiments)) setExperiments(data.experiments);
       }
       await refreshState(nextLocale);
     } catch {
@@ -348,13 +391,16 @@ export function NightHarborApp({
     }
   };
 
-  const handleDemoSwitch = async (action: "load" | "clear") => {
+  const handleDemoSwitch = async (
+    action: "load" | "clear",
+    preset?: DemoPersonaKey,
+  ) => {
     setClearingDemo(true);
     try {
       const res = await fetch("/api/demo", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action }),
+        body: JSON.stringify({ action, preset }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed");
@@ -362,6 +408,7 @@ export function NightHarborApp({
       if (data.deadlines) setDeadlines(data.deadlines);
       if (Array.isArray(data.caffeineLogs)) setCaffeineLogs(data.caffeineLogs);
       if (Array.isArray(data.plannerBlocks)) setPlannerBlocks(data.plannerBlocks);
+      if (Array.isArray(data.experiments)) setExperiments(data.experiments);
       if (data.todayCheckin !== undefined) setTodayCheckin(data.todayCheckin);
       if (data.latestSession !== undefined) setLatestSession(data.latestSession);
       if (data.latestShutdown !== undefined) setLatestShutdown(data.latestShutdown);
@@ -529,6 +576,8 @@ export function NightHarborApp({
                   meTimeActive={meTimeActive}
                   secondsLeft={secondsLeft}
                   timerRunning={timerRunning}
+                  demoPersonaSwitching={clearingDemo}
+                  onDemoPersonaSwitch={(preset) => handleDemoSwitch("load", preset)}
                   onOpenMeTime={() => setMeTimeSheetOpen(true)}
                   onOpenDdlSheet={() => setDdlSheetOpen(true)}
                   onOpenMorningSheet={() => setMorningSheetOpen(true)}
@@ -543,8 +592,10 @@ export function NightHarborApp({
                   profile={profile}
                   summary={summary}
                   insights={insights}
+                  experiments={experiments}
                   locale={locale}
                   onDemoSwitch={handleDemoSwitch}
+                  onExperimentAction={handleExperimentAction}
                 />
               )}
 

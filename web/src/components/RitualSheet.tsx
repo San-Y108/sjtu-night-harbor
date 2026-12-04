@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { Anchor, Check, ChevronLeft, ChevronRight, Moon, Sparkles, X } from "lucide-react";
 import type {
   DeadlineItem,
@@ -16,6 +16,8 @@ import {
   isOpenActionableDeadline,
   t,
 } from "./types-ui";
+import { useSafeReducedMotion } from "./useSafeReducedMotion";
+import { VoiceOffloadButton } from "./VoiceOffloadButton";
 
 export type RitualStep = "choose" | "ddl" | "phone";
 
@@ -46,7 +48,7 @@ export function RitualSheet({
   onDeadlinesReplaced,
   onShutdownSaved,
 }: RitualSheetProps) {
-  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotion = useSafeReducedMotion();
   const slots = getTomorrowSlots(locale);
   const [step, setStep] = useState<RitualStep>(initialStep);
   const [ddlIdx, setDdlIdx] = useState(0);
@@ -231,7 +233,7 @@ export function RitualSheet({
                   className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[var(--bg-subtle)] px-3 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
-                  <span>{t(locale, "换一个", "Back")}</span>
+                  <span>{t(locale, "返回", "Back")}</span>
                 </button>
               ) : (
                 <span className="text-xs text-[var(--accent-amber)]">
@@ -386,17 +388,25 @@ export function RitualSheet({
                   </div>
                 )}
 
-                <input
-                  type="text"
-                  value={nextStepDraft}
-                  onChange={(e) => setNextStepDraft(e.target.value)}
-                  placeholder={t(
-                    locale,
-                    "写下明早接手的第一行动作，今晚的大脑就可以先下班了",
-                    "Write tomorrow's exact first step so your mind can rest",
-                  )}
-                  className="w-full rounded-2xl bg-[var(--bg-subtle)] px-4 py-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
-                />
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    value={nextStepDraft}
+                    onChange={(e) => setNextStepDraft(e.target.value)}
+                    placeholder={t(
+                      locale,
+                      "写下明早接手的第一行动作，今晚的大脑就可以先下班了",
+                      "Write tomorrow's exact first step so your mind can rest",
+                    )}
+                    className="w-full rounded-2xl bg-[var(--bg-subtle)] px-4 py-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                  />
+                  <VoiceOffloadButton
+                    locale={locale}
+                    onTranscript={(text) =>
+                      setNextStepDraft((prev) => (prev ? `${prev} ${text}` : text))
+                    }
+                  />
+                </div>
 
                 <div className="flex flex-wrap gap-1.5">
                   {slots.map((slot) => (

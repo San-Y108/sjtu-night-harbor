@@ -897,6 +897,122 @@ async function runTests(baseUrl) {
   assert.equal(regenData.blocks.find((b) => b.id === ddlBlock.id)?.accepted, false);
   console.log("✓ 13. Study-Sleep Bridge /api/planner/blocks gap-matching & parkedSlot sync verified");
 
+  // 14. Milestone 4: 3 SJTU Persona Presets, Symptom Radar, Social Jetlag, N-of-1 Experiments & Tags
+  const sprinterRes = await fetch(`${baseUrl}/api/demo?uid=nh_persona_check`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "load", preset: "ddl_sprinter" }),
+  });
+  assert.equal(sprinterRes.status, 200);
+  const sprinterData = await sprinterRes.json();
+  assert.equal(sprinterData.profile.demoPersona, "ddl_sprinter");
+  assert.equal(
+    sprinterData.insights.symptomRadar.level,
+    "gentle_rest",
+    `ddl_sprinter should trigger gentle_rest Symptom Radar, got ${sprinterData.insights.symptomRadar.level}`,
+  );
+  assert.ok(sprinterData.insights.symptomRadar.triggersZh.length >= 2);
+  assert.ok(sprinterData.insights.tagDiscoveries.length >= 1);
+
+  const owlRes = await fetch(`${baseUrl}/api/demo?uid=nh_persona_check`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "load", preset: "rbp_night_owl" }),
+  });
+  assert.equal(owlRes.status, 200);
+  const owlData = await owlRes.json();
+  assert.equal(owlData.profile.demoPersona, "rbp_night_owl");
+  assert.equal(
+    owlData.insights.socialJetlag.status,
+    "high_drift",
+    `rbp_night_owl must trigger high_drift Social Jetlag, got ${owlData.insights.socialJetlag.status} (${owlData.insights.socialJetlag.jetlagMin}m)`,
+  );
+  assert.ok(
+    owlData.insights.socialJetlag.jetlagMin >= 120,
+    `Expected rbp_night_owl jetlagMin >= 120, got ${owlData.insights.socialJetlag.jetlagMin}`,
+  );
+
+  const steadyRes = await fetch(`${baseUrl}/api/demo?uid=nh_persona_check`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "load", preset: "steady_recovery" }),
+  });
+  assert.equal(steadyRes.status, 200);
+  const steadyData = await steadyRes.json();
+  assert.equal(steadyData.profile.demoPersona, "steady_recovery");
+  assert.equal(steadyData.insights.symptomRadar.level, "steady");
+  assert.equal(steadyData.insights.socialJetlag.status, "steady");
+  assert.ok(steadyData.summary.sriScore >= 88, `steady_recovery SRI must be >= 88, got ${steadyData.summary.sriScore}`);
+  assert.ok(steadyData.insights.experimentEvaluation?.ready, "steady_recovery experiment must be ready");
+  assert.ok(
+    steadyData.insights.experimentEvaluation.avgDelayDeltaMin < 0,
+    "steady_recovery experiment should show earlier bedtime delta",
+  );
+
+  // Test GET/POST /api/experiments + lifestyle tags persistence on morning check-in
+  const expStartRes = await fetch(`${baseUrl}/api/experiments?uid=nh_exp_user`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "start_preset", presetKey: "charger_on_desk" }),
+  });
+  assert.equal(expStartRes.status, 200);
+  const expStartData = await expStartRes.json();
+  assert.equal(expStartData.activeExperiment?.presetKey, "charger_on_desk");
+
+  const expLogRes = await fetch(`${baseUrl}/api/experiments?uid=nh_exp_user`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "log_today", adhered: true }),
+  });
+  assert.equal(expLogRes.status, 200);
+  const expLogData = await expLogRes.json();
+  assert.equal(expLogData.activeExperiment?.logs.length, 1);
+  assert.equal(expLogData.activeExperiment?.logs[0].adhered, true);
+
+  const taggedCheckinRes = await fetch(`${baseUrl}/api/morning/checkin?uid=nh_exp_user`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      sleepDate: "2026-12-21",
+      intendedBedtime: "23:30",
+      actualBedtime: "2026-12-21T00:10:00+08:00",
+      wakeTime: "2026-12-21T07:50:00+08:00",
+      sleepOnsetLatencyMin: 20,
+      totalSleepMin: 440,
+      sqsScore: 7,
+      morningEnergy: 4,
+      causeTag: "phone",
+      tags: ["caffeine_late", "screen_in_bed"],
+    }),
+  });
+  assert.equal(taggedCheckinRes.status, 201);
+  const taggedCheckinData = await taggedCheckinRes.json();
+  assert.deepEqual(taggedCheckinData.checkin.tags, ["caffeine_late", "screen_in_bed"]);
+  assert.ok(
+    taggedCheckinData.insights.tagDiscoveries.some((t) => t.tag === "caffeine_late"),
+    "tagDiscoveries must surface caffeine_late",
+  );
+
+  // Ensure clearing demo preserves user experiment while deleting demo_exp_*
+  const clearExpRes = await fetch(`${baseUrl}/api/demo?uid=nh_exp_user`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "clear" }),
+  });
+  assert.equal(clearExpRes.status, 200);
+  const clearExpData = await clearExpRes.json();
+  assert.ok(
+    clearExpData.experiments.some((e) => e.id.startsWith("exp_") && e.presetKey === "charger_on_desk"),
+    "Clearing demo must preserve user-created experiments",
+  );
+  assert.ok(!clearExpData.experiments.some((e) => e.id.startsWith("demo_exp_")));
+
+  const expGetRes = await fetch(`${baseUrl}/api/experiments?uid=nh_exp_user`);
+  assert.equal(expGetRes.status, 200);
+  const expGetData = await expGetRes.json();
+  assert.ok(Array.isArray(expGetData.presets) && expGetData.presets.length >= 4);
+  console.log("✓ 14. 3 SJTU Persona Presets, Symptom Radar, Social Jetlag, 7-Day Lab & Tags verified");
+
   console.log("\nALL API INTEGRATION CHECKS PASSED!\n");
 }
 

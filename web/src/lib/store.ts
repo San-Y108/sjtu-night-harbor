@@ -1,15 +1,17 @@
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { buildSjtu7DayShowcase } from "./demo-seed";
+import { buildSjtu7DayShowcase, normalizeDemoPersona } from "./demo-seed";
 import { getShanghaiDateStr } from "./sleep-metrics";
 import type {
   CaffeineLogEntry,
   DeadlineItem,
+  DemoPersonaKey,
   EveningShutdownLog,
   Locale,
   MorningCheckinLog,
   NormalizedSleepSession,
+  SelfExperiment,
   SleepStoreSnapshot,
   ThemeMode,
   TimeBlockRecommendation,
@@ -41,7 +43,7 @@ export interface SleepRepository {
     profile: UserProfile;
   }>;
   clearDemoData(): Promise<SleepStoreSnapshot>;
-  loadDemoData(locale?: Locale): Promise<SleepStoreSnapshot>;
+  loadDemoData(locale?: Locale, preset?: DemoPersonaKey): Promise<SleepStoreSnapshot>;
   addDeadline(item: DeadlineItem): Promise<DeadlineItem>;
   updateDeadline(id: string, patch: Partial<DeadlineItem>): Promise<DeadlineItem | null>;
   upsertSleepSession(session: NormalizedSleepSession): Promise<NormalizedSleepSession>;
@@ -64,6 +66,8 @@ export interface SleepRepository {
     }>,
   ): Promise<SleepStoreSnapshot>;
   clearPlannerBlocks(dateStr: string): Promise<SleepStoreSnapshot>;
+  listExperiments(): Promise<SelfExperiment[]>;
+  saveExperiments(experiments: SelfExperiment[]): Promise<SelfExperiment[]>;
 }
 
 interface SnapshotPersistenceAdapter {
@@ -91,22 +95,23 @@ export function createInitialSnapshot(
       ? `nh_tok_${randomBytes(8).toString("hex")}`
       : process.env.SLEEP_SHORTCUT_TOKEN || "sjtu-sleep-dev-token";
 
-  const showcase = buildSjtu7DayShowcase(now, locale);
+  const showcase = buildSjtu7DayShowcase(now, locale, "ddl_sprinter");
 
   return {
     profile: {
       id: userId,
       displayName: locale === "en" ? "SJTU Student" : "交大同学",
-      targetBedtime: "23:30",
-      wakeTimeTarget: "07:30",
-      chronotype: "evening",
+      targetBedtime: showcase.profileOverrides.targetBedtime,
+      wakeTimeTarget: showcase.profileOverrides.wakeTimeTarget,
+      chronotype: showcase.profileOverrides.chronotype,
       morning8amDays: showcase.morning8amDays,
       chosenHelpers: ["grayscale", "mindful_pause_shortcut"],
-      meTimeMinutes: 15,
+      meTimeMinutes: showcase.profileOverrides.meTimeMinutes,
       shortcutToken,
       pilotPhase: "baseline",
       pilotStartDate: todayStr,
       isDemoMode: true,
+      demoPersona: showcase.preset,
       locale,
       theme,
       createdAt: iso,
@@ -119,6 +124,7 @@ export function createInitialSnapshot(
     morningCheckins: showcase.morningCheckins,
     caffeineLogs: showcase.caffeineLogs,
     acceptedPlannerBlocks: [],
+    experiments: showcase.experiments,
   };
 }
 
@@ -139,6 +145,7 @@ function stripDemoRecords(snap: SleepStoreSnapshot): SleepStoreSnapshot {
         !b.deadlineId?.startsWith("demo_") &&
         (hasRealLessons || b.kind !== "class"),
     ),
+    experiments: (snap.experiments ?? []).filter((e) => !e.id.startsWith("demo_exp_")),
   };
 }
 
@@ -146,7 +153,11 @@ function mergeShowcaseIntoSnapshot(
   baseSnap: SleepStoreSnapshot,
   locale: Locale,
   now = new Date(),
-  options?: { restoreDemoCaffeine?: boolean },
+  options?: {
+    restoreDemoCaffeine?: boolean;
+    preset?: DemoPersonaKey;
+    applyPresetOverrides?: boolean;
+  },
 ): SleepStoreSnapshot {
   const prevDemoById = new Map<string, DeadlineItem>();
   for (const d of baseSnap.deadlines) {
@@ -155,9 +166,13 @@ function mergeShowcaseIntoSnapshot(
   const existingDemoCaffeine = (baseSnap.caffeineLogs ?? []).filter((c) =>
     c.id.startsWith("demo_"),
   );
+  const existingDemoExperiments = (baseSnap.experiments ?? []).filter((e) =>
+    e.id.startsWith("demo_exp_"),
+  );
 
+  const preset = normalizeDemoPersona(options?.preset ?? baseSnap.profile.demoPersona);
   const cleaned = stripDemoRecords(baseSnap);
-  const showcase = buildSjtu7DayShowcase(now, locale);
+  const showcase = buildSjtu7DayShowcase(now, locale, preset);
 
   const realCheckinDates = new Set(cleaned.morningCheckins.map((c) => c.sleepDate));
   const realSessionDates = new Set(cleaned.sleepSessions.map((s) => s.sleepDate));
@@ -197,30 +212,55 @@ function mergeShowcaseIntoSnapshot(
   ].sort((a, b) => b.sleepDate.localeCompare(a.sleepDate));
 
   const realCaffeine = cleaned.caffeineLogs ?? [];
-  const demoCaffeineToKeep = options?.restoreDemoCaffeine
-    ? showcase.caffeineLogs
-    : existingDemoCaffeine;
+  const demoCaffeineToKeep =
+    options?.restoreDemoCaffeine || options?.applyPresetOverrides
+      ? showcase.caffeineLogs
+      : existingDemoCaffeine;
   const mergedCaffeine = [...realCaffeine, ...demoCaffeineToKeep].sort((a, b) =>
     a.date === b.date ? a.timeHHmm.localeCompare(b.timeHHmm) : b.date.localeCompare(a.date),
   );
 
+  const realExperiments = cleaned.experiments ?? [];
+  const demoExperimentsToKeep = options?.applyPresetOverrides
+    ? showcase.experiments
+    : existingDemoExperiments;
+  const mergedExperiments = [...demoExperimentsToKeep, ...realExperiments];
+
   const hasRealLessons = cleaned.timetableLessons.length > 0;
   const mergedLessons = hasRealLessons ? cleaned.timetableLessons : showcase.timetableLessons;
 
+  const nextProfile: UserProfile = options?.applyPresetOverrides
+    ? {
+        ...cleaned.profile,
+        isDemoMode: true,
+        demoPersona: showcase.preset,
+        targetBedtime: showcase.profileOverrides.targetBedtime,
+        wakeTimeTarget: showcase.profileOverrides.wakeTimeTarget,
+        chronotype: showcase.profileOverrides.chronotype,
+        meTimeMinutes: showcase.profileOverrides.meTimeMinutes,
+        morning8amDays: hasRealLessons ? cleaned.profile.morning8amDays : showcase.morning8amDays,
+        updatedAt: now.toISOString(),
+      }
+    : {
+        ...cleaned.profile,
+        isDemoMode: true,
+        demoPersona: showcase.preset,
+        morning8amDays: hasRealLessons ? cleaned.profile.morning8amDays : showcase.morning8amDays,
+        updatedAt: now.toISOString(),
+      };
+
   return {
-    profile: {
-      ...cleaned.profile,
-      isDemoMode: true,
-      morning8amDays: hasRealLessons ? cleaned.profile.morning8amDays : showcase.morning8amDays,
-      updatedAt: now.toISOString(),
-    },
+    profile: nextProfile,
     deadlines: mergedDeadlines,
     timetableLessons: mergedLessons,
     sleepSessions: mergedSessions,
     eveningShutdowns: mergedShutdowns,
     morningCheckins: mergedCheckins,
     caffeineLogs: mergedCaffeine,
-    acceptedPlannerBlocks: baseSnap.acceptedPlannerBlocks ?? [],
+    acceptedPlannerBlocks: options?.applyPresetOverrides
+      ? (cleaned.acceptedPlannerBlocks ?? [])
+      : (baseSnap.acceptedPlannerBlocks ?? []),
+    experiments: mergedExperiments,
   };
 }
 
@@ -255,6 +295,7 @@ function normalizeLoadedSnapshot(
     morningCheckins: parsed.morningCheckins ?? [],
     caffeineLogs: parsed.caffeineLogs ?? [],
     acceptedPlannerBlocks: parsed.acceptedPlannerBlocks ?? [],
+    experiments: parsed.experiments ?? [],
   };
 }
 
@@ -528,12 +569,15 @@ class AdapterSleepRepository implements SleepRepository {
     });
   }
 
-  async loadDemoData(locale?: Locale): Promise<SleepStoreSnapshot> {
+  async loadDemoData(locale?: Locale, preset?: DemoPersonaKey): Promise<SleepStoreSnapshot> {
     return this.runSerialized(async (snap) => {
       const effectiveLocale: Locale =
         locale ?? (snap.profile.locale === "en" ? "en" : "zh");
+      const targetPreset = normalizeDemoPersona(preset ?? snap.profile.demoPersona);
       const nextSnap = mergeShowcaseIntoSnapshot(snap, effectiveLocale, new Date(), {
         restoreDemoCaffeine: true,
+        preset: targetPreset,
+        applyPresetOverrides: true,
       });
       return { next: nextSnap, result: nextSnap };
     });
@@ -705,6 +749,20 @@ class AdapterSleepRepository implements SleepRepository {
         acceptedPlannerBlocks: nextBlocks,
       };
       return { next: nextSnap, result: nextSnap };
+    });
+  }
+
+  async listExperiments(): Promise<SelfExperiment[]> {
+    const snap = await this.ensureLoaded();
+    return snap.experiments ?? [];
+  }
+
+  async saveExperiments(experiments: SelfExperiment[]): Promise<SelfExperiment[]> {
+    return this.runSerialized(async (snap) => {
+      return {
+        next: { ...snap, experiments },
+        result: experiments,
+      };
     });
   }
 }

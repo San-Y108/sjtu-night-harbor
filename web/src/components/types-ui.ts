@@ -4,12 +4,15 @@ import type {
   CaffeinePresetKey,
   CauseAttributionSummary,
   DailyInsightPoint,
+  DailyLifestyleTag,
   DeadlineItem,
   DelaStatusResponse,
+  DemoPersonaKey,
   EarlyClassComparisonSummary,
   EnergyCurvePoint,
   EnergyWindowsSummary,
   EveningShutdownLog,
+  ExperimentEvaluation,
   InsightsAnalytics,
   Locale,
   MorningCheckinLog,
@@ -17,8 +20,12 @@ import type {
   NormalizedSleepSession,
   PilotMetricsSummary,
   RootCauseTag,
+  SelfExperiment,
   SleepCycleOption,
+  SocialJetlagSummary,
   SoundMixPreset,
+  SymptomRadarAlert,
+  TagDiscovery,
   ThemeMode,
   TimeBlockKind,
   TimeBlockRecommendation,
@@ -112,12 +119,10 @@ export function formatMorning8amDays(days: number[], locale: Locale): string {
 export function formatShanghaiHHmm(iso: string): string {
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return "--:--";
-  return new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "Asia/Shanghai",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(new Date(ms));
+  const shifted = new Date(ms + 8 * 3600 * 1000);
+  const hh = String(shifted.getUTCHours()).padStart(2, "0");
+  const mm = String(shifted.getUTCMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
 }
 
 export function formatDueRelative(
@@ -139,14 +144,13 @@ export function formatDueRelative(
     };
   }
   const diffHours = (dueMs - referenceNowMs) / 3600000;
-  const timeText = new Intl.DateTimeFormat(locale === "en" ? "en-US" : "zh-CN", {
-    timeZone: "Asia/Shanghai",
-    month: "numeric",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(new Date(dueMs));
+  const shifted = new Date(dueMs + 8 * 3600 * 1000);
+  const month = shifted.getUTCMonth() + 1;
+  const day = shifted.getUTCDate();
+  const hh = String(shifted.getUTCHours()).padStart(2, "0");
+  const mm = String(shifted.getUTCMinutes()).padStart(2, "0");
+  const timeText =
+    locale === "en" ? `${month}/${day} ${hh}:${mm}` : `${month}月${day}日 ${hh}:${mm}`;
 
   if (diffHours < 0) {
     return {
@@ -248,12 +252,15 @@ export type {
   CaffeinePresetKey,
   CauseAttributionSummary,
   DailyInsightPoint,
+  DailyLifestyleTag,
   DeadlineItem,
   DelaStatusResponse,
+  DemoPersonaKey,
   EarlyClassComparisonSummary,
   EnergyCurvePoint,
   EnergyWindowsSummary,
   EveningShutdownLog,
+  ExperimentEvaluation,
   InsightsAnalytics,
   Locale,
   MorningCheckinLog,
@@ -261,8 +268,12 @@ export type {
   NormalizedSleepSession,
   PilotMetricsSummary,
   RootCauseTag,
+  SelfExperiment,
   SleepCycleOption,
+  SocialJetlagSummary,
   SoundMixPreset,
+  SymptomRadarAlert,
+  TagDiscovery,
   ThemeMode,
   TimeBlockKind,
   TimeBlockRecommendation,

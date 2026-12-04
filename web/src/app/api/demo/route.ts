@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildDelaStatus, computeTomorrowClassAdvice, getTodayFirstClass } from "@/lib/dela-bridge";
 import { buildTomorrowTimeBlocks } from "@/lib/day-planner";
+import { normalizeDemoPersona } from "@/lib/demo-seed";
 import { resolveRequestLocale } from "@/lib/i18n";
 import { recordVisitorHeartbeat } from "@/lib/presence";
 import {
@@ -11,7 +12,7 @@ import {
   getTodayCaffeineLogs,
 } from "@/lib/sleep-metrics";
 import { getSleepRepository } from "@/lib/store";
-import type { WearableTier } from "@/lib/types";
+import type { DemoPersonaKey, WearableTier } from "@/lib/types";
 import { attachVisitorCookie, resolveVisitorContext } from "@/lib/visitor";
 
 export async function POST(request: NextRequest) {
@@ -19,6 +20,7 @@ export async function POST(request: NextRequest) {
     const visitor = resolveVisitorContext(request);
     const body = (await request.json().catch(() => ({}))) as {
       action?: "clear" | "load";
+      preset?: DemoPersonaKey;
     };
     const action = body.action === "load" ? "load" : body.action === "clear" ? "clear" : null;
     if (!action) {
@@ -31,8 +33,11 @@ export async function POST(request: NextRequest) {
     const repo = getSleepRepository(visitor.userId);
     const curProfile = await repo.getProfile();
     const locale = resolveRequestLocale(request, curProfile);
+    const preset = body.preset ? normalizeDemoPersona(body.preset) : undefined;
     const snapshot =
-      action === "clear" ? await repo.clearDemoData() : await repo.loadDemoData(locale);
+      action === "clear"
+        ? await repo.clearDemoData()
+        : await repo.loadDemoData(locale, preset);
 
     const now = new Date();
     const todaySleepDate = getShanghaiDateStr(now);
@@ -105,6 +110,7 @@ export async function POST(request: NextRequest) {
         insights,
         caffeineLogs,
         plannerBlocks,
+        experiments: snapshot.experiments ?? [],
         tomorrowClassAdvice,
         delaStatus,
         ambientPeersCount,

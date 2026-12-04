@@ -1,3 +1,9 @@
+import {
+  computeSocialJetlag,
+  computeSymptomRadar,
+  computeTagDiscoveries,
+  evaluateActiveExperiment,
+} from "./experiments";
 import { tChoice } from "./i18n";
 import type {
   CaffeineImpactSummary,
@@ -1041,6 +1047,10 @@ export function computeInsightsAnalytics(
   );
   const napPlan = computeNapPlan(snapshot, sleepDebtHours, now);
   const cycleOptions = computeSleepCycleOptions(now);
+  const symptomRadar = computeSymptomRadar(snapshot, sleepDebtHours, wearableInsights);
+  const socialJetlag = computeSocialJetlag(snapshot);
+  const experimentEvaluation = evaluateActiveExperiment(snapshot, locale);
+  const tagDiscoveries = computeTagDiscoveries(snapshot);
 
   return {
     energyCurve,
@@ -1054,5 +1064,9 @@ export function computeInsightsAnalytics(
     caffeineImpact,
     napPlan,
     cycleOptions,
+    symptomRadar,
+    socialJetlag,
+    experimentEvaluation,
+    tagDiscoveries,
   };
 }
