@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { DEFAULT_BEDTIME_FLOW_STEPS, normalizeBedtimeFlowSteps } from "./bedtime-flow";
 import { buildSjtu7DayShowcase, normalizeDemoPersona } from "./demo-seed";
 import { getShanghaiDateStr } from "./sleep-metrics";
 import type {
@@ -139,6 +140,7 @@ export function createInitialSnapshot(
       locale,
       theme,
       densityMode: "auto",
+      bedtimeFlowSteps: [...DEFAULT_BEDTIME_FLOW_STEPS],
       finalsMode: false,
       finalsAnchorHours: 6.0,
       dormQuietMode: false,
@@ -472,6 +474,7 @@ function normalizeLoadedSnapshot(
           ? parsed.profile.chronotypeShiftMin
           : undefined,
       densityMode: parsed.profile.densityMode ?? "auto",
+      bedtimeFlowSteps: normalizeBedtimeFlowSteps(parsed.profile.bedtimeFlowSteps),
       finalsMode: parsed.profile.finalsMode ?? false,
       finalsAnchorHours: parsed.profile.finalsAnchorHours === 4.5 ? 4.5 : 6.0,
       dormQuietMode: parsed.profile.dormQuietMode ?? false,
@@ -1099,6 +1102,9 @@ class AdapterSleepRepository implements SleepRepository {
         locale: incoming.profile.locale ?? snap.profile.locale,
         theme: incoming.profile.theme ?? snap.profile.theme,
         densityMode: incoming.profile.densityMode ?? snap.profile.densityMode,
+        bedtimeFlowSteps: incoming.profile.bedtimeFlowSteps
+          ? normalizeBedtimeFlowSteps(incoming.profile.bedtimeFlowSteps)
+          : snap.profile.bedtimeFlowSteps,
         id: snap.profile.id,
         shortcutToken: snap.profile.shortcutToken,
         createdAt: snap.profile.createdAt,

@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import {
   Anchor,
   ArrowUpRight,
@@ -10,6 +11,7 @@ import {
   HeartPulse,
   MessageCircleHeart,
   MoonStar,
+  RefreshCw,
   Shield,
   Sparkles,
   Sun,
@@ -32,7 +34,9 @@ import { PersonaSwitcher } from "./PersonaSwitcher";
 import {
   computeSleepWindowHours,
   formatDueRelative,
+  getStoredCanvasTokenSnapshot,
   isOpenActionableDeadline,
+  subscribeCanvasToken,
   t,
 } from "./types-ui";
 
@@ -62,6 +66,8 @@ interface TodayViewProps {
   onOpenDormPactSheet?: () => void;
   onOpenCoachSheet?: () => void;
   onOpenChronotypeQuiz?: () => void;
+  onRefreshCanvas?: () => Promise<void>;
+  refreshingCanvas?: boolean;
   onOpenMeTime: () => void;
   onOpenDdlSheet: () => void;
   onOpenMorningSheet: () => void;
@@ -91,6 +97,8 @@ export function TodayView({
   onOpenDormPactSheet,
   onOpenCoachSheet,
   onOpenChronotypeQuiz,
+  onRefreshCanvas,
+  refreshingCanvas = false,
   onOpenMeTime,
   onOpenDdlSheet,
   onOpenMorningSheet,
@@ -98,6 +106,13 @@ export function TodayView({
   onOpenCaffeineSheet,
   onOpenPlannerSheet,
 }: TodayViewProps) {
+  const storedCanvasToken = useSyncExternalStore(
+    subscribeCanvasToken,
+    getStoredCanvasTokenSnapshot,
+    () => "",
+  );
+  const canRefreshCanvas = Boolean(storedCanvasToken.trim()) || Boolean(profile.canvasIcsUrl);
+
   const actionableDdls = deadlines.filter(isOpenActionableDeadline);
   const nearestDdl = actionableDdls[0] ?? null;
 
@@ -438,8 +453,22 @@ export function TodayView({
             style={{ boxShadow: "var(--card-shadow)" }}
             className="rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5"
           >
-            <div className="text-[11px] text-[var(--text-secondary)]">
-              {t(locale, "待停靠 DDL", "Open DDLs")}
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[11px] text-[var(--text-secondary)]">
+                {t(locale, "待停靠 DDL", "Open DDLs")}
+              </span>
+              {canRefreshCanvas && onRefreshCanvas && (
+                <button
+                  type="button"
+                  disabled={refreshingCanvas}
+                  onClick={() => onRefreshCanvas()}
+                  aria-label={t(locale, "刷新 Canvas 作业", "Refresh Canvas")}
+                  className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[9px] font-medium text-[var(--accent-lavender)] hover:opacity-85 disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-2.5 w-2.5 ${refreshingCanvas ? "animate-spin" : ""}`} />
+                  <span>{t(locale, "刷新", "Sync")}</span>
+                </button>
+              )}
             </div>
             <div className="mt-1 text-lg font-medium tabular-nums text-[var(--accent-lavender)]">
               {t(locale, `${actionableDdls.length} 项`, `${actionableDdls.length}`)}

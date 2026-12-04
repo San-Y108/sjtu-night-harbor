@@ -1,8 +1,25 @@
 "use client";
 
+import { useState } from "react";
 import { motion } from "framer-motion";
-import { Anchor, ArrowLeft, Clock, Headphones, Moon, Sparkles } from "lucide-react";
-import type { Locale, TomorrowClassAdvice } from "@/lib/types";
+import {
+  Anchor,
+  ArrowLeft,
+  Check,
+  Clock,
+  Headphones,
+  Moon,
+  Shuffle,
+  Sparkles,
+  SunDim,
+  Volume2,
+  Wind,
+} from "lucide-react";
+import {
+  BEDTIME_STEP_META_MAP,
+  normalizeBedtimeFlowSteps,
+} from "@/lib/bedtime-flow";
+import type { BedtimeStepKey, Locale, TomorrowClassAdvice } from "@/lib/types";
 import { t } from "./types-ui";
 import { useSafeReducedMotion } from "./useSafeReducedMotion";
 
@@ -12,9 +29,10 @@ interface BedtimeZenViewProps {
   tomorrowClassAdvice: TomorrowClassAdvice | null;
   ambientPeersCount: number;
   dormQuietMode?: boolean;
+  bedtimeFlowSteps?: BedtimeStepKey[];
   onOpenDdlSheet: () => void;
   onOpenMeTime: () => void;
-  onOpenRecoverySheet: () => void;
+  onOpenRecoverySheet: (mode?: "breath" | "shuffle") => void;
   onSwitchToStudio: () => void;
 }
 
@@ -24,6 +42,7 @@ export function BedtimeZenView({
   tomorrowClassAdvice,
   ambientPeersCount,
   dormQuietMode = false,
+  bedtimeFlowSteps,
   onOpenDdlSheet,
   onOpenMeTime,
   onOpenRecoverySheet,
@@ -31,9 +50,76 @@ export function BedtimeZenView({
 }: BedtimeZenViewProps) {
   const prefersReducedMotion = useSafeReducedMotion();
   const sleepAnchor = tomorrowClassAdvice?.recommendedBedtime ?? targetBedtime;
+  const steps = normalizeBedtimeFlowSteps(bedtimeFlowSteps);
+
+  const [activeStepIdx, setActiveStepIdx] = useState(0);
+  const [flowCompleted, setFlowCompleted] = useState(false);
+  const [dimLightsAck, setDimLightsAck] = useState(false);
+
+  const safeIdx = Math.min(activeStepIdx, steps.length - 1);
+  const currentKey = steps[safeIdx];
+  const currentMeta = BEDTIME_STEP_META_MAP[currentKey];
+
+  const getStepActionMeta = (key: BedtimeStepKey) => {
+    switch (key) {
+      case "park_ddl":
+        return {
+          label: t(locale, "停靠一件事 · 15s 语音", "Park 1 Task · 15s Voice"),
+          icon: Anchor,
+          onRun: onOpenDdlSheet,
+        };
+      case "me_time":
+        return {
+          label: t(locale, "15m 专属时光", "15m Me-Time"),
+          icon: Clock,
+          onRun: onOpenMeTime,
+        };
+      case "sound_mixer":
+        return {
+          label: t(locale, "打开助眠白噪音", "Open Sound Mixer"),
+          icon: Volume2,
+          onRun: onOpenMeTime,
+        };
+      case "sigh_breath":
+        return {
+          label: t(locale, "60s 生理叹息呼吸", "60s Physiological Sigh"),
+          icon: Wind,
+          onRun: () => onOpenRecoverySheet("breath"),
+        };
+      case "mind_shuffle":
+        return {
+          label: t(locale, "思绪漫游卡片", "Mind Shuffle Cards"),
+          icon: Shuffle,
+          onRun: () => onOpenRecoverySheet("shuffle"),
+        };
+      case "dim_lights":
+        return {
+          label: dimLightsAck
+            ? t(locale, "已调暗微光 · 准备关灯", "Screen Dimmed · Lights Out")
+            : t(locale, "把屏幕调暗 · 准备关灯", "Dim Screen · Prepare Lights Out"),
+          icon: SunDim,
+          onRun: () => setDimLightsAck(true),
+        };
+    }
+  };
+
+  const stepAction = getStepActionMeta(currentKey);
+  const StepIcon = stepAction.icon;
+
+  const handleAdvanceStep = () => {
+    if (safeIdx < steps.length - 1) {
+      setActiveStepIdx(safeIdx + 1);
+    } else {
+      setFlowCompleted(true);
+    }
+  };
 
   return (
-    <div className="mx-auto flex min-h-[72vh] w-full max-w-md flex-col items-center justify-center px-2 py-8 text-center">
+    <div
+      className={`mx-auto flex min-h-[72vh] w-full max-w-md flex-col items-center justify-center px-2 py-8 text-center transition-opacity duration-500 ${
+        dimLightsAck ? "opacity-85" : "opacity-100"
+      }`}
+    >
       {/* Calm Moon-Horizon Breathing Halo */}
       <div className="relative mb-6 flex h-36 w-36 items-center justify-center">
         <motion.div
@@ -47,11 +133,7 @@ export function BedtimeZenView({
           className="absolute inset-0 rounded-full blur-2xl"
         />
         <motion.div
-          animate={
-            prefersReducedMotion
-              ? undefined
-              : { scale: [1, 1.04, 1] }
-          }
+          animate={prefersReducedMotion ? undefined : { scale: [1, 1.04, 1] }}
           transition={{ duration: 9, repeat: Infinity, ease: "easeInOut" }}
           style={{ boxShadow: "var(--card-shadow)" }}
           className="relative flex h-24 w-24 flex-col items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)]"
@@ -86,72 +168,143 @@ export function BedtimeZenView({
       </div>
 
       <h1 className="font-sanctuary mt-4 text-2xl font-semibold leading-snug text-[var(--text-primary)]">
-        {t(
-          locale,
-          "把屏幕变暗，今晚先停靠在这里",
-          "Dim the screen and rest here for tonight",
-        )}
+        {flowCompleted
+          ? t(locale, "今晚安心休息，晚安", "All settled—rest well tonight")
+          : t(
+              locale,
+              "把屏幕变暗，今晚先停靠在这里",
+              "Dim the screen and rest here for tonight",
+            )}
       </h1>
 
       <p className="mt-2 max-w-xs text-xs leading-relaxed text-[var(--text-secondary)]">
         {ambientPeersCount >= 2
           ? t(
               locale,
-              `交大此刻还有 ${ambientPeersCount} 位同学正在收尾准备入睡，挑一件小事轻柔下线就好。`,
-              `${ambientPeersCount} SJTU students are also winding down right now. Pick one gentle step to sign off.`,
+              `交大此刻还有 ${ambientPeersCount} 位同学正在收尾准备入睡，跟着下面这一步慢慢下线就好。`,
+              `${ambientPeersCount} SJTU students are also winding down right now. Take one step at a time.`,
             )
           : t(
               locale,
-              "不用再看长长的图表和待办清单，选一件轻松的小事然后放心去睡。",
-              "No charts or task lists needed now—choose one calm step and let the day rest.",
+              "一次只做这一件轻松的小事，不用再看长长的图表和清单。",
+              "One calm step at a time—no charts or task lists needed now.",
             )}
       </p>
 
-      {/* Exactly 3 Calm Pill Triggers */}
-      <div className="mt-7 w-full space-y-2.5">
-        <button
-          type="button"
-          onClick={onOpenDdlSheet}
-          style={{ boxShadow: "var(--card-shadow)" }}
-          className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-elevated)]"
-        >
-          <Anchor className="h-4 w-4 text-[var(--accent-lavender)]" />
-          <span>{t(locale, "停靠一件事 · 15s 语音", "Park 1 Task · 15s Voice")}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenMeTime}
-          style={{ boxShadow: "var(--card-shadow)" }}
-          className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-elevated)]"
-        >
-          <Clock className="h-4 w-4 text-[var(--accent-amber)]" />
-          <span>{t(locale, "15m 专属时光 + 助眠声景", "15m Me-Time + Sound Mixer")}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenRecoverySheet}
-          style={{ boxShadow: "var(--card-shadow)" }}
-          className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-[var(--accent-sage)] px-5 text-sm font-semibold text-[var(--accent-amber-ink)] transition-opacity hover:opacity-90"
-        >
-          <Moon className="h-4 w-4" />
-          <span>{t(locale, "思绪漫游 · 2-1-6 呼吸", "Mind Shuffle · 2-1-6 Sigh")}</span>
-        </button>
+      {/* Step Dots (1 · 2 · 3) */}
+      <div
+        role="tablist"
+        aria-label={t(locale, "睡前步骤进度", "Bedtime step progress")}
+        className="mt-6 flex items-center gap-2"
+      >
+        {steps.map((stepKey, idx) => {
+          const active = !flowCompleted && idx === safeIdx;
+          const done = flowCompleted || idx < safeIdx;
+          return (
+            <button
+              key={stepKey}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              aria-label={`${idx + 1}. ${locale === "en" ? BEDTIME_STEP_META_MAP[stepKey].titleEn : BEDTIME_STEP_META_MAP[stepKey].titleZh}`}
+              onClick={() => {
+                setFlowCompleted(false);
+                setActiveStepIdx(idx);
+              }}
+              className={`inline-flex h-7 min-w-[28px] items-center justify-center rounded-full px-2.5 text-[11px] font-medium tabular-nums transition-colors ${
+                active
+                  ? "bg-[var(--accent-amber)] text-[var(--accent-amber-ink)]"
+                  : done
+                    ? "bg-[var(--accent-sage-soft)] text-[var(--accent-sage)]"
+                    : "bg-[var(--bg-subtle)] text-[var(--text-muted)]"
+              }`}
+            >
+              {idx + 1}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Subtle Exit Pill to Full Studio */}
+      {/* Focused Single Step Card + <= 3 Primary Interactive Controls */}
+      {!flowCompleted ? (
+        <div
+          style={{ boxShadow: "var(--card-shadow)" }}
+          className="mt-4 w-full space-y-3 rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 text-center"
+        >
+          <div className="text-[11px] font-medium text-[var(--accent-amber)]">
+            {t(locale, `第 ${safeIdx + 1} / ${steps.length} 步`, `Step ${safeIdx + 1} of ${steps.length}`)}
+          </div>
+          <div className="font-sanctuary text-lg font-semibold text-[var(--text-primary)]">
+            {locale === "en" ? currentMeta.titleEn : currentMeta.titleZh}
+          </div>
+          <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+            {locale === "en" ? currentMeta.descEn : currentMeta.descZh}
+          </p>
+
+          {/* Primary Button 1: Execute current step action */}
+          <button
+            type="button"
+            onClick={stepAction.onRun}
+            className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-full bg-[var(--accent-amber)] px-5 text-sm font-semibold text-[var(--accent-amber-ink)] transition-opacity hover:opacity-90"
+          >
+            <StepIcon className="h-4 w-4" />
+            <span>{stepAction.label}</span>
+          </button>
+
+          {/* Primary Pill Button 2: Done · Next Step */}
+          <button
+            type="button"
+            onClick={handleAdvanceStep}
+            className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full bg-[var(--accent-sage-soft)] px-5 text-xs font-medium text-[var(--accent-sage)] transition-opacity hover:opacity-85"
+          >
+            <Check className="h-3.5 w-3.5" />
+            <span>
+              {safeIdx < steps.length - 1
+                ? t(locale, "已完成，下一步", "Done · Next Step")
+                : t(locale, "已完成 · 今晚安心休息", "Done · Rest Well Tonight")}
+            </span>
+          </button>
+        </div>
+      ) : (
+        <div
+          style={{ boxShadow: "var(--card-shadow)" }}
+          className="mt-4 w-full space-y-3 rounded-[26px] border border-[var(--accent-sage)]/35 bg-[var(--accent-sage-soft)] p-5 text-center"
+        >
+          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-[var(--bg-surface)] text-[var(--accent-sage)]">
+            <Check className="h-5 w-5" />
+          </div>
+          <p className="text-xs leading-relaxed text-[var(--text-primary)]">
+            {t(
+              locale,
+              "今晚的睡前 3 步已经温柔收尾，放下手机闭上眼睛就好。",
+              "Your 3 bedtime steps are complete. Put the phone aside and rest.",
+            )}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setFlowCompleted(false);
+              setActiveStepIdx(0);
+            }}
+            className="inline-flex min-h-[38px] items-center justify-center rounded-full bg-[var(--bg-surface)] px-4 text-xs font-medium text-[var(--text-primary)]"
+          >
+            {t(locale, "再看一遍步骤", "Review steps")}
+          </button>
+        </div>
+      )}
+
+      {/* Control 3: Subtle Exit Link to Full Studio */}
       <button
         type="button"
         onClick={onSwitchToStudio}
-        className="mt-7 inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-xs text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+        className="mt-6 inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-xs text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
         <span>
           {t(
             locale,
-            "切回探索版（查看 24h 曲线与周报）",
-            "Switch to Full Studio (Curve & Insights)",
+            "切回探索版",
+            "Switch to Full Studio",
           )}
         </span>
       </button>

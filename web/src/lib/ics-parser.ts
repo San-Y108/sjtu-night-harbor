@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { getBedtimeStepLabel, normalizeBedtimeFlowSteps } from "./bedtime-flow";
 import type { DeadlineItem, UserProfile } from "./types";
 
 export interface ParsedIcsEvent {
@@ -351,10 +352,20 @@ function addMinutesToHHmm(hhmm: string, deltaMin: number): { hh: number; mm: num
   return { hh: Math.floor(total / 60), mm: total % 60 };
 }
 
+function escapeIcsText(text: string): string {
+  return text
+    .replace(/\\/g, "\\\\")
+    .replace(/;/g, "\\;")
+    .replace(/,/g, "\\,")
+    .replace(/\r?\n/g, "\\n");
+}
+
 /**
- * Generate a subscribable RFC 5545 .ics calendar feed for Layer-2 native OS bedtime reminders.
+ * Generate a subscribable RFC 5545 .ics calendar feed for Layer-2 native OS bedtime reminders,
+ * personalized with the user's 1–3 bedtime flow steps and Finals Shield anchor if enabled.
  */
 export function generateWinddownIcs(profile: UserProfile, now = new Date()): string {
+  const locale = profile.locale === "en" ? "en" : "zh";
   const meTime = Math.max(5, Math.min(60, profile.meTimeMinutes || 15));
   const winddownStart = addMinutesToHHmm(profile.targetBedtime || "23:30", -(meTime + 15));
   const [bedH, bedM] = (profile.targetBedtime || "23:30").split(":").map(Number);
@@ -372,13 +383,49 @@ export function generateWinddownIcs(profile: UserProfile, now = new Date()): str
   const startStr = `${ymd}T${pad2(winddownStart.hh)}${pad2(winddownStart.mm)}00`;
   const endStr = `${ymd}T${pad2(bedH)}${pad2(bedM)}00`;
 
+  const steps = normalizeBedtimeFlowSteps(profile.bedtimeFlowSteps);
+  const stepsSummary = steps
+    .map((key, idx) => `${idx + 1}. ${getBedtimeStepLabel(key, locale)}`)
+    .join(" · ");
+
+  let finalsNote = "";
+  if (profile.finalsMode) {
+    const anchorHours = profile.finalsAnchorHours === 4.5 ? 4.5 : 6.0;
+    const lightsOut = addMinutesToHHmm(
+      profile.wakeTimeTarget || "07:30",
+      -Math.round(anchorHours * 60),
+    );
+    const lightsOutStr = `${pad2(lightsOut.hh)}:${pad2(lightsOut.mm)}`;
+    finalsNote =
+      locale === "en"
+        ? `\nFinals Shield: lights out by ${lightsOutStr} to protect ${anchorHours}h core sleep.`
+        : `\n期末护航底线：最晚 ${lightsOutStr} 关灯保住 ${anchorHours}h 连续周期。`;
+  }
+
+  const calName =
+    locale === "en"
+      ? "Night Harbor · Bedtime Wind-Down"
+      : "夜泊 (Night Harbor) · 睡前缓冲与明日停泊";
+  const summaryLine =
+    locale === "en"
+      ? `🌙 Night Harbor Wind-Down + ${meTime}m Me-Time`
+      : `🌙 Safe Harbor 睡前停泊 + ${meTime}分钟无愧自我时间`;
+  const descriptionRaw =
+    locale === "en"
+      ? `Your ${steps.length}-step wind-down flow: ${stepsSummary}.${finalsNote}\nEven on late nights, open Bedtime Zen for gentle closure.`
+      : `你的今晚 ${steps.length} 步睡前流程：${stepsSummary}。${finalsNote}\n即使今晚较晚也没关系，随时可切到极简模式安心收尾。`;
+  const alarmDesc =
+    locale === "en"
+      ? "🌙 Time to begin your Night Harbor wind-down"
+      : "🌙 准备进入 Safe Harbor 睡前缓冲";
+
   return [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
     "PRODID:-//SJTU Sleep Harbor//Winddown Calendar//ZH",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
-    "X-WR-CALNAME:夜泊 (Night Harbor) · 睡前缓冲与明日停泊",
+    `X-WR-CALNAME:${calName}`,
     "X-WR-TIMEZONE:Asia/Shanghai",
     "BEGIN:VTIMEZONE",
     "TZID:Asia/Shanghai",
@@ -395,11 +442,11 @@ export function generateWinddownIcs(profile: UserProfile, now = new Date()): str
     `DTSTART;TZID=Asia/Shanghai:${startStr}`,
     `DTEND;TZID=Asia/Shanghai:${endStr}`,
     "RRULE:FREQ=DAILY",
-    `SUMMARY:🌙 Safe Harbor 睡前停泊 + ${meTime}分钟无愧自我时间`,
-    "DESCRIPTION:花3分钟把未完的 Canvas DDL 写下明早第一步并封存，然后安心享受专属放松时间。即使今天很晚也没关系，随时可进入夜间恢复模式。",
+    `SUMMARY:${summaryLine}`,
+    `DESCRIPTION:${escapeIcsText(descriptionRaw)}`,
     "BEGIN:VALARM",
     "ACTION:DISPLAY",
-    "DESCRIPTION:🌙 准备进入 Safe Harbor 睡前缓冲",
+    `DESCRIPTION:${alarmDesc}`,
     "TRIGGER:-PT10M",
     "END:VALARM",
     "END:VEVENT",

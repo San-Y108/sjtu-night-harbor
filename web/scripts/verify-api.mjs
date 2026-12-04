@@ -1693,6 +1693,62 @@ async function runTests(baseUrl, testContext = {}) {
   assert.equal(hmCleanData.insights.sleepBanking.active, false);
   console.log("✓ 21. 14-Day DDL Sleep Risk Heatmap & Sleep Banking Planner verified");
 
+  // 22. Wave 4 Milestone 3 (v1.6.0): Customizable 3-Step Bedtime Flow & Personalized winddown.ics
+  const badStepCases = [
+    ["invalid_step"],
+    [],
+    ["park_ddl", "park_ddl"],
+    ["park_ddl", "me_time", "sigh_breath", "dim_lights"],
+  ];
+  for (const badSteps of badStepCases) {
+    const badRes = await fetch(`${baseUrl}/api/profile?uid=nh_flow_v16`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bedtimeFlowSteps: badSteps }),
+    });
+    assert.equal(badRes.status, 400, `Invalid bedtimeFlowSteps ${JSON.stringify(badSteps)} must return 400`);
+  }
+
+  const goodFlowRes = await fetch(`${baseUrl}/api/profile?uid=nh_flow_v16`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      bedtimeFlowSteps: ["dim_lights", "sound_mixer", "mind_shuffle"],
+      finalsMode: true,
+      finalsAnchorHours: 4.5,
+      locale: "zh",
+    }),
+  });
+  assert.equal(goodFlowRes.status, 200);
+  const goodFlowData = await goodFlowRes.json();
+  assert.deepEqual(goodFlowData.profile.bedtimeFlowSteps, ["dim_lights", "sound_mixer", "mind_shuffle"]);
+
+  const customIcsRes = await fetch(`${baseUrl}/api/calendar/winddown.ics?uid=nh_flow_v16`);
+  assert.equal(customIcsRes.status, 200);
+  const customIcsText = await customIcsRes.text();
+  assert.ok(customIcsText.includes("调暗屏幕进入暖光"), "ICS description must include dim_lights label");
+  assert.ok(customIcsText.includes("打开助眠声景混音"), "ICS description must include sound_mixer label");
+  assert.ok(customIcsText.includes("思维随机洗牌放空"), "ICS description must include mind_shuffle label");
+  assert.ok(customIcsText.includes("期末护航底线"), "ICS description must include Finals Shield note");
+
+  const customEnIcsRes = await fetch(`${baseUrl}/api/calendar/winddown.ics?uid=nh_flow_v16&locale=en`);
+  const customEnIcsText = await customEnIcsRes.text();
+  assert.ok(customEnIcsText.includes("Dim Screen & Warm Glow"));
+  assert.ok(customEnIcsText.includes("Finals Shield"));
+
+  // Reset cleanly
+  const resetFlowRes = await fetch(`${baseUrl}/api/profile?uid=nh_flow_v16`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      bedtimeFlowSteps: ["park_ddl", "me_time", "sigh_breath"],
+      finalsMode: false,
+      finalsAnchorHours: 6,
+    }),
+  });
+  assert.equal(resetFlowRes.status, 200);
+  console.log("✓ 22. Customizable 3-Step Bedtime Flow & Personalized winddown.ics verified");
+
   console.log("\nALL API INTEGRATION CHECKS PASSED!\n");
 }
 

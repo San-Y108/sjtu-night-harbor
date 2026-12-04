@@ -40,7 +40,13 @@ import { RitualSheet } from "./RitualSheet";
 import { SanctuaryBackdrop } from "./SanctuaryBackdrop";
 import { TodayView } from "./TodayView";
 import { TomorrowPlannerSheet } from "./TomorrowPlannerSheet";
-import { MorningPrefill, V4Tab, getShanghaiPartsFromIso, t } from "./types-ui";
+import {
+  MorningPrefill,
+  V4Tab,
+  getShanghaiPartsFromIso,
+  getStoredCanvasTokenSnapshot,
+  t,
+} from "./types-ui";
 import { useSafeReducedMotion } from "./useSafeReducedMotion";
 
 export interface NightHarborAppProps {
@@ -140,6 +146,8 @@ export function NightHarborApp({
   const [coachSheetOpen, setCoachSheetOpen] = useState(false);
   const [pilotBatteryOpen, setPilotBatteryOpen] = useState(false);
   const [chronotypeQuizOpen, setChronotypeQuizOpen] = useState(false);
+  const [recoveryMode, setRecoveryMode] = useState<"breath" | "shuffle">("breath");
+  const [refreshingCanvas, setRefreshingCanvas] = useState(false);
 
   const [manualPilotControls, setManualPilotControls] = useState(false);
   const pilotFromQuery = useSyncExternalStore(
@@ -558,6 +566,44 @@ export function NightHarborApp({
     }
   };
 
+  const handleRefreshCanvas = async () => {
+    const token = getStoredCanvasTokenSnapshot().trim();
+    const icsUrl = profile.canvasIcsUrl;
+    if (!token && !icsUrl) return;
+    setRefreshingCanvas(true);
+    try {
+      const res = await fetch("/api/canvas/sync", {
+        method: "POST",
+        headers: token
+          ? { "Content-Type": "application/json", "x-canvas-token": token }
+          : { "Content-Type": "application/json" },
+        body: JSON.stringify(token ? { mode: "canvas_api" } : { icsUrl }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || t(locale, "Canvas 刷新失败", "Canvas refresh failed"));
+      }
+      if (Array.isArray(data.deadlines)) setDeadlines(data.deadlines);
+      if (data.profile) setProfile(data.profile);
+      if (data.insights) setInsights(data.insights);
+      if (Array.isArray(data.plannerBlocks)) setPlannerBlocks(data.plannerBlocks);
+      showToast(
+        t(
+          locale,
+          `已刷新 Canvas：当前 ${data.openCount ?? 0} 项待处理任务`,
+          `Canvas refreshed: ${data.openCount ?? 0} open task(s)`,
+        ),
+      );
+      refreshState();
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : t(locale, "Canvas 刷新失败", "Canvas refresh failed"),
+      );
+    } finally {
+      setRefreshingCanvas(false);
+    }
+  };
+
   const handleToggleMeTimeRun = () => {
     if (!meTimeActive) {
       setMeTimeActive(true);
@@ -725,9 +771,13 @@ export function NightHarborApp({
                   tomorrowClassAdvice={delaStatus.tomorrowClassAdvice}
                   ambientPeersCount={ambientPeersCount}
                   dormQuietMode={Boolean(profile.dormQuietMode)}
+                  bedtimeFlowSteps={profile.bedtimeFlowSteps}
                   onOpenDdlSheet={() => setDdlSheetOpen(true)}
                   onOpenMeTime={() => setMeTimeSheetOpen(true)}
-                  onOpenRecoverySheet={() => setRecoverySheetOpen(true)}
+                  onOpenRecoverySheet={(mode) => {
+                    setRecoveryMode(mode ?? "breath");
+                    setRecoverySheetOpen(true);
+                  }}
                   onSwitchToStudio={() => handleSelectDensity("studio")}
                 />
               </motion.div>
@@ -761,6 +811,8 @@ export function NightHarborApp({
                   onOpenDormPactSheet={() => setDormPactSheetOpen(true)}
                   onOpenCoachSheet={() => setCoachSheetOpen(true)}
                   onOpenChronotypeQuiz={() => setChronotypeQuizOpen(true)}
+                  onRefreshCanvas={handleRefreshCanvas}
+                  refreshingCanvas={refreshingCanvas}
                   onOpenMeTime={() => setMeTimeSheetOpen(true)}
                   onOpenDdlSheet={() => setDdlSheetOpen(true)}
                   onOpenMorningSheet={() => setMorningSheetOpen(true)}
@@ -989,6 +1041,7 @@ export function NightHarborApp({
       />
 
       <RecoverySheet
+        key={`recovery-sheet-${recoveryMode}-${recoverySheetOpen ? "open" : "closed"}`}
         open={recoverySheetOpen}
         onClose={() => setRecoverySheetOpen(false)}
         locale={locale}
@@ -997,6 +1050,7 @@ export function NightHarborApp({
         cycleOptions={insights.cycleOptions}
         tomorrowClassAdvice={delaStatus.tomorrowClassAdvice}
         dormQuietMode={Boolean(profile.dormQuietMode)}
+        initialCalmingMode={recoveryMode}
         onSaved={(log, msg) => {
           setLatestShutdown(log);
           showToast(msg);

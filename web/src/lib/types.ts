@@ -22,6 +22,14 @@ export type ThemeMode = "dark" | "warm-light";
 
 export type DensityMode = "auto" | "studio" | "zen";
 
+export type BedtimeStepKey =
+  | "park_ddl"
+  | "me_time"
+  | "sound_mixer"
+  | "sigh_breath"
+  | "mind_shuffle"
+  | "dim_lights";
+
 export type DemoPersonaKey = "ddl_sprinter" | "rbp_night_owl" | "steady_recovery";
 
 export type DailyLifestyleTag =
@@ -87,6 +95,7 @@ export interface UserProfile {
   locale?: Locale;
   theme?: ThemeMode;
   densityMode?: DensityMode;
+  bedtimeFlowSteps?: BedtimeStepKey[];
   finalsMode?: boolean;
   finalsAnchorHours?: 4.5 | 6.0;
   dormQuietMode?: boolean;

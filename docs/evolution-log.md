@@ -91,3 +91,10 @@
   - Built `SemesterHeatmapCard.tsx` (interactive `2×7` mobile-fit tile grid using calm amber/dusk tones, zero `#EF4444`, tapping any day reveals tasks & jumps to Tomorrow Planner) + compact 1-line Sleep Banking nudge in `TodayView.tsx`.
   - Fixed `390px` horizontal overflow across all Bento `<section>` cards in `InsightsView.tsx` (`min-w-0 overflow-hidden`).
 - **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (22 routes, exit 0), `node scripts/verify-api.mjs` (**21/21** suites passed), `VERCEL=1` checks, and Playwright mobile QA (`zh/dark` & `en/warm-light` `390×844` `Today` + `Insights`, **0** console errors, **0** overflow).
+
+## `v1.6.0` — Sequential 3-Step Bedtime Flow Builder & 1-Tap Canvas Refresh (`2026-12-05 03:17 +08:00`)
+- **Research Basis:** `docs/19-deep-exploration-wave4.md` §3 (implementation chaining without midnight decision fatigue; keeping `Bedtime Zen` strictly `<= 3` controls while letting each student customize their 3-step bedtime ritual).
+- **Summary:**
+  - Added `web/src/lib/bedtime-flow.ts` (`BEDTIME_FLOW_CATALOG`: `park_ddl`, `me_time`, `sound_mixer`, `sigh_breath`, `mind_shuffle`, `dim_lights`), strict `1..3` unique validation in `POST /api/profile`, and dynamic checklist injection into `GET /api/calendar/winddown.ics` (plus `finalsMode` anchor notes).
+  - Upgraded `BedtimeZenView.tsx` to execute the user's chosen 1–3 steps sequentially with progress dots (`<= 3` primary interactive buttons), added `"自定义我的睡前 3 步"` selector in `ConnectView.tsx`, and added hydration-safe 1-tap `↻ Sync` Canvas refresh button on `TodayView.tsx` when browser `localStorage` holds `nh_sjtu_canvas_token` or `.ics` URL is configured.
+- **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (22 routes, exit 0), `node scripts/verify-api.mjs` (**22/22** suites passed), `VERCEL=1` checks (`winddown.ics` + `?density=zen`), and Playwright QA (Zen 3-step advance + 0 console errors + 0 overflow).

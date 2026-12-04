@@ -25,7 +25,12 @@ import {
   Upload,
   VolumeX,
 } from "lucide-react";
+import {
+  BEDTIME_FLOW_CATALOG,
+  normalizeBedtimeFlowSteps,
+} from "@/lib/bedtime-flow";
 import type {
+  BedtimeStepKey,
   CaffeineLogEntry,
   DeadlineItem,
   DelaStatusResponse,
@@ -45,7 +50,10 @@ import {
   formatMorning8amDays,
   formatShanghaiHHmm,
   getDelaStatusBadgeClass,
+  getStoredCanvasTokenSnapshot,
   getTomorrowSlots,
+  setStoredCanvasToken,
+  subscribeCanvasToken,
   t,
   translateDelaStatusLabel,
 } from "./types-ui";
@@ -90,31 +98,9 @@ interface ConnectViewProps {
   ) => void;
 }
 
-const CANVAS_TOKEN_STORAGE_KEY = "nh_sjtu_canvas_token";
-const CANVAS_TOKEN_EVENT = "nh-canvas-token-change";
-
 const subscribeNoop = () => () => {};
 const getOriginSnapshot = () =>
   typeof window !== "undefined" ? window.location.origin : "";
-
-const subscribeCanvasToken = (callback: () => void) => {
-  if (typeof window === "undefined") return () => {};
-  window.addEventListener("storage", callback);
-  window.addEventListener(CANVAS_TOKEN_EVENT, callback);
-  return () => {
-    window.removeEventListener("storage", callback);
-    window.removeEventListener(CANVAS_TOKEN_EVENT, callback);
-  };
-};
-
-const getStoredCanvasTokenSnapshot = () => {
-  if (typeof window === "undefined") return "";
-  try {
-    return window.localStorage.getItem(CANVAS_TOKEN_STORAGE_KEY) ?? "";
-  } catch {
-    return "";
-  }
-};
 
 export function ConnectView({
   profile,
@@ -160,33 +146,63 @@ export function ConnectView({
   const [syncingIcs, setSyncingIcs] = useState(false);
   const [restoreMode, setRestoreMode] = useState<"merge" | "replace">("merge");
   const [restoringBackup, setRestoringBackup] = useState(false);
+  const [flowStepsDraft, setFlowStepsDraft] = useState<BedtimeStepKey[]>(() =>
+    normalizeBedtimeFlowSteps(profile.bedtimeFlowSteps),
+  );
+  const [savingFlowSteps, setSavingFlowSteps] = useState(false);
 
   const canvasToken = tokenDraft ?? storedCanvasToken;
 
   const handleCanvasTokenChange = (val: string) => {
     setTokenDraft(val);
-    try {
-      if (val.trim()) {
-        window.localStorage.setItem(CANVAS_TOKEN_STORAGE_KEY, val);
-      } else {
-        window.localStorage.removeItem(CANVAS_TOKEN_STORAGE_KEY);
-      }
-      window.dispatchEvent(new Event(CANVAS_TOKEN_EVENT));
-    } catch {
-      // ignore storage quota/privacy mode
-    }
+    setStoredCanvasToken(val);
   };
 
   const handleClearLocalToken = () => {
     setTokenDraft("");
     setShowToken(false);
-    try {
-      window.localStorage.removeItem(CANVAS_TOKEN_STORAGE_KEY);
-      window.dispatchEvent(new Event(CANVAS_TOKEN_EVENT));
-    } catch {
-      // ignore
-    }
+    setStoredCanvasToken("");
     setStatusMsg(t(locale, "已清除本机 Canvas 令牌", "Cleared local Canvas token"));
+  };
+
+  const handleToggleFlowStep = (key: BedtimeStepKey) => {
+    setFlowStepsDraft((prev) => {
+      if (prev.includes(key)) {
+        if (prev.length <= 1) return prev;
+        return prev.filter((item) => item !== key);
+      }
+      if (prev.length >= 3) return prev;
+      return [...prev, key];
+    });
+  };
+
+  const handleSaveFlowSteps = async () => {
+    setSavingFlowSteps(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const res = await fetch("/api/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bedtimeFlowSteps: flowStepsDraft }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || t(locale, "保存睡前流程失败", "Failed to save flow"));
+      }
+      if (data.profile) onProfileUpdated(data.profile);
+      setStatusMsg(
+        t(
+          locale,
+          "已保存你的睡前 3 步流程，并同步至极简模式与睡前日历",
+          "Saved your bedtime flow & synced to Zen Mode and calendar",
+        ),
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : t(locale, "保存失败", "Save failed"));
+    } finally {
+      setSavingFlowSteps(false);
+    }
   };
   const [newTitle, setNewTitle] = useState("");
   const [newCourse, setNewCourse] = useState("");
@@ -281,12 +297,7 @@ export function ConnectView({
     setErrorMsg(null);
     setStatusMsg(null);
     setHighlightIcsFallback(false);
-    try {
-      window.localStorage.setItem(CANVAS_TOKEN_STORAGE_KEY, trimmed);
-      window.dispatchEvent(new Event(CANVAS_TOKEN_EVENT));
-    } catch {
-      // ignore storage failures
-    }
+    setStoredCanvasToken(trimmed);
     try {
       const res = await fetch("/api/canvas/sync", {
         method: "POST",
@@ -719,6 +730,60 @@ export function ConnectView({
                 : t(locale, "未开启", "Off")}
             </span>
           </button>
+
+          {/* Customizable 3-Step Bedtime Flow Builder */}
+          <div className="space-y-2.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-medium text-[var(--text-primary)]">
+                {t(locale, "自定义我的睡前 3 步", "Customize My 3-Step Bedtime Flow")}
+              </span>
+              <span className="text-[10px] tabular-nums text-[var(--text-secondary)]">
+                {t(locale, `已选 ${flowStepsDraft.length}/3 步`, `${flowStepsDraft.length}/3 selected`)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+              {BEDTIME_FLOW_CATALOG.map((item) => {
+                const orderIdx = flowStepsDraft.indexOf(item.key);
+                const selected = orderIdx !== -1;
+                const disabledAdd = !selected && flowStepsDraft.length >= 3;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    disabled={disabledAdd}
+                    aria-pressed={selected}
+                    onClick={() => handleToggleFlowStep(item.key)}
+                    className={`flex min-h-[36px] items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-left text-[11px] transition-colors disabled:opacity-45 ${
+                      selected
+                        ? "bg-[var(--accent-amber-soft)] font-medium text-[var(--accent-amber)] ring-1 ring-[var(--accent-amber)]/30"
+                        : "bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    <span className="truncate">
+                      {locale === "en" ? item.titleEn : item.titleZh}
+                    </span>
+                    {selected && (
+                      <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--accent-amber)] text-[10px] font-bold text-[var(--accent-amber-ink)]">
+                        {orderIdx + 1}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              disabled={savingFlowSteps}
+              onClick={handleSaveFlowSteps}
+              className="flex min-h-[38px] w-full items-center justify-center rounded-full bg-[var(--bg-surface)] text-[11px] font-medium text-[var(--text-primary)] ring-1 ring-[var(--border-hairline)] hover:opacity-85 disabled:opacity-60"
+            >
+              {savingFlowSteps
+                ? t(locale, "保存睡前流程...", "Saving bedtime flow...")
+                : t(locale, "保存睡前 3 步到极简模式", "Save 3-Step Flow to Zen Mode")}
+            </button>
+          </div>
         </section>
 
         {/* iPhone Health Shortcuts + Calendar + Export */}

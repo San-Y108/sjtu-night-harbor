@@ -1,4 +1,5 @@
 import type {
+  BedtimeStepKey,
   CaffeineImpactSummary,
   CaffeineLogEntry,
   CaffeinePresetKey,
@@ -258,6 +259,7 @@ export function formatDelayMinutesHuman(min: number | null, locale: Locale = "zh
 }
 
 export type {
+  BedtimeStepKey,
   CaffeineImpactSummary,
   CaffeineLogEntry,
   CaffeinePresetKey,
@@ -304,3 +306,39 @@ export type {
   WeeklyStorySummary,
   ZeitgeberStatus,
 };
+
+export const CANVAS_TOKEN_STORAGE_KEY = "nh_sjtu_canvas_token";
+const CANVAS_TOKEN_EVENT = "nh-canvas-token-change";
+
+export function subscribeCanvasToken(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("storage", callback);
+  window.addEventListener(CANVAS_TOKEN_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(CANVAS_TOKEN_EVENT, callback);
+  };
+}
+
+export function getStoredCanvasTokenSnapshot(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return window.localStorage.getItem(CANVAS_TOKEN_STORAGE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function setStoredCanvasToken(val: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (val.trim()) {
+      window.localStorage.setItem(CANVAS_TOKEN_STORAGE_KEY, val);
+    } else {
+      window.localStorage.removeItem(CANVAS_TOKEN_STORAGE_KEY);
+    }
+    window.dispatchEvent(new Event(CANVAS_TOKEN_EVENT));
+  } catch {
+    // ignore storage restrictions
+  }
+}

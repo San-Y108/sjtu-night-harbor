@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { buildDelaStatus, computeTomorrowClassAdvice } from "@/lib/dela-bridge";
+import { validateBedtimeFlowSteps } from "@/lib/bedtime-flow";
 import { scoreChronotypeQuiz } from "@/lib/chronotype";
 import { buildTomorrowTimeBlocks } from "@/lib/day-planner";
 import {
@@ -137,6 +138,13 @@ export async function POST(request: NextRequest) {
     }
     if (isValidDensityMode(body.densityMode)) {
       patch.densityMode = body.densityMode;
+    }
+    if (body.bedtimeFlowSteps !== undefined) {
+      const checked = validateBedtimeFlowSteps(body.bedtimeFlowSteps);
+      if (!checked.ok) {
+        return NextResponse.json({ error: checked.error }, { status: 400 });
+      }
+      patch.bedtimeFlowSteps = checked.steps;
     }
     if (typeof body.finalsMode === "boolean") {
       patch.finalsMode = body.finalsMode;

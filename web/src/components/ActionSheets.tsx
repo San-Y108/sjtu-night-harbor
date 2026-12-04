@@ -570,6 +570,7 @@ interface RecoverySheetProps {
   cycleOptions: SleepCycleOption[];
   tomorrowClassAdvice: TomorrowClassAdvice | null;
   dormQuietMode?: boolean;
+  initialCalmingMode?: "breath" | "shuffle";
   onSaved: (log: EveningShutdownLog, msg: string) => void;
 }
 
@@ -652,10 +653,13 @@ export function RecoverySheet({
   cycleOptions,
   tomorrowClassAdvice,
   dormQuietMode = false,
+  initialCalmingMode = "breath",
   onSaved,
 }: RecoverySheetProps) {
   const prefersReducedMotion = useSafeReducedMotion();
-  const [calmingMode, setCalmingMode] = useState<"breath" | "shuffle">("breath");
+  const [calmingMode, setCalmingMode] = useState<"breath" | "shuffle">(
+    initialCalmingMode,
+  );
   const [breathPattern, setBreathPattern] = useState<"sigh_216" | "slow_426">("sigh_216");
   const [breathIdx, setBreathIdx] = useState(0);
 
