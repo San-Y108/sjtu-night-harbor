@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { GraduationCap, Moon, Sparkles, Sun } from "lucide-react";
+import { Coffee, GraduationCap, Moon, Sparkles, Sun } from "lucide-react";
 import type { InsightsAnalytics, Locale, TomorrowClassAdvice } from "@/lib/types";
 import { getShanghaiPartsFromIso, t } from "./types-ui";
 
@@ -11,6 +11,7 @@ interface EnergyCurveHeroProps {
   targetBedtime: string;
   serverNowIso: string;
   locale: Locale;
+  hasCaffeineLogs: boolean;
 }
 
 type WindowKey = "peak" | "dip" | "melatonin" | "early";
@@ -39,6 +40,7 @@ export function EnergyCurveHero({
   targetBedtime,
   serverNowIso,
   locale,
+  hasCaffeineLogs,
 }: EnergyCurveHeroProps) {
   const [nowIso, setNowIso] = useState(serverNowIso);
   const [activePill, setActivePill] = useState<WindowKey>("peak");
@@ -52,8 +54,10 @@ export function EnergyCurveHero({
 
   const nowParts = getShanghaiPartsFromIso(nowIso);
   const nowHourFloat = nowParts.hour + nowParts.minute / 60;
+  const energyCurve = insights.energyCurve;
+  const caffeineImpact = insights.caffeineImpact;
 
-  const { linePath, areaPath, nowX, nowY, zoneHighlights } = useMemo(() => {
+  const { linePath, areaPath, caffeinePath, nowX, nowY, zoneHighlights } = useMemo(() => {
     const W = 560;
     const H = 160;
     const padX = 18;
@@ -62,24 +66,32 @@ export function EnergyCurveHero({
     const plotW = W - padX * 2;
     const plotH = H - padTop - padBottom;
 
-    const pts = insights.energyCurve.map((pt) => {
-      const x = padX + (pt.hour / 23) * plotW;
-      const y = padTop + (1 - Math.max(0, Math.min(100, pt.energy)) / 100) * plotH;
-      return { x, y, pt };
-    });
+    const toSvgPts = (curve: typeof energyCurve) =>
+      curve.map((pt) => ({
+        x: padX + (pt.hour / 23) * plotW,
+        y: padTop + (1 - Math.max(0, Math.min(100, pt.energy)) / 100) * plotH,
+        pt,
+      }));
 
+    const pts = toSvgPts(energyCurve);
     const d = buildSmoothPath(pts);
     const firstX = pts[0]?.x ?? padX;
     const lastX = pts[pts.length - 1]?.x ?? W - padX;
     const baselineY = H - padBottom;
     const area = `${d} L ${lastX.toFixed(1)} ${baselineY} L ${firstX.toFixed(1)} ${baselineY} Z`;
 
+    const cafCurve = caffeineImpact?.adjustedEnergyCurve ?? [];
+    const cafPath =
+      hasCaffeineLogs && cafCurve.length === energyCurve.length
+        ? buildSmoothPath(toSvgPts(cafCurve))
+        : null;
+
     const clampedHour = Math.max(0, Math.min(23, nowHourFloat));
     const idxLow = Math.floor(clampedHour);
     const idxHigh = Math.min(23, idxLow + 1);
     const frac = clampedHour - idxLow;
-    const eLow = insights.energyCurve[idxLow]?.energy ?? 50;
-    const eHigh = insights.energyCurve[idxHigh]?.energy ?? eLow;
+    const eLow = energyCurve[idxLow]?.energy ?? 50;
+    const eHigh = energyCurve[idxHigh]?.energy ?? eLow;
     const interpE = eLow + (eHigh - eLow) * frac;
 
     const nx = padX + (clampedHour / 23) * plotW;
@@ -96,6 +108,7 @@ export function EnergyCurveHero({
     return {
       linePath: d,
       areaPath: area,
+      caffeinePath: cafPath,
       nowX: nx,
       nowY: ny,
       zoneHighlights: {
@@ -105,7 +118,7 @@ export function EnergyCurveHero({
         early: findBand("wake_ramp"),
       },
     };
-  }, [insights.energyCurve, nowHourFloat]);
+  }, [energyCurve, caffeineImpact, hasCaffeineLogs, nowHourFloat]);
 
   const pills: Array<{ key: WindowKey; label: string; value: string; hint: string }> = [
     {
@@ -172,9 +185,23 @@ export function EnergyCurveHero({
             {t(locale, "24 小时精力与泊岸节律", "24h Energy & Wind-Down Rhythm")}
           </h1>
         </div>
-        <span className="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs tabular-nums text-[var(--text-primary)]">
-          {t(locale, "此刻", "Now")} {nowParts.hhmm}
-        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {hasCaffeineLogs && caffeineImpact && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-dusk-soft)] px-2.5 py-1 text-[11px] tabular-nums text-[var(--accent-dusk)]">
+              <Coffee className="h-3 w-3" />
+              <span>
+                {t(
+                  locale,
+                  `${targetBedtime} 预计残留 ${caffeineImpact.bedtimeResidualMg} mg`,
+                  `Est. ${caffeineImpact.bedtimeResidualMg} mg at ${targetBedtime}`,
+                )}
+              </span>
+            </span>
+          )}
+          <span className="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs tabular-nums text-[var(--text-primary)]">
+            {t(locale, "此刻", "Now")} {nowParts.hhmm}
+          </span>
+        </div>
       </div>
 
       <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
@@ -238,6 +265,18 @@ export function EnergyCurveHero({
             strokeLinecap="round"
           />
 
+          {/* Secondary Dashed Curve: Caffeine-Adjusted Alertness */}
+          {caffeinePath && (
+            <path
+              d={caffeinePath}
+              fill="none"
+              stroke="var(--accent-dusk)"
+              strokeWidth="2"
+              strokeDasharray="5 4"
+              strokeLinecap="round"
+            />
+          )}
+
           <line
             x1={nowX}
             y1={16}
@@ -289,6 +328,20 @@ export function EnergyCurveHero({
             </text>
           ))}
         </svg>
+
+        {hasCaffeineLogs && caffeineImpact && (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-block w-4 border-t-2 border-dashed border-[var(--accent-dusk)]" />
+              <span>
+                {t(locale, "虚线：咖啡因半衰期叠加唤醒曲线", "Dashed: Caffeine alertness overlay")}
+              </span>
+            </span>
+            <span className="text-[var(--accent-dusk)]">
+              {locale === "en" ? caffeineImpact.cutoffAdviceEn : caffeineImpact.cutoffAdviceZh}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Interactive Window Pills */}

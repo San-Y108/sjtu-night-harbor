@@ -15,6 +15,7 @@ import {
   computePilotMetricsSummary,
   getShanghaiDateStr,
   getShanghaiHourMinute,
+  getTodayCaffeineLogs,
 } from "@/lib/sleep-metrics";
 import {
   createInitialSnapshot,
@@ -110,6 +111,7 @@ export default async function HomePage() {
 
   const summary = computePilotMetricsSummary(snapshot);
   const insights = computeInsightsAnalytics(snapshot, now, locale);
+  const todayCaffeineLogs = getTodayCaffeineLogs(snapshot, now);
   const ambientPeersCount = await getAmbientPeersCount(now);
 
   return (
@@ -123,6 +125,7 @@ export default async function HomePage() {
         initialPrefill={prefill}
         initialSummary={summary}
         initialInsights={insights}
+        initialCaffeineLogs={todayCaffeineLogs}
         initialDelaStatus={delaStatus}
         serverNowIso={now.toISOString()}
         isCloudDeploy={isVercelRuntime()}

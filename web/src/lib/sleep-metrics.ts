@@ -1,5 +1,7 @@
 import { tChoice } from "./i18n";
 import type {
+  CaffeineImpactSummary,
+  CaffeineLogEntry,
   CauseAttributionSummary,
   DailyInsightPoint,
   EarlyClassComparisonSummary,
@@ -9,9 +11,11 @@ import type {
   InsightsAnalytics,
   Locale,
   MorningCheckinLog,
+  NapPlanSummary,
   PacingAdvice,
   PilotMetricsSummary,
   RootCauseTag,
+  SleepCycleOption,
   SleepStoreSnapshot,
   TimetableLesson,
   WearableInsightsSummary,
@@ -293,6 +297,277 @@ function parseHHmmHours(hhmm: string, fallbackHours: number): number {
   const m = Number(mStr);
   if (!Number.isFinite(h) || !Number.isFinite(m)) return fallbackHours;
   return h + m / 60;
+}
+
+function parseHHmmMinutes(hhmm: string): number | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec((hhmm || "").trim());
+  if (!match) return null;
+  const h = Number(match[1]);
+  const m = Number(match[2]);
+  if (!Number.isInteger(h) || !Number.isInteger(m) || h < 0 || h > 23 || m < 0 || m > 59) {
+    return null;
+  }
+  return h * 60 + m;
+}
+
+function formatMinToHHmm(totalMinutes: number): string {
+  const wrapped = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
+  const h = Math.floor(wrapped / 60);
+  const m = wrapped % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+export function getTodayCaffeineLogs(
+  snapshot: SleepStoreSnapshot,
+  now = new Date(),
+): CaffeineLogEntry[] {
+  const todayStr = getShanghaiDateStr(now);
+  return (snapshot.caffeineLogs ?? [])
+    .filter((c) => c.date === todayStr)
+    .sort((a, b) => a.timeHHmm.localeCompare(b.timeHHmm));
+}
+
+const CAFFEINE_HALF_LIFE_HOURS = 5;
+
+export function computeCaffeineImpact(
+  energyCurve: EnergyCurvePoint[],
+  todayLogs: CaffeineLogEntry[],
+  targetBedtime: string,
+): CaffeineImpactSummary {
+  const todayTotalMg = Math.round(
+    todayLogs.reduce((sum, entry) => sum + Math.max(0, entry.mg || 0), 0),
+  );
+  const bedH = parseHHmmHours(targetBedtime, 23.5);
+  const effectiveBedH = bedH < 12 ? bedH + 24 : bedH;
+  const bedStr = formatMinToHHmm(bedH * 60);
+  const cutoffStr = formatMinToHHmm((effectiveBedH - 8.5) * 60);
+
+  let rawBedtimeResidual = 0;
+  for (const log of todayLogs) {
+    const intakeMin = parseHHmmMinutes(log.timeHHmm);
+    if (intakeMin === null) continue;
+    const intakeH = intakeMin / 60;
+    const elapsed = Math.max(0, effectiveBedH - intakeH);
+    rawBedtimeResidual += Math.max(0, log.mg) * Math.pow(0.5, elapsed / CAFFEINE_HALF_LIFE_HOURS);
+  }
+
+  const bedtimeResidualMg =
+    rawBedtimeResidual >= 1
+      ? Math.round(rawBedtimeResidual)
+      : Math.round(rawBedtimeResidual * 10) / 10;
+  const predictedDelayMin =
+    todayTotalMg === 0 || bedtimeResidualMg < 4
+      ? 0
+      : Math.max(1, Math.round(Math.min(75, bedtimeResidualMg * 0.42)));
+
+  const adjustedEnergyCurve: EnergyCurvePoint[] = energyCurve.map((point) => {
+    if (todayLogs.length === 0) {
+      return { ...point };
+    }
+    let residualAtHour = 0;
+    for (const log of todayLogs) {
+      const intakeMin = parseHHmmMinutes(log.timeHHmm);
+      if (intakeMin === null) continue;
+      const intakeH = intakeMin / 60;
+      if (point.hour >= intakeH) {
+        residualAtHour +=
+          Math.max(0, log.mg) * Math.pow(0.5, (point.hour - intakeH) / CAFFEINE_HALF_LIFE_HOURS);
+      }
+    }
+    const boost =
+      residualAtHour >= 1
+        ? Math.min(22, Math.round(18 * (1 - Math.exp(-residualAtHour / 105))))
+        : 0;
+    return {
+      ...point,
+      energy: Math.max(10, Math.min(98, point.energy + boost)),
+    };
+  });
+
+  let cutoffAdviceZh: string;
+  let cutoffAdviceEn: string;
+  if (todayTotalMg === 0) {
+    cutoffAdviceZh = `今天暂未记录咖啡因，把最后一杯留到 ${cutoffStr} 前，今晚会更容易自然犯困。`;
+    cutoffAdviceEn = `No caffeine logged today—keeping any cup before ${cutoffStr} protects tonight's natural sleepiness.`;
+  } else if (bedtimeResidualMg >= 50) {
+    cutoffAdviceZh = `${bedStr} 睡前预计仍有约 ${bedtimeResidualMg} mg 咖啡因未代谢，可能推迟入睡约 ${predictedDelayMin} 分钟；建议明天把最后一口提前到 ${cutoffStr} 前。`;
+    cutoffAdviceEn = `Est. ${bedtimeResidualMg} mg remains at ${bedStr}, which may push sleep back by ~${predictedDelayMin} min. Aim for your last cup before ${cutoffStr} tomorrow.`;
+  } else if (bedtimeResidualMg >= 20) {
+    cutoffAdviceZh = `${bedStr} 睡前预计残留约 ${bedtimeResidualMg} mg（约推迟入睡 ${predictedDelayMin} 分钟）；${cutoffStr} 后改喝低因饮品或温水更稳妥。`;
+    cutoffAdviceEn = `Est. ${bedtimeResidualMg} mg remains at ${bedStr} (~${predictedDelayMin} min delay). Switching to decaf or water after ${cutoffStr} keeps wind-down smooth.`;
+  } else {
+    cutoffAdviceZh = `今天摄入时机很稳，${bedStr} 睡前残留仅约 ${bedtimeResidualMg} mg，基本不会打扰今晚入睡。`;
+    cutoffAdviceEn = `Well-paced caffeine today—only ~${bedtimeResidualMg} mg remains by ${bedStr}, keeping your bedtime calm.`;
+  }
+
+  return {
+    todayTotalMg,
+    bedtimeResidualMg,
+    predictedDelayMin,
+    cutoffAdviceZh,
+    cutoffAdviceEn,
+    adjustedEnergyCurve,
+  };
+}
+
+export function computeNapPlan(
+  snapshot: SleepStoreSnapshot,
+  sleepDebtHours: number,
+  now = new Date(),
+): NapPlanSummary {
+  const { dayOfWeek } = getShanghaiHourMinute(now);
+  const delaWeekday = dayOfWeek === 0 ? 7 : dayOfWeek;
+  const todayLessons = (snapshot.timetableLessons ?? [])
+    .filter((l) => l.weekday === delaWeekday)
+    .map((l) => {
+      const startMin = parseHHmmMinutes(l.startTime);
+      const endMin = parseHHmmMinutes(l.endTime);
+      return { lesson: l, startMin, endMin };
+    })
+    .filter((x): x is { lesson: TimetableLesson; startMin: number; endMin: number } =>
+      x.startMin !== null && x.endMin !== null && x.endMin > x.startMin,
+    )
+    .sort((a, b) => a.startMin - b.startMin);
+
+  const WINDOW_MIN = 12 * 60 + 15; // 12:15
+  const WINDOW_MAX = 16 * 60 + 15; // 16:15
+
+  let freeGaps: Array<{ start: number; end: number }> = [{ start: WINDOW_MIN, end: WINDOW_MAX }];
+  for (const item of todayLessons) {
+    const busyStart = item.startMin - 15;
+    const busyEnd = item.endMin + 10;
+    const nextGaps: Array<{ start: number; end: number }> = [];
+    for (const gap of freeGaps) {
+      if (busyEnd <= gap.start || busyStart >= gap.end) {
+        nextGaps.push(gap);
+      } else {
+        if (busyStart > gap.start) {
+          nextGaps.push({ start: gap.start, end: busyStart });
+        }
+        if (busyEnd < gap.end) {
+          nextGaps.push({ start: busyEnd, end: gap.end });
+        }
+      }
+    }
+    freeGaps = nextGaps;
+  }
+
+  const usableGaps = freeGaps.filter((g) => g.end - g.start >= 22);
+  const latestSleepMin =
+    snapshot.morningCheckins[0]?.totalSleepMin ??
+    snapshot.sleepSessions[0]?.totalSleepMin ??
+    420;
+  const latestEnergy = snapshot.morningCheckins[0]?.morningEnergy ?? 3;
+
+  if (usableGaps.length === 0) {
+    return {
+      recommendedType: "skip",
+      windowStart: "12:30",
+      windowEnd: "12:30",
+      durationMin: 0,
+      reasonZh: "今天 12:15–16:15 课程比较紧凑，先不挤午睡，今晚早点开启泊岸更稳妥。",
+      reasonEn:
+        "Your 12:15–16:15 schedule is packed today—skip squeezing in a nap and start wind-down a little earlier tonight.",
+    };
+  }
+
+  // Prefer a gap that overlaps post-lunch 12:40+ with comfortable space, otherwise longest gap
+  const preferredGap =
+    usableGaps.find((g) => g.end - Math.max(g.start, 760) >= 26) ??
+    [...usableGaps].sort((a, b) => b.end - b.start - (a.end - a.start))[0];
+
+  const idealStart = preferredGap.end - Math.max(preferredGap.start, 760) >= 26
+    ? Math.max(preferredGap.start, 760)
+    : preferredGap.start;
+  const availableMin = preferredGap.end - idealStart;
+
+  const nextAfternoonClass = todayLessons.find((x) => x.startMin >= preferredGap.end);
+  const nextClassZh = nextAfternoonClass
+    ? `在 ${nextAfternoonClass.lesson.startTime}「${nextAfternoonClass.lesson.courseName}」前`
+    : "在午后课间空档里";
+  const nextClassEn = nextAfternoonClass
+    ? `before your ${nextAfternoonClass.lesson.startTime} ${nextAfternoonClass.lesson.courseName}`
+    : "during your open afternoon block";
+
+  if (
+    availableMin >= 95 &&
+    idealStart <= 14 * 60 + 15 &&
+    (latestSleepMin < 330 || (sleepDebtHours >= 7 && latestSleepMin < 400))
+  ) {
+    const startStr = formatMinToHHmm(idealStart);
+    const endStr = formatMinToHHmm(idealStart + 90);
+    return {
+      recommendedType: "full_90",
+      windowStart: startStr,
+      windowEnd: endStr,
+      durationMin: 90,
+      reasonZh: `昨晚睡眠偏短且本周累计少睡 ${sleepDebtHours}h，刚好${nextClassZh}有完整空档，睡满 1 个 90 分钟完整周期醒来更清醒。`,
+      reasonEn: `After a short night and ${sleepDebtHours}h weekly sleep debt, this open window ${nextClassEn} fits a full 90-min cycle without grogginess.`,
+    };
+  }
+
+  if (sleepDebtHours < 0.6 && latestSleepMin >= 450 && latestEnergy >= 4) {
+    const startStr = formatMinToHHmm(idealStart);
+    return {
+      recommendedType: "skip",
+      windowStart: startStr,
+      windowEnd: startStr,
+      durationMin: 0,
+      reasonZh: "近期睡眠储备充足，今天可不午睡（或仅闭目放松 10 分钟），把睡意完整留给今晚。",
+      reasonEn:
+        "Sleep reserves look steady today—skip a long nap (or rest your eyes for 10 min) so tonight's sleep drive stays strong.",
+    };
+  }
+
+  if (availableMin >= 26 && (sleepDebtHours >= 2 || latestSleepMin < 420 || latestEnergy <= 3)) {
+    const startStr = formatMinToHHmm(idealStart);
+    const endStr = formatMinToHHmm(idealStart + 26);
+    return {
+      recommendedType: "nasa_26",
+      windowStart: startStr,
+      windowEnd: endStr,
+      durationMin: 26,
+      reasonZh: `结合今日课表，${nextClassZh}建议小睡 26 分钟（${startStr}–${endStr}），既能显著恢复下午专注力又不会睡沉头晕。`,
+      reasonEn: `Anchored to your timetable ${nextClassEn}, a 26-min nap (${startStr}–${endStr}) boosts afternoon focus while avoiding grogginess.`,
+    };
+  }
+
+  const startStr = formatMinToHHmm(idealStart);
+  const endStr = formatMinToHHmm(idealStart + 20);
+  return {
+    recommendedType: "power_20",
+    windowStart: startStr,
+    windowEnd: endStr,
+    durationMin: 20,
+    reasonZh: `${nextClassZh}适合安排 20 分钟快充小睡（${startStr}–${endStr}），轻度回血同时不耽误夜晚入睡。`,
+    reasonEn: `A crisp 20-min power nap (${startStr}–${endStr}) ${nextClassEn} refreshes alertness without stealing tonight's sleep drive.`,
+  };
+}
+
+export function computeSleepCycleOptions(now = new Date()): SleepCycleOption[] {
+  const sleepOnsetMs = now.getTime() + 14 * 60 * 1000; // 14 min average fall-asleep latency
+  const specs: Array<{
+    cycles: 3 | 4 | 5 | 6;
+    tagZh: string;
+    tagEn: string;
+  }> = [
+    { cycles: 3, tagZh: "急救 3 周期 · 4.5h", tagEn: "Rescue 3 cycles · 4.5h" },
+    { cycles: 4, tagZh: "稳妥 4 周期 · 6.0h", tagEn: "Steady 4 cycles · 6.0h" },
+    { cycles: 5, tagZh: "完整 5 周期 · 7.5h", tagEn: "Full 5 cycles · 7.5h" },
+    { cycles: 6, tagZh: "深休 6 周期 · 9.0h", tagEn: "Deep 6 cycles · 9.0h" },
+  ];
+
+  return specs.map((spec) => {
+    const wakeDate = new Date(sleepOnsetMs + spec.cycles * 90 * 60 * 1000);
+    const { hour, minute } = getShanghaiHourMinute(wakeDate);
+    return {
+      cycles: spec.cycles,
+      sleepHours: Math.round(((spec.cycles * 90) / 60) * 10) / 10,
+      wakeHHmm: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
+      tagZh: spec.tagZh,
+      tagEn: spec.tagEn,
+    };
+  });
 }
 
 function formatHourRange(startHourFloat: number, endHourFloat: number): string {
@@ -758,6 +1033,15 @@ export function computeInsightsAnalytics(
     };
   }
 
+  const todayCaffeineLogs = getTodayCaffeineLogs(snapshot, now);
+  const caffeineImpact = computeCaffeineImpact(
+    energyCurve,
+    todayCaffeineLogs,
+    snapshot.profile.targetBedtime,
+  );
+  const napPlan = computeNapPlan(snapshot, sleepDebtHours, now);
+  const cycleOptions = computeSleepCycleOptions(now);
+
   return {
     energyCurve,
     energyWindows,
@@ -767,5 +1051,8 @@ export function computeInsightsAnalytics(
     causeAttribution,
     earlyClassComparison,
     wearableInsights,
+    caffeineImpact,
+    napPlan,
+    cycleOptions,
   };
 }

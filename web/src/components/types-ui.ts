@@ -1,4 +1,7 @@
 import type {
+  CaffeineImpactSummary,
+  CaffeineLogEntry,
+  CaffeinePresetKey,
   CauseAttributionSummary,
   DailyInsightPoint,
   DeadlineItem,
@@ -10,9 +13,11 @@ import type {
   InsightsAnalytics,
   Locale,
   MorningCheckinLog,
+  NapPlanSummary,
   NormalizedSleepSession,
   PilotMetricsSummary,
   RootCauseTag,
+  SleepCycleOption,
   ThemeMode,
   TimetableLesson,
   TomorrowClassAdvice,
@@ -235,6 +240,9 @@ export function formatDelayMinutesHuman(min: number | null, locale: Locale = "zh
 }
 
 export type {
+  CaffeineImpactSummary,
+  CaffeineLogEntry,
+  CaffeinePresetKey,
   CauseAttributionSummary,
   DailyInsightPoint,
   DeadlineItem,
@@ -246,9 +254,11 @@ export type {
   InsightsAnalytics,
   Locale,
   MorningCheckinLog,
+  NapPlanSummary,
   NormalizedSleepSession,
   PilotMetricsSummary,
   RootCauseTag,
+  SleepCycleOption,
   ThemeMode,
   TimetableLesson,
   TomorrowClassAdvice,

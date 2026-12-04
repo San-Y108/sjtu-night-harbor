@@ -2,7 +2,11 @@ import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { resolveRequestLocale } from "@/lib/i18n";
 import { getAmbientPeersCount, recordVisitorHeartbeat } from "@/lib/presence";
-import { computeInsightsAnalytics, resolveShutdownSleepDate } from "@/lib/sleep-metrics";
+import {
+  computeInsightsAnalytics,
+  getTodayCaffeineLogs,
+  resolveShutdownSleepDate,
+} from "@/lib/sleep-metrics";
 import { getSleepRepository, localizeSnapshotForLocale } from "@/lib/store";
 import type { ConcreteNextStepEntry, EveningShutdownLog, RootCauseTag } from "@/lib/types";
 import { attachVisitorCookie, resolveVisitorContext } from "@/lib/visitor";
@@ -120,8 +124,12 @@ export async function POST(request: NextRequest) {
     const locale = resolveRequestLocale(request, profile);
     const snapshot = localizeSnapshotForLocale(rawSnapshot, locale, now);
     const insights = computeInsightsAnalytics(snapshot, now, locale);
+    const caffeineLogs = getTodayCaffeineLogs(snapshot, now);
     return attachVisitorCookie(
-      NextResponse.json({ shutdown: saved, ambientPeersCount, insights }, { status: 201 }),
+      NextResponse.json(
+        { shutdown: saved, ambientPeersCount, insights, caffeineLogs },
+        { status: 201 },
+      ),
       visitor,
     );
   } catch (err) {

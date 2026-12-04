@@ -709,6 +709,73 @@ async function runTests(baseUrl) {
   assert.ok(zhPrefData.insights.dailySeries[0]?.weekdayLabel.startsWith("周"));
   console.log("✓ 11. Bilingual ZH/EN + Warm-Light/Dark persistence & localized insights verified");
 
+  // 12. Borbély Caffeine Half-Life, Smart Nap Plan & 90-Min Sleep Cycle Engine (/api/caffeine)
+  const cafGetRes = await fetch(`${baseUrl}/api/caffeine`);
+  assert.equal(cafGetRes.status, 200, "GET /api/caffeine should return 200");
+  const cafGetData = await cafGetRes.json();
+  assert.equal(cafGetData.todayLogs.length, 2, "Demo mode should seed 2 today caffeine logs");
+  assert.equal(cafGetData.caffeineImpact.todayTotalMg, 205, "Seeded caffeine total should be 140+65=205mg");
+  assert.ok(cafGetData.caffeineImpact.bedtimeResidualMg > 0, "Seeded caffeine should yield bedtimeResidualMg > 0");
+  assert.equal(cafGetData.caffeineImpact.adjustedEnergyCurve.length, 24, "adjustedEnergyCurve must have 24 points");
+  assert.ok(
+    ["power_20", "nasa_26", "full_90", "skip"].includes(cafGetData.insights.napPlan.recommendedType),
+    "napPlan should recommend a valid nap type",
+  );
+  assert.ok(cafGetData.insights.napPlan.reasonZh.length > 0 && cafGetData.insights.napPlan.reasonEn.length > 0);
+  assert.ok(cafGetData.insights.cycleOptions.length >= 3, "cycleOptions must contain >= 3 sleep cycle choices");
+  assert.ok(/^\d{2}:\d{2}$/.test(cafGetData.insights.cycleOptions[0].wakeHHmm), "cycleOptions must include HH:mm wake time");
+
+  const cafPostRes = await fetch(`${baseUrl}/api/caffeine`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ timeHHmm: "16:30", mg: 180, presetKey: "espresso" }),
+  });
+  assert.equal(cafPostRes.status, 201, "POST /api/caffeine should return 201");
+  const cafPostData = await cafPostRes.json();
+  assert.ok(cafPostData.entry.id.startsWith("caf_"));
+  assert.equal(cafPostData.caffeineImpact.todayTotalMg, 385);
+  assert.ok(
+    cafPostData.caffeineImpact.bedtimeResidualMg > cafGetData.caffeineImpact.bedtimeResidualMg,
+    "Adding 16:30 espresso must raise bedtimeResidualMg",
+  );
+  assert.equal(cafPostData.caffeineImpact.adjustedEnergyCurve.length, 24);
+  assert.ok(
+    cafPostData.caffeineImpact.adjustedEnergyCurve[22].energy >
+      cafPostData.insights.energyCurve[22].energy,
+    "Evening adjustedEnergyCurve[22] should reflect caffeine alerting boost",
+  );
+
+  const cafDelRes = await fetch(
+    `${baseUrl}/api/caffeine?id=${encodeURIComponent(cafPostData.entry.id)}`,
+    { method: "DELETE" },
+  );
+  assert.equal(cafDelRes.status, 200, "DELETE /api/caffeine should return 200");
+  const cafDelData = await cafDelRes.json();
+  assert.equal(cafDelData.ok, true);
+  assert.equal(cafDelData.caffeineImpact.todayTotalMg, 205, "Deleting entry must restore 205mg total");
+
+  // Verify clearDemoData removes demo_caf_* while preserving user-created caf_* logs
+  const cafUserRes = await fetch(`${baseUrl}/api/caffeine?uid=nh_caf_iso`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ timeHHmm: "11:00", mg: 140, presetKey: "americano" }),
+  });
+  assert.equal(cafUserRes.status, 201);
+  const clearCafDemoRes = await fetch(`${baseUrl}/api/demo?uid=nh_caf_iso`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "clear" }),
+  });
+  assert.equal(clearCafDemoRes.status, 200);
+  const clearCafDemoData = await clearCafDemoRes.json();
+  assert.equal(
+    clearCafDemoData.caffeineLogs.length,
+    1,
+    "Clearing demo data must wipe demo_caf_* while keeping user caffeine logs",
+  );
+  assert.ok(clearCafDemoData.caffeineLogs[0].id.startsWith("caf_"));
+  console.log("✓ 12. Borbély caffeine decay, smart nap plan, 90-min cycles & /api/caffeine CRUD verified");
+
   console.log("\nALL API INTEGRATION CHECKS PASSED!\n");
 }
 

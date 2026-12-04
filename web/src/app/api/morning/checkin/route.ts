@@ -10,6 +10,7 @@ import {
   generatePacingAdvice,
   getShanghaiDateStr,
   getShanghaiHourMinute,
+  getTodayCaffeineLogs,
 } from "@/lib/sleep-metrics";
 import { getSleepRepository, localizeSnapshotForLocale } from "@/lib/store";
 import type { MorningCheckinLog, RootCauseTag, WearableTier } from "@/lib/types";
@@ -76,6 +77,7 @@ export async function GET(request: NextRequest) {
 
   const ambientPeersCount = await recordVisitorHeartbeat(visitor.userId, now);
   const insights = computeInsightsAnalytics(snapshot, now, locale);
+  const caffeineLogs = getTodayCaffeineLogs(snapshot, now);
 
   return attachVisitorCookie(
     NextResponse.json({
@@ -86,6 +88,7 @@ export async function GET(request: NextRequest) {
       prefill,
       summary: computePilotMetricsSummary(snapshot),
       insights,
+      caffeineLogs,
       ambientPeersCount,
     }),
     visitor,
@@ -202,6 +205,7 @@ export async function POST(request: NextRequest) {
     const rawSnapshot = await repo.getSnapshot();
     const snapshot = localizeSnapshotForLocale(rawSnapshot, locale, now);
     const insights = computeInsightsAnalytics(snapshot, now, locale);
+    const caffeineLogs = getTodayCaffeineLogs(snapshot, now);
 
     return attachVisitorCookie(
       NextResponse.json(
@@ -209,6 +213,7 @@ export async function POST(request: NextRequest) {
           checkin: saved,
           summary: computePilotMetricsSummary(snapshot),
           insights,
+          caffeineLogs,
         },
         { status: 201 },
       ),

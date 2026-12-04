@@ -7,6 +7,7 @@ import {
   computePilotMetricsSummary,
   getShanghaiDateStr,
   getShanghaiHourMinute,
+  getTodayCaffeineLogs,
 } from "@/lib/sleep-metrics";
 import { getSleepRepository } from "@/lib/store";
 import type { WearableTier } from "@/lib/types";
@@ -85,6 +86,7 @@ export async function POST(request: NextRequest) {
 
     const summary = computePilotMetricsSummary(snapshot);
     const insights = computeInsightsAnalytics(snapshot, now, locale);
+    const caffeineLogs = getTodayCaffeineLogs(snapshot, now);
     const ambientPeersCount = await recordVisitorHeartbeat(visitor.userId, now);
 
     return attachVisitorCookie(
@@ -99,6 +101,7 @@ export async function POST(request: NextRequest) {
         prefill,
         summary,
         insights,
+        caffeineLogs,
         tomorrowClassAdvice,
         delaStatus,
         ambientPeersCount,

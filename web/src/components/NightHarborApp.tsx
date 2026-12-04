@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { BarChart3, Compass, Moon, SlidersHorizontal, Sparkles, Sun } from "lucide-react";
 import type {
+  CaffeineLogEntry,
+  CaffeinePresetKey,
   DeadlineItem,
   DelaStatusResponse,
   EveningShutdownLog,
@@ -15,7 +17,12 @@ import type {
   ThemeMode,
   UserProfile,
 } from "@/lib/types";
-import { MeTimeSheet, MorningSheet, RecoverySheet } from "./ActionSheets";
+import {
+  CaffeineSheet,
+  MeTimeSheet,
+  MorningSheet,
+  RecoverySheet,
+} from "./ActionSheets";
 import { BrowserGates } from "./BrowserGates";
 import { ConnectView } from "./ConnectView";
 import { InsightsView } from "./InsightsView";
@@ -34,6 +41,7 @@ export interface NightHarborAppProps {
   initialSummary: PilotMetricsSummary;
   initialInsights: InsightsAnalytics;
   initialDelaStatus: DelaStatusResponse;
+  initialCaffeineLogs?: CaffeineLogEntry[];
   serverNowIso: string;
   isCloudDeploy: boolean;
   ambientPeersCount: number;
@@ -56,6 +64,7 @@ export function NightHarborApp({
   initialSummary,
   initialInsights,
   initialDelaStatus,
+  initialCaffeineLogs,
   serverNowIso,
   isCloudDeploy,
   ambientPeersCount: initialPeersCount,
@@ -69,6 +78,9 @@ export function NightHarborApp({
 
   const [profile, setProfile] = useState<UserProfile>(initialProfile);
   const [deadlines, setDeadlines] = useState<DeadlineItem[]>(initialDeadlines);
+  const [caffeineLogs, setCaffeineLogs] = useState<CaffeineLogEntry[]>(
+    initialCaffeineLogs ?? [],
+  );
   const [latestSession, setLatestSession] =
     useState<NormalizedSleepSession | null>(initialLatestSession);
   const [, setLatestShutdown] = useState<EveningShutdownLog | null>(
@@ -93,6 +105,7 @@ export function NightHarborApp({
   const [ddlSheetOpen, setDdlSheetOpen] = useState(false);
   const [morningSheetOpen, setMorningSheetOpen] = useState(false);
   const [recoverySheetOpen, setRecoverySheetOpen] = useState(false);
+  const [caffeineSheetOpen, setCaffeineSheetOpen] = useState(false);
 
   const [manualPilotControls, setManualPilotControls] = useState(false);
   const pilotFromQuery = useSyncExternalStore(
@@ -120,7 +133,6 @@ export function NightHarborApp({
 
   const serverNowMs = Date.parse(serverNowIso) || 0;
 
-  // Sync theme to <html> root cleanly
   useEffect(() => {
     if (typeof document !== "undefined") {
       document.documentElement.dataset.theme = theme;
@@ -161,10 +173,11 @@ export function NightHarborApp({
   const refreshState = useCallback(async (overrideLocale?: Locale) => {
     const locQuery = overrideLocale ? `?locale=${overrideLocale}` : "";
     try {
-      const [morningRes, delaRes, profileRes] = await Promise.all([
+      const [morningRes, delaRes, profileRes, cafRes] = await Promise.all([
         fetch(`/api/morning/checkin${locQuery}`, { cache: "no-store" }),
         fetch(`/api/dela/status${locQuery}`, { cache: "no-store" }),
         fetch(`/api/profile${locQuery}`, { cache: "no-store" }),
+        fetch(`/api/caffeine${locQuery}`, { cache: "no-store" }),
       ]);
       if (morningRes.ok) {
         const data = await morningRes.json();
@@ -174,6 +187,7 @@ export function NightHarborApp({
         if (data.prefill) setPrefill(data.prefill);
         if (data.summary) setSummary(data.summary);
         if (data.insights) setInsights(data.insights);
+        if (Array.isArray(data.caffeineLogs)) setCaffeineLogs(data.caffeineLogs);
         if (typeof data.ambientPeersCount === "number") {
           setAmbientPeersCount(data.ambientPeersCount);
         }
@@ -186,14 +200,57 @@ export function NightHarborApp({
         const pData = await profileRes.json();
         if (pData.profile) setProfile(pData.profile);
         if (pData.insights) setInsights(pData.insights);
+        if (Array.isArray(pData.caffeineLogs)) setCaffeineLogs(pData.caffeineLogs);
         if (typeof pData.ambientPeersCount === "number") {
           setAmbientPeersCount(pData.ambientPeersCount);
         }
+      }
+      if (cafRes.ok) {
+        const cData = await cafRes.json();
+        if (Array.isArray(cData.todayLogs)) setCaffeineLogs(cData.todayLogs);
+        if (cData.insights) setInsights(cData.insights);
       }
     } catch {
       // silent offline fallback
     }
   }, []);
+
+  const handleAddCaffeine = async (payload: {
+    timeHHmm: string;
+    mg: number;
+    presetKey: CaffeinePresetKey;
+    labelZh: string;
+    labelEn: string;
+  }) => {
+    const res = await fetch("/api/caffeine", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      if (Array.isArray(data.todayLogs)) setCaffeineLogs(data.todayLogs);
+      if (data.insights) setInsights(data.insights);
+      showToast(
+        t(
+          locale,
+          `已记下 ${payload.timeHHmm} ${payload.labelZh} (${payload.mg}mg)`,
+          `Logged ${payload.labelEn} (${payload.mg}mg) at ${payload.timeHHmm}`,
+        ),
+      );
+    }
+  };
+
+  const handleDeleteCaffeine = async (id: string) => {
+    const res = await fetch(`/api/caffeine?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    const data = await res.json();
+    if (res.ok) {
+      if (Array.isArray(data.todayLogs)) setCaffeineLogs(data.todayLogs);
+      if (data.insights) setInsights(data.insights);
+    }
+  };
 
   const handleToggleTheme = async () => {
     const nextTheme: ThemeMode = theme === "dark" ? "warm-light" : "dark";
@@ -231,6 +288,7 @@ export function NightHarborApp({
         if (data.deadlines) setDeadlines(data.deadlines);
         if (data.insights) setInsights(data.insights);
         if (data.delaStatus) setDelaStatus(data.delaStatus);
+        if (Array.isArray(data.caffeineLogs)) setCaffeineLogs(data.caffeineLogs);
       }
       await refreshState(nextLocale);
     } catch {
@@ -250,6 +308,7 @@ export function NightHarborApp({
       if (!res.ok) throw new Error(data.error || "Failed");
       if (data.profile) setProfile(data.profile);
       if (data.deadlines) setDeadlines(data.deadlines);
+      if (Array.isArray(data.caffeineLogs)) setCaffeineLogs(data.caffeineLogs);
       if (data.todayCheckin !== undefined) setTodayCheckin(data.todayCheckin);
       if (data.latestSession !== undefined) setLatestSession(data.latestSession);
       if (data.latestShutdown !== undefined) setLatestShutdown(data.latestShutdown);
@@ -392,7 +451,6 @@ export function NightHarborApp({
               </button>
             )}
 
-            {/* Theme Switcher Pill */}
             <button
               type="button"
               onClick={handleToggleTheme}
@@ -412,7 +470,6 @@ export function NightHarborApp({
               )}
             </button>
 
-            {/* Language Switcher Pill */}
             <button
               type="button"
               onClick={handleToggleLocale}
@@ -422,7 +479,6 @@ export function NightHarborApp({
               {locale === "zh" ? "中 / EN" : "EN / 中"}
             </button>
 
-            {/* Quick Late-Night Calm Moon */}
             <button
               type="button"
               aria-label={t(locale, "进入深夜护航", "Open Late-Night Calm")}
@@ -457,6 +513,7 @@ export function NightHarborApp({
                   profile={profile}
                   deadlines={deadlines}
                   insights={insights}
+                  caffeineLogs={caffeineLogs}
                   tomorrowClassAdvice={delaStatus.tomorrowClassAdvice}
                   todayCheckin={todayCheckin}
                   ambientPeersCount={ambientPeersCount}
@@ -470,6 +527,7 @@ export function NightHarborApp({
                   onOpenDdlSheet={() => setDdlSheetOpen(true)}
                   onOpenMorningSheet={() => setMorningSheetOpen(true)}
                   onOpenRecoverySheet={() => setRecoverySheetOpen(true)}
+                  onOpenCaffeineSheet={() => setCaffeineSheetOpen(true)}
                 />
               )}
 
@@ -654,11 +712,25 @@ export function NightHarborApp({
         locale={locale}
         profile={profile}
         serverNowIso={serverNowIso}
+        cycleOptions={insights.cycleOptions}
+        tomorrowClassAdvice={delaStatus.tomorrowClassAdvice}
         onSaved={(log, msg) => {
           setLatestShutdown(log);
           showToast(msg);
           refreshState();
         }}
+      />
+
+      <CaffeineSheet
+        open={caffeineSheetOpen}
+        onClose={() => setCaffeineSheetOpen(false)}
+        locale={locale}
+        serverNowIso={serverNowIso}
+        targetBedtime={profile.targetBedtime}
+        caffeineLogs={caffeineLogs}
+        caffeineImpact={insights.caffeineImpact}
+        onAddCaffeine={handleAddCaffeine}
+        onDeleteCaffeine={handleDeleteCaffeine}
       />
     </div>
   );

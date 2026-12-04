@@ -1,6 +1,7 @@
 import { tChoice } from "./i18n";
 import { generatePacingAdvice, getShanghaiDateStr, getShanghaiHourMinute } from "./sleep-metrics";
 import type {
+  CaffeineLogEntry,
   DeadlineItem,
   EveningShutdownLog,
   Locale,
@@ -16,6 +17,7 @@ export interface Sjtu7DayShowcaseDataset {
   sleepSessions: NormalizedSleepSession[];
   eveningShutdowns: EveningShutdownLog[];
   morningCheckins: MorningCheckinLog[];
+  caffeineLogs: CaffeineLogEntry[];
   morning8amDays: number[];
 }
 
@@ -383,12 +385,37 @@ export function buildSjtu7DayShowcase(
     });
   }
 
+  const todayStr = getShanghaiDateStr(now);
+  const caffeineLogs: CaffeineLogEntry[] = [
+    {
+      id: "demo_caf_americano",
+      date: todayStr,
+      timeHHmm: "10:15",
+      mg: 140,
+      presetKey: "americano",
+      labelZh: "美式咖啡",
+      labelEn: "Americano",
+      createdAt: buildShanghaiIso(todayStr, "10:15"),
+    },
+    {
+      id: "demo_caf_milk_tea",
+      date: todayStr,
+      timeHHmm: "15:30",
+      mg: 65,
+      presetKey: "milk_tea",
+      labelZh: "霸王茶姬 / 奶茶",
+      labelEn: "Milk Tea",
+      createdAt: buildShanghaiIso(todayStr, "15:30"),
+    },
+  ];
+
   return {
     deadlines,
     timetableLessons,
     sleepSessions: sleepSessions.sort((a, b) => b.sleepDate.localeCompare(a.sleepDate)),
     eveningShutdowns: eveningShutdowns.sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     morningCheckins: morningCheckins.sort((a, b) => b.sleepDate.localeCompare(a.sleepDate)),
+    caffeineLogs,
     morning8amDays,
   };
 }

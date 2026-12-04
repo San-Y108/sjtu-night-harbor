@@ -4,6 +4,7 @@ import path from "node:path";
 import { buildSjtu7DayShowcase } from "./demo-seed";
 import { getShanghaiDateStr } from "./sleep-metrics";
 import type {
+  CaffeineLogEntry,
   DeadlineItem,
   EveningShutdownLog,
   Locale,
@@ -48,6 +49,9 @@ export interface SleepRepository {
   listEveningShutdowns(): Promise<EveningShutdownLog[]>;
   upsertMorningCheckin(log: MorningCheckinLog): Promise<MorningCheckinLog>;
   listMorningCheckins(): Promise<MorningCheckinLog[]>;
+  listCaffeineLogs(dateStr?: string): Promise<CaffeineLogEntry[]>;
+  addCaffeineLog(entry: CaffeineLogEntry): Promise<CaffeineLogEntry>;
+  deleteCaffeineLog(id: string): Promise<boolean>;
 }
 
 interface SnapshotPersistenceAdapter {
@@ -101,6 +105,7 @@ export function createInitialSnapshot(
     sleepSessions: showcase.sleepSessions,
     eveningShutdowns: showcase.eveningShutdowns,
     morningCheckins: showcase.morningCheckins,
+    caffeineLogs: showcase.caffeineLogs,
   };
 }
 
@@ -112,6 +117,7 @@ function stripDemoRecords(snap: SleepStoreSnapshot): SleepStoreSnapshot {
     sleepSessions: snap.sleepSessions.filter((s) => !s.id.startsWith("demo_slp_")),
     eveningShutdowns: snap.eveningShutdowns.filter((s) => !s.id.startsWith("demo_shd_")),
     morningCheckins: snap.morningCheckins.filter((c) => !c.id.startsWith("demo_chk_")),
+    caffeineLogs: (snap.caffeineLogs ?? []).filter((c) => !c.id.startsWith("demo_")),
   };
 }
 
@@ -119,11 +125,15 @@ function mergeShowcaseIntoSnapshot(
   baseSnap: SleepStoreSnapshot,
   locale: Locale,
   now = new Date(),
+  options?: { restoreDemoCaffeine?: boolean },
 ): SleepStoreSnapshot {
   const prevDemoById = new Map<string, DeadlineItem>();
   for (const d of baseSnap.deadlines) {
     if (d.source === "canvas_demo") prevDemoById.set(d.id, d);
   }
+  const existingDemoCaffeine = (baseSnap.caffeineLogs ?? []).filter((c) =>
+    c.id.startsWith("demo_"),
+  );
 
   const cleaned = stripDemoRecords(baseSnap);
   const showcase = buildSjtu7DayShowcase(now, locale);
@@ -165,6 +175,14 @@ function mergeShowcaseIntoSnapshot(
     ...showcase.morningCheckins.filter((c) => !realCheckinDates.has(c.sleepDate)),
   ].sort((a, b) => b.sleepDate.localeCompare(a.sleepDate));
 
+  const realCaffeine = cleaned.caffeineLogs ?? [];
+  const demoCaffeineToKeep = options?.restoreDemoCaffeine
+    ? showcase.caffeineLogs
+    : existingDemoCaffeine;
+  const mergedCaffeine = [...realCaffeine, ...demoCaffeineToKeep].sort((a, b) =>
+    a.date === b.date ? a.timeHHmm.localeCompare(b.timeHHmm) : b.date.localeCompare(a.date),
+  );
+
   const hasRealLessons = cleaned.timetableLessons.length > 0;
   const mergedLessons = hasRealLessons ? cleaned.timetableLessons : showcase.timetableLessons;
 
@@ -180,6 +198,7 @@ function mergeShowcaseIntoSnapshot(
     sleepSessions: mergedSessions,
     eveningShutdowns: mergedShutdowns,
     morningCheckins: mergedCheckins,
+    caffeineLogs: mergedCaffeine,
   };
 }
 
@@ -212,6 +231,7 @@ function normalizeLoadedSnapshot(
     sleepSessions: parsed.sleepSessions ?? [],
     eveningShutdowns: parsed.eveningShutdowns ?? [],
     morningCheckins: parsed.morningCheckins ?? [],
+    caffeineLogs: parsed.caffeineLogs ?? [],
   };
 }
 
@@ -489,7 +509,9 @@ class AdapterSleepRepository implements SleepRepository {
     return this.runSerialized(async (snap) => {
       const effectiveLocale: Locale =
         locale ?? (snap.profile.locale === "en" ? "en" : "zh");
-      const nextSnap = mergeShowcaseIntoSnapshot(snap, effectiveLocale, new Date());
+      const nextSnap = mergeShowcaseIntoSnapshot(snap, effectiveLocale, new Date(), {
+        restoreDemoCaffeine: true,
+      });
       return { next: nextSnap, result: nextSnap };
     });
   }
@@ -574,6 +596,42 @@ class AdapterSleepRepository implements SleepRepository {
   async listMorningCheckins(): Promise<MorningCheckinLog[]> {
     const snap = await this.ensureLoaded();
     return [...snap.morningCheckins].sort((a, b) => b.sleepDate.localeCompare(a.sleepDate));
+  }
+
+  async listCaffeineLogs(dateStr?: string): Promise<CaffeineLogEntry[]> {
+    const snap = await this.ensureLoaded();
+    const list = snap.caffeineLogs ?? [];
+    const filtered = dateStr ? list.filter((c) => c.date === dateStr) : list;
+    return [...filtered].sort((a, b) =>
+      a.date === b.date ? a.timeHHmm.localeCompare(b.timeHHmm) : b.date.localeCompare(a.date),
+    );
+  }
+
+  async addCaffeineLog(entry: CaffeineLogEntry): Promise<CaffeineLogEntry> {
+    return this.runSerialized(async (snap) => {
+      const current = snap.caffeineLogs ?? [];
+      const nextLogs = [...current, entry].sort((a, b) =>
+        a.date === b.date ? a.timeHHmm.localeCompare(b.timeHHmm) : b.date.localeCompare(a.date),
+      );
+      return {
+        next: { ...snap, caffeineLogs: nextLogs },
+        result: entry,
+      };
+    });
+  }
+
+  async deleteCaffeineLog(id: string): Promise<boolean> {
+    return this.runSerialized(async (snap) => {
+      const current = snap.caffeineLogs ?? [];
+      const nextLogs = current.filter((c) => c.id !== id);
+      if (nextLogs.length === current.length) {
+        return { result: false };
+      }
+      return {
+        next: { ...snap, caffeineLogs: nextLogs },
+        result: true,
+      };
+    });
   }
 }
 

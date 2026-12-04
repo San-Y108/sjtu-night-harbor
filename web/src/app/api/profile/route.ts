@@ -9,7 +9,11 @@ import {
   resolveRequestTheme,
 } from "@/lib/i18n";
 import { recordVisitorHeartbeat } from "@/lib/presence";
-import { computeInsightsAnalytics, computePilotMetricsSummary } from "@/lib/sleep-metrics";
+import {
+  computeInsightsAnalytics,
+  computePilotMetricsSummary,
+  getTodayCaffeineLogs,
+} from "@/lib/sleep-metrics";
 import { getSleepRepository, localizeSnapshotForLocale } from "@/lib/store";
 import type { FrictionHelperId, PilotPhase, UserProfile } from "@/lib/types";
 import { attachVisitorCookie, resolveVisitorContext } from "@/lib/visitor";
@@ -39,13 +43,16 @@ export async function GET(request: NextRequest) {
       ? computeTomorrowClassAdvice(snapshot.timetableLessons, profile, new Date(), locale)
       : delaStatus.tomorrowClassAdvice;
   const ambientPeersCount = await recordVisitorHeartbeat(visitor.userId);
-  const insights = computeInsightsAnalytics(snapshot, new Date(), locale);
+  const now = new Date();
+  const insights = computeInsightsAnalytics(snapshot, now, locale);
+  const caffeineLogs = getTodayCaffeineLogs(snapshot, now);
 
   return attachVisitorCookie(
     NextResponse.json({
       profile,
       summary,
       insights,
+      caffeineLogs,
       tomorrowClassAdvice,
       delaStatus,
       ambientPeersCount,
@@ -112,14 +119,16 @@ export async function POST(request: NextRequest) {
     const snapshot = await repo.getSnapshot();
     const effectiveLocale = patch.locale ?? resolveRequestLocale(request, profile);
     const localizedSnapshot = localizeSnapshotForLocale(snapshot, effectiveLocale);
-    const insights = computeInsightsAnalytics(localizedSnapshot, new Date(), effectiveLocale);
-    const delaStatus = buildDelaStatus(localizedSnapshot, new Date(), effectiveLocale);
+    const now = new Date();
+    const insights = computeInsightsAnalytics(localizedSnapshot, now, effectiveLocale);
+    const caffeineLogs = getTodayCaffeineLogs(localizedSnapshot, now);
+    const delaStatus = buildDelaStatus(localizedSnapshot, now, effectiveLocale);
     const tomorrowClassAdvice =
       localizedSnapshot.timetableLessons.length > 0
         ? computeTomorrowClassAdvice(
             localizedSnapshot.timetableLessons,
             profile,
-            new Date(),
+            now,
             effectiveLocale,
           )
         : delaStatus.tomorrowClassAdvice;
@@ -128,6 +137,7 @@ export async function POST(request: NextRequest) {
       profile,
       deadlines: localizedSnapshot.deadlines,
       insights,
+      caffeineLogs,
       delaStatus,
       tomorrowClassAdvice,
     });

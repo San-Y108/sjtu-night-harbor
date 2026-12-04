@@ -12,6 +12,7 @@ import { CauseBreakdownCard } from "./CauseBreakdownCard";
 import { EarlyClassComparisonCard } from "./EarlyClassComparisonCard";
 import { SleepDebtChart } from "./SleepDebtChart";
 import { WearableStageCard } from "./WearableStageCard";
+import { WhatIfSimulatorCard } from "./WhatIfSimulatorCard";
 import { formatDelayMinutesHuman, t } from "./types-ui";
 
 interface InsightsViewProps {
@@ -98,8 +99,10 @@ export function InsightsView({
         </div>
       </div>
 
-      {/* 2-Column Bento Charts */}
+      {/* 2-Column Bento Charts + What-If Simulator */}
       <div className="grid gap-5 lg:grid-cols-2">
+        <WhatIfSimulatorCard profile={profile} locale={locale} />
+
         <SleepDebtChart
           dailySeries={insights.dailySeries}
           sleepDebtHours={insights.sleepDebtHours}

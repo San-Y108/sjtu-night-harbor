@@ -1,7 +1,8 @@
 "use client";
 
-import { Anchor, ArrowUpRight, Clock, MoonStar, Sun } from "lucide-react";
+import { Anchor, ArrowUpRight, Clock, Coffee, MoonStar, Sun } from "lucide-react";
 import type {
+  CaffeineLogEntry,
   DeadlineItem,
   InsightsAnalytics,
   Locale,
@@ -21,6 +22,7 @@ interface TodayViewProps {
   profile: UserProfile;
   deadlines: DeadlineItem[];
   insights: InsightsAnalytics;
+  caffeineLogs: CaffeineLogEntry[];
   tomorrowClassAdvice: TomorrowClassAdvice | null;
   todayCheckin: MorningCheckinLog | null;
   ambientPeersCount: number;
@@ -34,12 +36,14 @@ interface TodayViewProps {
   onOpenDdlSheet: () => void;
   onOpenMorningSheet: () => void;
   onOpenRecoverySheet: () => void;
+  onOpenCaffeineSheet: () => void;
 }
 
 export function TodayView({
   profile,
   deadlines,
   insights,
+  caffeineLogs,
   tomorrowClassAdvice,
   todayCheckin,
   ambientPeersCount,
@@ -53,6 +57,7 @@ export function TodayView({
   onOpenDdlSheet,
   onOpenMorningSheet,
   onOpenRecoverySheet,
+  onOpenCaffeineSheet,
 }: TodayViewProps) {
   const actionableDdls = deadlines.filter(isOpenActionableDeadline);
   const nearestDdl = actionableDdls[0] ?? null;
@@ -77,9 +82,19 @@ export function TodayView({
           "The night is quiet—give yourself permission to pause",
         );
 
+  const napPlan = insights.napPlan;
+  const napBadgeText =
+    napPlan.recommendedType === "skip"
+      ? t(locale, "今日状态不错 · 可免小睡", "No nap needed today")
+      : t(
+          locale,
+          `午休窗口 ${napPlan.windowStart}–${napPlan.windowEnd} · 建议 ${napPlan.durationMin} 分钟小睡`,
+          `Nap ${napPlan.windowStart}–${napPlan.windowEnd} · ${napPlan.durationMin}m`,
+        );
+
   return (
     <div className="space-y-5 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6 lg:space-y-0">
-      {/* Left 7 Cols: Rise x Oura Hero Energy Curve + 3-Tile Status Strip */}
+      {/* Left 7 Cols: Rise x Oura Hero Energy Curve + Smart Nap/Caffeine Strip + 3-Tile Strip */}
       <div className="space-y-4 lg:col-span-7">
         <EnergyCurveHero
           insights={insights}
@@ -87,7 +102,38 @@ export function TodayView({
           targetBedtime={profile.targetBedtime}
           serverNowIso={serverNowIso}
           locale={locale}
+          hasCaffeineLogs={caffeineLogs.length > 0 || insights.caffeineImpact.todayTotalMg > 0}
         />
+
+        {/* Smart Nap & Quick Caffeine Strip */}
+        <div
+          style={{ boxShadow: "var(--card-shadow)" }}
+          className="flex flex-wrap items-center justify-between gap-2.5 rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3 text-xs"
+        >
+          <div className="min-w-0 flex-1">
+            <div className="font-medium text-[var(--accent-sage)]">{napBadgeText}</div>
+            <p className="mt-0.5 truncate text-[11px] text-[var(--text-secondary)]">
+              {locale === "en" ? napPlan.reasonEn : napPlan.reasonZh}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenCaffeineSheet}
+            className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent-amber-soft)] px-3.5 text-[11px] font-medium text-[var(--accent-amber)] transition-opacity hover:opacity-85"
+          >
+            <Coffee className="h-3.5 w-3.5" />
+            <span>
+              {caffeineLogs.length > 0
+                ? t(
+                    locale,
+                    `咖啡因 ${insights.caffeineImpact.todayTotalMg}mg`,
+                    `Caffeine ${insights.caffeineImpact.todayTotalMg}mg`,
+                  )
+                : t(locale, "记一杯咖啡/奶茶", "+ Log Caffeine")}
+            </span>
+          </button>
+        </div>
 
         {/* 3-Tile Matte Status Strip */}
         <div className="grid grid-cols-3 gap-2.5">

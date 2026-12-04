@@ -5,22 +5,29 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Bookmark,
   Check,
+  Coffee,
   Moon,
   Pause,
   Play,
   Plus,
   RotateCcw,
   Shield,
+  Trash2,
   Volume2,
   VolumeX,
   X,
 } from "lucide-react";
 import type {
+  CaffeineImpactSummary,
+  CaffeineLogEntry,
+  CaffeinePresetKey,
   EveningShutdownLog,
   Locale,
   MorningCheckinLog,
   NormalizedSleepSession,
   RootCauseTag,
+  SleepCycleOption,
+  TomorrowClassAdvice,
   UserProfile,
 } from "@/lib/types";
 import { PeacefulnessSlider } from "./ui/EnergyWave";
@@ -489,14 +496,21 @@ export function MorningSheet({
   );
 }
 
-/* 3. Late-Night Breathing Orb & Brain Dump Sheet */
+/* 3. Late-Night Breathing Orb + 90-Min Sleep Cycle Calculator Sheet */
 interface RecoverySheetProps {
   open: boolean;
   onClose: () => void;
   locale: Locale;
   profile: UserProfile;
   serverNowIso: string;
+  cycleOptions: SleepCycleOption[];
+  tomorrowClassAdvice: TomorrowClassAdvice | null;
   onSaved: (log: EveningShutdownLog, msg: string) => void;
+}
+
+function hhmmToMin(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return ((h || 0) * 60 + (m || 0) + 1440) % 1440;
 }
 
 export function RecoverySheet({
@@ -505,6 +519,8 @@ export function RecoverySheet({
   locale,
   profile,
   serverNowIso,
+  cycleOptions,
+  tomorrowClassAdvice,
   onSaved,
 }: RecoverySheetProps) {
   const prefersReducedMotion = useReducedMotion();
@@ -537,6 +553,24 @@ export function RecoverySheet({
     profile.wakeTimeTarget,
   );
   const breath = breathPhases[breathIdx];
+
+  // Pick the cycle option that finishes safely before tomorrow's first class (e.g. 25m buffer)
+  const firstClassMin = tomorrowClassAdvice?.firstClass
+    ? hhmmToMin(tomorrowClassAdvice.firstClass.startTime)
+    : null;
+  const recommendedCycleCount = (() => {
+    if (!cycleOptions || cycleOptions.length === 0) return null;
+    if (firstClassMin !== null) {
+      const safeChoices = cycleOptions.filter(
+        (c) => hhmmToMin(c.wakeHHmm) <= firstClassMin - 25,
+      );
+      if (safeChoices.length > 0) {
+        return safeChoices[safeChoices.length - 1].cycles;
+      }
+      return cycleOptions[0].cycles;
+    }
+    return cycleOptions.find((c) => c.cycles === 5)?.cycles ?? cycleOptions[0].cycles;
+  })();
 
   const handleCommit = async () => {
     setSaving(true);
@@ -601,8 +635,8 @@ export function RecoverySheet({
         </button>
       </div>
 
-      <div className="mt-4 flex flex-col items-center text-center">
-        <div className="relative flex h-36 w-36 items-center justify-center">
+      <div className="mt-3 flex flex-col items-center text-center">
+        <div className="relative flex h-32 w-32 items-center justify-center">
           <motion.div
             animate={
               prefersReducedMotion
@@ -616,7 +650,7 @@ export function RecoverySheet({
           <motion.div
             animate={prefersReducedMotion ? undefined : { scale: breath.scale }}
             transition={{ duration: 1.8, ease: "easeInOut" }}
-            className="relative flex h-24 w-24 flex-col items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)]"
+            className="relative flex h-22 w-22 flex-col items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)]"
           >
             <Moon className="h-5 w-5 text-[var(--accent-amber)]" />
             <span className="mt-1 text-[11px] font-medium text-[var(--text-primary)]">
@@ -625,7 +659,7 @@ export function RecoverySheet({
           </motion.div>
         </div>
 
-        <h2 className="font-sanctuary mt-3 text-lg font-semibold text-[var(--text-primary)]">
+        <h2 className="font-sanctuary mt-2 text-lg font-semibold text-[var(--text-primary)]">
           {t(
             locale,
             `不管几点停下来，剩下的 ${remainingHours} 小时都值得护好`,
@@ -636,6 +670,55 @@ export function RecoverySheet({
           {t(locale, "不责怪自己，今天到此为止。", "No guilt—let today rest here.")}
         </p>
       </div>
+
+      {/* 90-Min Sleep Cycle Wake-Time Pills */}
+      {cycleOptions && cycleOptions.length > 0 && (
+        <div className="mt-4 space-y-2">
+          <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
+            <span>
+              {t(locale, "现在闭眼 · 整周期醒来参考", "If asleep soon · 90m cycle wake targets")}
+            </span>
+            {tomorrowClassAdvice?.firstClass && (
+              <span className="text-[var(--accent-amber)]">
+                {t(
+                  locale,
+                  `避开明早 ${tomorrowClassAdvice.firstClass.startTime} 首课`,
+                  `Fits before ${tomorrowClassAdvice.firstClass.startTime} class`,
+                )}
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {cycleOptions.map((opt) => {
+              const isRec = opt.cycles === recommendedCycleCount;
+              return (
+                <div
+                  key={opt.cycles}
+                  className={`rounded-2xl px-3 py-2 text-xs ${
+                    isRec
+                      ? "bg-[var(--accent-sage-soft)] ring-1 ring-[var(--accent-sage)]/40"
+                      : "bg-[var(--bg-subtle)]"
+                  }`}
+                >
+                  <div className="flex items-center justify-between font-medium tabular-nums text-[var(--text-primary)]">
+                    <span>
+                      {opt.wakeHHmm} {t(locale, "醒", "wake")}
+                    </span>
+                    {isRec && (
+                      <span className="text-[10px] text-[var(--accent-sage)]">
+                        {t(locale, "顺手推荐", "Best fit")}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                    {locale === "en" ? opt.tagEn : opt.tagZh}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <textarea
         rows={2}
@@ -662,6 +745,176 @@ export function RecoverySheet({
             : t(locale, "放下手机，现在去睡", "Put Phone Down & Sleep")}
         </span>
       </button>
+    </SheetShell>
+  );
+}
+
+/* 4. Quick Caffeine Logger Sheet */
+interface CaffeineSheetProps {
+  open: boolean;
+  onClose: () => void;
+  locale: Locale;
+  serverNowIso: string;
+  targetBedtime: string;
+  caffeineLogs: CaffeineLogEntry[];
+  caffeineImpact: CaffeineImpactSummary;
+  onAddCaffeine: (payload: {
+    timeHHmm: string;
+    mg: number;
+    presetKey: CaffeinePresetKey;
+    labelZh: string;
+    labelEn: string;
+  }) => Promise<void>;
+  onDeleteCaffeine: (id: string) => Promise<void>;
+}
+
+const CAFFEINE_PRESETS: Array<{
+  key: CaffeinePresetKey;
+  mg: number;
+  labelZh: string;
+  labelEn: string;
+}> = [
+  { key: "americano", mg: 140, labelZh: "美式咖啡", labelEn: "Americano" },
+  { key: "milk_tea", mg: 65, labelZh: "霸王茶姬 / 奶茶", labelEn: "Milk Tea" },
+  { key: "espresso", mg: 180, labelZh: "意式浓缩", labelEn: "Espresso" },
+  { key: "matcha", mg: 50, labelZh: "抹茶拿铁", labelEn: "Matcha Latte" },
+];
+
+export function CaffeineSheet({
+  open,
+  onClose,
+  locale,
+  serverNowIso,
+  targetBedtime,
+  caffeineLogs,
+  caffeineImpact,
+  onAddCaffeine,
+  onDeleteCaffeine,
+}: CaffeineSheetProps) {
+  const defaultHHmm = getShanghaiPartsFromIso(serverNowIso).hhmm;
+  const [timeHHmm, setTimeHHmm] = useState(defaultHHmm);
+  const [busy, setBusy] = useState(false);
+
+  const handlePreset = async (preset: (typeof CAFFEINE_PRESETS)[number]) => {
+    setBusy(true);
+    try {
+      await onAddCaffeine({
+        timeHHmm,
+        mg: preset.mg,
+        presetKey: preset.key,
+        labelZh: preset.labelZh,
+        labelEn: preset.labelEn,
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <SheetShell
+      open={open}
+      label={t(locale, "记录咖啡因饮品", "Log Caffeine")}
+      onClose={onClose}
+    >
+      <div className="flex items-center justify-between">
+        <span className="inline-flex items-center gap-1.5 text-xs text-[var(--accent-amber)]">
+          <Coffee className="h-3.5 w-3.5" />
+          <span>{t(locale, "今日咖啡因代谢", "Today's Caffeine")}</span>
+        </span>
+        <button
+          type="button"
+          aria-label={t(locale, "关闭", "Close")}
+          onClick={onClose}
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <h2 className="font-sanctuary mt-2 text-lg font-semibold text-[var(--text-primary)]">
+        {t(locale, "记一杯咖啡或奶茶", "Log a coffee or tea")}
+      </h2>
+      <p className="mt-1 text-xs text-[var(--text-secondary)]">
+        {locale === "en" ? caffeineImpact.cutoffAdviceEn : caffeineImpact.cutoffAdviceZh}
+      </p>
+
+      <div className="mt-4 flex items-center justify-between rounded-2xl bg-[var(--bg-subtle)] px-4 py-2.5 text-xs">
+        <span className="text-[var(--text-secondary)]">
+          {t(locale, "喝下时间", "Intake time")}
+        </span>
+        <input
+          type="time"
+          value={timeHHmm}
+          onChange={(e) => setTimeHHmm(e.target.value)}
+          className="bg-transparent text-sm font-medium tabular-nums text-[var(--text-primary)] focus:outline-none"
+        />
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {CAFFEINE_PRESETS.map((preset) => (
+          <button
+            key={preset.key}
+            type="button"
+            disabled={busy}
+            onClick={() => handlePreset(preset)}
+            className="flex min-h-[48px] items-center justify-between rounded-2xl bg-[var(--bg-subtle)] px-3.5 py-2.5 text-left text-xs transition-opacity hover:opacity-85 disabled:opacity-50"
+          >
+            <span className="font-medium text-[var(--text-primary)]">
+              {locale === "en" ? preset.labelEn : preset.labelZh}
+            </span>
+            <span className="tabular-nums text-[var(--accent-amber)]">{preset.mg}mg</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Live bedtime residual preview */}
+      <div className="mt-4 flex items-center justify-between rounded-2xl bg-[var(--accent-amber-soft)] px-4 py-2.5 text-xs text-[var(--accent-amber)]">
+        <span>
+          {t(
+            locale,
+            `${targetBedtime} 预计残留 ${caffeineImpact.bedtimeResidualMg} mg`,
+            `Est. ${caffeineImpact.bedtimeResidualMg} mg at ${targetBedtime}`,
+          )}
+        </span>
+        <span className="tabular-nums">
+          {caffeineImpact.predictedDelayMin > 0
+            ? t(
+                locale,
+                `可能推迟入睡 ~${caffeineImpact.predictedDelayMin}m`,
+                `~${caffeineImpact.predictedDelayMin}m onset shift`,
+              )
+            : t(locale, "对今晚入睡几乎无扰动", "Minimal sleep impact")}
+        </span>
+      </div>
+
+      {/* Today's logged drinks */}
+      {caffeineLogs.length > 0 && (
+        <div className="mt-4 space-y-2">
+          <div className="text-[11px] text-[var(--text-secondary)]">
+            {t(locale, "今日已记饮品", "Logged today")}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {caffeineLogs.map((log) => (
+              <div
+                key={log.id}
+                className="inline-flex items-center gap-2 rounded-full bg-[var(--bg-subtle)] px-3 py-1.5 text-xs text-[var(--text-primary)]"
+              >
+                <span className="tabular-nums text-[var(--text-secondary)]">{log.timeHHmm}</span>
+                <span>{locale === "en" ? log.labelEn : log.labelZh}</span>
+                <span className="tabular-nums text-[var(--accent-amber)]">{log.mg}mg</span>
+                <button
+                  type="button"
+                  aria-label={t(locale, "删除该饮品记录", "Remove drink")}
+                  onClick={() => onDeleteCaffeine(log.id)}
+                  className="text-[var(--text-muted)] hover:text-[var(--accent-dusk)]"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </SheetShell>
   );
 }

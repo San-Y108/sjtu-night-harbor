@@ -344,6 +344,50 @@ export interface WearableInsightsSummary {
   interpretation: string;
 }
 
+export type CaffeinePresetKey =
+  | "americano"
+  | "milk_tea"
+  | "espresso"
+  | "matcha"
+  | "custom";
+
+export interface CaffeineLogEntry {
+  id: string;
+  date: string; // YYYY-MM-DD in Asia/Shanghai
+  timeHHmm: string; // HH:mm in Asia/Shanghai
+  mg: number;
+  presetKey?: CaffeinePresetKey;
+  labelZh: string;
+  labelEn: string;
+  createdAt: string;
+}
+
+export interface NapPlanSummary {
+  recommendedType: "power_20" | "nasa_26" | "full_90" | "skip";
+  windowStart: string;
+  windowEnd: string;
+  durationMin: number;
+  reasonZh: string;
+  reasonEn: string;
+}
+
+export interface SleepCycleOption {
+  cycles: 3 | 4 | 5 | 6;
+  sleepHours: number;
+  wakeHHmm: string;
+  tagZh: string;
+  tagEn: string;
+}
+
+export interface CaffeineImpactSummary {
+  todayTotalMg: number;
+  bedtimeResidualMg: number;
+  predictedDelayMin: number;
+  cutoffAdviceZh: string;
+  cutoffAdviceEn: string;
+  adjustedEnergyCurve: EnergyCurvePoint[];
+}
+
 export interface InsightsAnalytics {
   energyCurve: EnergyCurvePoint[];
   energyWindows: EnergyWindowsSummary;
@@ -353,6 +397,9 @@ export interface InsightsAnalytics {
   causeAttribution: CauseAttributionSummary;
   earlyClassComparison: EarlyClassComparisonSummary;
   wearableInsights: WearableInsightsSummary;
+  caffeineImpact: CaffeineImpactSummary;
+  napPlan: NapPlanSummary;
+  cycleOptions: SleepCycleOption[];
 }
 
 export interface SleepStoreSnapshot {
@@ -362,4 +409,5 @@ export interface SleepStoreSnapshot {
   sleepSessions: NormalizedSleepSession[];
   eveningShutdowns: EveningShutdownLog[];
   morningCheckins: MorningCheckinLog[];
+  caffeineLogs?: CaffeineLogEntry[];
 }
