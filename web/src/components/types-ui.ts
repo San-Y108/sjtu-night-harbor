@@ -8,6 +8,7 @@ import type {
   DeadlineItem,
   DelaStatusResponse,
   DemoPersonaKey,
+  DensityMode,
   EarlyClassComparisonSummary,
   EnergyCurvePoint,
   EnergyWindowsSummary,
@@ -34,6 +35,7 @@ import type {
   UserProfile,
   WearableInsightsSummary,
   WearableTier,
+  WeeklyStorySummary,
 } from "@/lib/types";
 
 export type V4Tab = "today" | "insights" | "connect";
@@ -256,6 +258,7 @@ export type {
   DeadlineItem,
   DelaStatusResponse,
   DemoPersonaKey,
+  DensityMode,
   EarlyClassComparisonSummary,
   EnergyCurvePoint,
   EnergyWindowsSummary,
@@ -281,4 +284,5 @@ export type {
   TomorrowClassAdvice,
   UserProfile,
   WearableInsightsSummary,
+  WeeklyStorySummary,
 };

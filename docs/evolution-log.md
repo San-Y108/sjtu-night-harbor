@@ -33,3 +33,12 @@
   - Added **7-Day Sleep Habit Lab** (`web/src/lib/experiments.ts`, `GET/POST /api/experiments`, `ExperimentLabCard.tsx` with 4 presets, 1-tap `Done today / Skipped`, split bar delta, and 7 lifestyle tags in `MorningSheet` driving `tagDiscoveries`).
   - Added `VoiceOffloadButton.tsx` (15s `SpeechRecognition` with graceful fallback) and fixed `useSafeReducedMotion.ts` + deterministic `+8h` UTC date math in `types-ui.ts` (zero hydration errors in Playwright `zh/dark` & `en/warm-light`).
 - **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (18 routes, exit 0), `node scripts/verify-api.mjs` (**14/14** suites passed), live `VERCEL=1` simulation, Playwright hydration check (**0** errors), and live headless browser QA across EN/Warm Paper Light.
+
+## `v0.9.0` — Adaptive Dual-Density (`Full Studio` ↔ `Bedtime Zen`) & Weekly Sleep Story (`2026-12-05 02:18 +08:00`)
+- **Research Basis:** `docs/16-deep-exploration-roadmap.md` §3 & `docs/17-deep-exploration-wave2.md` §4 (reconciling deep daytime analytics with ultra-serene bedtime simplicity + Gentler-Streak-style non-punitive weekly storytelling).
+- **Summary:**
+  - Added `DensityMode` (`"auto" | "studio" | "zen"`) to `UserProfile`, `nh_density` cookie SSR persistence (`web/src/lib/i18n.ts`, `api/profile`), and `?density=zen|studio|auto` query override for iPhone Shortcuts (`web/src/app/page.tsx`).
+  - Added compact top-bar density switcher in `NightHarborApp.tsx` with hydration-safe Shanghai clock (`22:30–04:59` automatic Zen transition in `auto` mode).
+  - Built `BedtimeZenView.tsx` hiding bottom nav & dense charts down to 1 breathing horizon halo, 1 warm anchor line, 3 calm triggers (`Park 1 Task · 15s Voice`, `15m Me-Time + Sound Mixer`, `Mind Shuffle · 2-1-6 Sigh`), and a subtle `Switch to Full Studio` exit.
+  - Built `WeeklyStorySummary` (`sleep-metrics.ts`) + `WeeklyStoryCard.tsx` (Gentler-Streak-style narrative card inside `InsightsView` with modal preview and 1-tap crisp SVG & 2x PNG export in both Dark Obsidian & Warm Paper Light, ZH & EN).
+- **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (18 routes, exit 0), `node scripts/verify-api.mjs` (**15/15** suites passed), `VERCEL=1` simulation (`/?density=zen` & `/?density=studio`), and headless Playwright QA (`390×844` `zh/dark` Zen & `en/warm-light` Studio + Weekly Story modal, **0** console errors, **0** horizontal overflow).

@@ -4,8 +4,10 @@ import { buildDelaStatus, computeTomorrowClassAdvice } from "@/lib/dela-bridge";
 import { buildTomorrowTimeBlocks } from "@/lib/day-planner";
 import {
   attachPreferenceCookies,
+  isValidDensityMode,
   isValidLocale,
   isValidTheme,
+  resolveRequestDensityMode,
   resolveRequestLocale,
   resolveRequestTheme,
 } from "@/lib/i18n";
@@ -34,8 +36,9 @@ export async function GET(request: NextRequest) {
   const rawSnapshot = await repo.getSnapshot();
   const locale = resolveRequestLocale(request, rawSnapshot.profile);
   const theme = resolveRequestTheme(request, rawSnapshot.profile);
+  const densityMode = resolveRequestDensityMode(request, rawSnapshot.profile);
   const snapshot = localizeSnapshotForLocale(rawSnapshot, locale);
-  const profile: UserProfile = { ...snapshot.profile, locale, theme };
+  const profile: UserProfile = { ...snapshot.profile, locale, theme, densityMode };
 
   const summary = computePilotMetricsSummary(snapshot);
   const delaStatus = buildDelaStatus(snapshot, new Date(), locale);
@@ -115,6 +118,9 @@ export async function POST(request: NextRequest) {
     if (isValidTheme(body.theme)) {
       patch.theme = body.theme;
     }
+    if (isValidDensityMode(body.densityMode)) {
+      patch.densityMode = body.densityMode;
+    }
     if (body.regenerateToken) {
       patch.shortcutToken = `sjtu_${randomBytes(12).toString("hex")}`;
     }
@@ -152,6 +158,7 @@ export async function POST(request: NextRequest) {
     return attachPreferenceCookies(response, {
       locale: patch.locale,
       theme: patch.theme,
+      densityMode: patch.densityMode,
       isHttps: visitor.isHttps,
     });
   } catch (err) {

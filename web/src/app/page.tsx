@@ -3,10 +3,13 @@ import { NightHarborApp } from "@/components/NightHarborApp";
 import { buildDelaStatus, getTodayFirstClass } from "@/lib/dela-bridge";
 import { buildTomorrowTimeBlocks } from "@/lib/day-planner";
 import {
+  DENSITY_COOKIE_NAME,
   LOCALE_COOKIE_NAME,
   THEME_COOKIE_NAME,
+  isValidDensityMode,
   isValidLocale,
   isValidTheme,
+  normalizeDensityMode,
   normalizeLocale,
   normalizeTheme,
 } from "@/lib/i18n";
@@ -23,7 +26,7 @@ import {
   getSleepRepository,
   localizeSnapshotForLocale,
 } from "@/lib/store";
-import type { Locale, ThemeMode, UserProfile, WearableTier } from "@/lib/types";
+import type { DensityMode, Locale, ThemeMode, UserProfile, WearableTier } from "@/lib/types";
 import {
   DEFAULT_USER_ID,
   VISITOR_COOKIE_NAME,
@@ -33,11 +36,18 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export default async function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ density?: string }>;
+}) {
   const cookieStore = await cookies();
+  const resolvedSearch = searchParams ? await searchParams : undefined;
   const cookieUid = sanitizeVisitorId(cookieStore.get(VISITOR_COOKIE_NAME)?.value);
   const cookieLocaleRaw = cookieStore.get(LOCALE_COOKIE_NAME)?.value;
   const cookieThemeRaw = cookieStore.get(THEME_COOKIE_NAME)?.value;
+  const cookieDensityRaw = cookieStore.get(DENSITY_COOKIE_NAME)?.value;
+  const queryDensityRaw = resolvedSearch?.density;
   const now = new Date();
 
   const rawSnapshot =
@@ -56,12 +66,18 @@ export default async function HomePage() {
   const theme: ThemeMode = isValidTheme(cookieThemeRaw)
     ? cookieThemeRaw
     : normalizeTheme(rawSnapshot.profile.theme);
+  const densityMode: DensityMode = isValidDensityMode(queryDensityRaw)
+    ? queryDensityRaw
+    : isValidDensityMode(cookieDensityRaw)
+      ? cookieDensityRaw
+      : normalizeDensityMode(rawSnapshot.profile.densityMode);
 
   const snapshot = localizeSnapshotForLocale(rawSnapshot, locale, now);
   const syncedProfile: UserProfile = {
     ...snapshot.profile,
     locale,
     theme,
+    densityMode,
   };
 
   const todaySleepDate = getShanghaiDateStr(now);
@@ -136,6 +152,7 @@ export default async function HomePage() {
         ambientPeersCount={ambientPeersCount}
         initialLocale={locale}
         initialTheme={theme}
+        initialDensityMode={densityMode}
       />
     </div>
   );

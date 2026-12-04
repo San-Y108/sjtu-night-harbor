@@ -4,6 +4,8 @@ export type Locale = "zh" | "en";
 
 export type ThemeMode = "dark" | "warm-light";
 
+export type DensityMode = "auto" | "studio" | "zen";
+
 export type DemoPersonaKey = "ddl_sprinter" | "rbp_night_owl" | "steady_recovery";
 
 export type DailyLifestyleTag =
@@ -61,6 +63,7 @@ export interface UserProfile {
   demoPersona?: DemoPersonaKey;
   locale?: Locale;
   theme?: ThemeMode;
+  densityMode?: DensityMode;
   createdAt: string;
   updatedAt: string;
 }
@@ -460,6 +463,25 @@ export interface SocialJetlagSummary {
   weekendAnchorRuleEn: string;
 }
 
+export interface WeeklyStorySummary {
+  periodLabelZh: string;
+  periodLabelEn: string;
+  daysLogged: number;
+  totalProtectedHours: number;
+  avgBedtimeHHmm: string | null;
+  bedtimeShiftMin: number;
+  meTimeNights: number;
+  parkedTasksCount: number;
+  bestHabitZh: string;
+  bestHabitEn: string;
+  dominantCauseLabelZh: string;
+  dominantCauseLabelEn: string;
+  headlineZh: string;
+  headlineEn: string;
+  nextWeekFocusZh: string;
+  nextWeekFocusEn: string;
+}
+
 export interface InsightsAnalytics {
   energyCurve: EnergyCurvePoint[];
   energyWindows: EnergyWindowsSummary;
@@ -476,6 +498,7 @@ export interface InsightsAnalytics {
   socialJetlag: SocialJetlagSummary;
   experimentEvaluation: ExperimentEvaluation | null;
   tagDiscoveries: TagDiscovery[];
+  weeklyStory: WeeklyStorySummary;
 }
 
 export type TimeBlockKind =

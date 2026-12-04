@@ -9,6 +9,7 @@ import type {
   DeadlineItem,
   DelaStatusResponse,
   DemoPersonaKey,
+  DensityMode,
   EveningShutdownLog,
   InsightsAnalytics,
   Locale,
@@ -26,6 +27,7 @@ import {
   MorningSheet,
   RecoverySheet,
 } from "./ActionSheets";
+import { BedtimeZenView } from "./BedtimeZenView";
 import { BrowserGates } from "./BrowserGates";
 import { ConnectView } from "./ConnectView";
 import { InsightsView } from "./InsightsView";
@@ -33,7 +35,7 @@ import { RitualSheet } from "./RitualSheet";
 import { SanctuaryBackdrop } from "./SanctuaryBackdrop";
 import { TodayView } from "./TodayView";
 import { TomorrowPlannerSheet } from "./TomorrowPlannerSheet";
-import { MorningPrefill, V4Tab, t } from "./types-ui";
+import { MorningPrefill, V4Tab, getShanghaiPartsFromIso, t } from "./types-ui";
 import { useSafeReducedMotion } from "./useSafeReducedMotion";
 
 export interface NightHarborAppProps {
@@ -49,6 +51,7 @@ export interface NightHarborAppProps {
   initialCaffeineLogs?: CaffeineLogEntry[];
   initialPlannerBlocks?: TimeBlockRecommendation[];
   initialExperiments?: SelfExperiment[];
+  initialDensityMode?: DensityMode;
   serverNowIso: string;
   isCloudDeploy: boolean;
   ambientPeersCount: number;
@@ -74,6 +77,7 @@ export function NightHarborApp({
   initialCaffeineLogs,
   initialPlannerBlocks,
   initialExperiments,
+  initialDensityMode,
   serverNowIso,
   isCloudDeploy,
   ambientPeersCount: initialPeersCount,
@@ -84,6 +88,10 @@ export function NightHarborApp({
 
   const [locale, setLocale] = useState<Locale>(initialLocale);
   const [theme, setTheme] = useState<ThemeMode>(initialTheme);
+  const [densityMode, setDensityMode] = useState<DensityMode>(
+    initialDensityMode ?? initialProfile.densityMode ?? "auto",
+  );
+  const [clockNowIso, setClockNowIso] = useState(serverNowIso);
 
   const [profile, setProfile] = useState<UserProfile>(initialProfile);
   const [deadlines, setDeadlines] = useState<DeadlineItem[]>(initialDeadlines);
@@ -147,6 +155,21 @@ export function NightHarborApp({
   );
 
   const serverNowMs = Date.parse(serverNowIso) || 0;
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setClockNowIso(new Date().toISOString());
+    }, 60000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const shanghaiParts = getShanghaiPartsFromIso(clockNowIso);
+  const isAutoNightWindow =
+    (shanghaiParts.hour === 22 && shanghaiParts.minute >= 30) ||
+    shanghaiParts.hour >= 23 ||
+    shanghaiParts.hour < 5;
+  const isZenActive =
+    densityMode === "zen" || (densityMode === "auto" && isAutoNightWindow);
 
   useEffect(() => {
     if (typeof document !== "undefined") {
@@ -345,6 +368,23 @@ export function NightHarborApp({
     }
   };
 
+  const handleSelectDensity = async (nextMode: DensityMode) => {
+    setDensityMode(nextMode);
+    try {
+      const res = await fetch("/api/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ densityMode: nextMode }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.profile) setProfile(data.profile);
+      }
+    } catch {
+      // ignore offline
+    }
+  };
+
   const handleToggleTheme = async () => {
     const nextTheme: ThemeMode = theme === "dark" ? "warm-light" : "dark";
     setTheme(nextTheme);
@@ -471,43 +511,74 @@ export function NightHarborApp({
       <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-5xl flex-col px-4 md:px-8">
         <BrowserGates locale={locale} />
 
-        {/* Top Header with Theme & Language Pills */}
-        <header className="flex flex-wrap items-center justify-between gap-2 pt-4 pb-2">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--accent-amber-soft)]">
+        {/* Top Header: Single-Row Compact Utility Bar (fits 390px mobile) */}
+        <header className="flex items-center justify-between gap-1.5 pt-4 pb-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent-amber-soft)]">
               <span className="h-2 w-2 rounded-full bg-[var(--accent-amber)]" />
             </span>
-            <span className="font-sanctuary text-base font-semibold tracking-wide text-[var(--text-primary)]">
-              {t(locale, "夜泊 Night Harbor", "Night Harbor")}
+            <span className="font-sanctuary truncate text-sm font-semibold tracking-wide text-[var(--text-primary)] sm:text-base">
+              <span className="sm:hidden">{t(locale, "夜泊", "Night Harbor")}</span>
+              <span className="hidden sm:inline">
+                {t(locale, "夜泊 Night Harbor", "Night Harbor")}
+              </span>
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             {profile.isDemoMode && (
               <button
                 type="button"
                 disabled={clearingDemo}
                 onClick={() => handleDemoSwitch("clear")}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[var(--accent-amber-soft)] px-3 text-[11px] text-[var(--accent-amber)] ring-1 ring-[var(--accent-amber)]/25 transition-colors hover:opacity-85 disabled:opacity-60"
+                className="hidden min-h-[32px] items-center gap-1.5 rounded-full bg-[var(--accent-amber-soft)] px-2.5 text-[11px] text-[var(--accent-amber)] ring-1 ring-[var(--accent-amber)]/25 transition-colors hover:opacity-85 disabled:opacity-60 sm:inline-flex"
               >
                 <Sparkles className="h-3 w-3 shrink-0" />
                 <span>
                   {clearingDemo
                     ? t(locale, "清空中...", "Clearing...")
-                    : t(
-                        locale,
-                        "7天交大示例 · 清空记录自己",
-                        "7d SJTU Demo · Clear to log yours",
-                      )}
+                    : t(locale, "清空示例", "Clear Demo")}
                 </span>
               </button>
             )}
+
+            {/* Compact Dual-Density Switcher (Auto / Studio / Zen) */}
+            <div
+              role="group"
+              aria-label={t(locale, "界面密度模式", "Interface density mode")}
+              className="inline-flex items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0.5"
+            >
+              {(
+                [
+                  { id: "auto", zh: "自动", en: "Auto" },
+                  { id: "studio", zh: "探索", en: "Studio" },
+                  { id: "zen", zh: "极简", en: "Zen" },
+                ] as const
+              ).map((opt) => {
+                const selected = densityMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => handleSelectDensity(opt.id)}
+                    className={`min-h-[26px] rounded-full px-2 text-[10px] font-medium transition-colors ${
+                      selected
+                        ? "bg-[var(--accent-amber-soft)] text-[var(--accent-amber)]"
+                        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {locale === "en" ? opt.en : opt.zh}
+                  </button>
+                );
+              })}
+            </div>
 
             <button
               type="button"
               onClick={handleToggleTheme}
               aria-label={t(locale, "切换暗夜或暖白主题", "Toggle dark or warm light theme")}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-[10px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] sm:px-2.5 sm:text-[11px]"
             >
               {theme === "dark" ? (
                 <>
@@ -526,16 +597,16 @@ export function NightHarborApp({
               type="button"
               onClick={handleToggleLocale}
               aria-label={t(locale, "切换中英文", "Switch Chinese / English")}
-              className="inline-flex min-h-[34px] items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+              className="inline-flex min-h-[32px] items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-[10px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] sm:text-[11px]"
             >
-              {locale === "zh" ? "中 / EN" : "EN / 中"}
+              {locale === "zh" ? "中/EN" : "EN/中"}
             </button>
 
             <button
               type="button"
               aria-label={t(locale, "进入深夜护航", "Open Late-Night Calm")}
               onClick={() => setRecoverySheetOpen(true)}
-              className="flex h-[34px] w-[34px] items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--accent-amber)] hover:bg-[var(--bg-subtle)]"
+              className="flex h-[32px] w-[32px] items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--accent-amber)] hover:bg-[var(--bg-subtle)]"
             >
               <Moon className="h-3.5 w-3.5" />
             </button>
@@ -550,9 +621,29 @@ export function NightHarborApp({
           </div>
         )}
 
-        {/* Active Tab View */}
-        <main className="flex-1 pb-28 pt-2">
+        {/* Active View: Bedtime Zen Sanctuary vs Full Studio Tabs */}
+        <main className={`flex-1 pt-2 ${isZenActive ? "pb-10" : "pb-28"}`}>
           <AnimatePresence mode="wait">
+            {isZenActive ? (
+              <motion.div
+                key={`zen-${locale}`}
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <BedtimeZenView
+                  locale={locale}
+                  targetBedtime={profile.targetBedtime}
+                  tomorrowClassAdvice={delaStatus.tomorrowClassAdvice}
+                  ambientPeersCount={ambientPeersCount}
+                  onOpenDdlSheet={() => setDdlSheetOpen(true)}
+                  onOpenMeTime={() => setMeTimeSheetOpen(true)}
+                  onOpenRecoverySheet={() => setRecoverySheetOpen(true)}
+                  onSwitchToStudio={() => handleSelectDensity("studio")}
+                />
+              </motion.div>
+            ) : (
             <motion.div
               key={`${activeTab}-${locale}`}
               initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
@@ -635,11 +726,13 @@ export function NightHarborApp({
                 />
               )}
             </motion.div>
+            )}
           </AnimatePresence>
         </main>
       </div>
 
-      {/* Floating 3-Tab Pill Navigation */}
+      {/* Floating 3-Tab Pill Navigation (Full Studio only) */}
+      {!isZenActive && (
       <nav
         aria-label={t(locale, "主导航", "Primary navigation")}
         className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[calc(env(safe-area-inset-bottom)+14px)]"
@@ -690,6 +783,7 @@ export function NightHarborApp({
           })}
         </div>
       </nav>
+      )}
 
       {/* Focused Slide-Up Action Sheets */}
       <MeTimeSheet

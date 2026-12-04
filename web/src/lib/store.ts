@@ -114,6 +114,7 @@ export function createInitialSnapshot(
       demoPersona: showcase.preset,
       locale,
       theme,
+      densityMode: "auto",
       createdAt: iso,
       updatedAt: iso,
     },
@@ -287,7 +288,11 @@ function normalizeLoadedSnapshot(
   userId: string,
 ): SleepStoreSnapshot {
   return {
-    profile: { ...parsed.profile, id: parsed.profile.id || userId },
+    profile: {
+      ...parsed.profile,
+      id: parsed.profile.id || userId,
+      densityMode: parsed.profile.densityMode ?? "auto",
+    },
     deadlines: parsed.deadlines ?? [],
     timetableLessons: parsed.timetableLessons ?? [],
     sleepSessions: parsed.sleepSessions ?? [],

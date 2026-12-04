@@ -1013,6 +1013,65 @@ async function runTests(baseUrl) {
   assert.ok(Array.isArray(expGetData.presets) && expGetData.presets.length >= 4);
   console.log("✓ 14. 3 SJTU Persona Presets, Symptom Radar, Social Jetlag, 7-Day Lab & Tags verified");
 
+  // 15. Milestone 5: Dual-Density Mode (nh_density cookie + profile) & Weekly Sleep Story
+  const zenPostRes = await fetch(`${baseUrl}/api/profile`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ densityMode: "zen" }),
+  });
+  assert.equal(zenPostRes.status, 200);
+  const zenCookie = zenPostRes.headers.get("set-cookie") || "";
+  assert.ok(zenCookie.includes("nh_density=zen"), "POST /api/profile must set nh_density=zen cookie");
+  const zenPostData = await zenPostRes.json();
+  assert.equal(zenPostData.profile.densityMode, "zen");
+
+  const zenGetRes = await fetch(`${baseUrl}/api/profile`);
+  assert.equal(zenGetRes.status, 200);
+  const zenGetData = await zenGetRes.json();
+  assert.equal(zenGetData.profile.densityMode, "zen", "GET /api/profile must persist densityMode=zen");
+
+  const studioCookieOverrideRes = await fetch(`${baseUrl}/api/profile`, {
+    headers: { Cookie: "nh_density=studio" },
+  });
+  const studioCookieOverrideData = await studioCookieOverrideRes.json();
+  assert.equal(studioCookieOverrideData.profile.densityMode, "studio", "nh_density cookie should override profile");
+
+  const autoRestoreRes = await fetch(`${baseUrl}/api/profile`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ densityMode: "auto" }),
+  });
+  assert.equal(autoRestoreRes.status, 200);
+  assert.ok((autoRestoreRes.headers.get("set-cookie") || "").includes("nh_density=auto"));
+  const autoRestoreData = await autoRestoreRes.json();
+  assert.equal(autoRestoreData.profile.densityMode, "auto");
+
+  // Weekly Story checks & persona contrast (ddl_sprinter vs steady_recovery)
+  const sprinterStoryRes = await fetch(`${baseUrl}/api/demo?uid=nh_story_check`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "load", preset: "ddl_sprinter" }),
+  });
+  const sprinterStory = (await sprinterStoryRes.json()).insights.weeklyStory;
+  assert.ok(sprinterStory.totalProtectedHours >= 0);
+  assert.ok(sprinterStory.headlineZh.length > 0 && sprinterStory.headlineEn.length > 0);
+  assert.ok(sprinterStory.bestHabitZh.length > 0 && sprinterStory.bestHabitEn.length > 0);
+  assert.ok(sprinterStory.nextWeekFocusZh.length > 0 && sprinterStory.nextWeekFocusEn.length > 0);
+
+  const steadyStoryRes = await fetch(`${baseUrl}/api/demo?uid=nh_story_check`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "load", preset: "steady_recovery" }),
+  });
+  const steadyStory = (await steadyStoryRes.json()).insights.weeklyStory;
+  assert.ok(
+    steadyStory.totalProtectedHours > sprinterStory.totalProtectedHours,
+    `steady_recovery (${steadyStory.totalProtectedHours}h) should protect more hours than ddl_sprinter (${sprinterStory.totalProtectedHours}h)`,
+  );
+  assert.notEqual(steadyStory.bestHabitZh, sprinterStory.bestHabitZh);
+  assert.notEqual(steadyStory.nextWeekFocusZh, sprinterStory.nextWeekFocusZh);
+  console.log("✓ 15. Dual-Density persistence (nh_density cookie + profile) & Weekly Sleep Story verified");
+
   console.log("\nALL API INTEGRATION CHECKS PASSED!\n");
 }
 

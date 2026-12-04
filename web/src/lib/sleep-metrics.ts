@@ -25,6 +25,7 @@ import type {
   SleepStoreSnapshot,
   TimetableLesson,
   WearableInsightsSummary,
+  WeeklyStorySummary,
 } from "./types";
 
 const SHANGHAI_TZ = "Asia/Shanghai";
@@ -1052,7 +1053,7 @@ export function computeInsightsAnalytics(
   const experimentEvaluation = evaluateActiveExperiment(snapshot, locale);
   const tagDiscoveries = computeTagDiscoveries(snapshot);
 
-  return {
+  const insightsBase: Omit<InsightsAnalytics, "weeklyStory"> = {
     energyCurve,
     energyWindows,
     sleepDebtHours,
@@ -1068,5 +1069,170 @@ export function computeInsightsAnalytics(
     socialJetlag,
     experimentEvaluation,
     tagDiscoveries,
+  };
+
+  return {
+    ...insightsBase,
+    weeklyStory: computeWeeklyStory(snapshot, insightsBase),
+  };
+}
+
+/**
+ * Build a compassionate, guilt-free weekly summary story (Gentler-Streak inspired).
+ */
+export function computeWeeklyStory(
+  snapshot: SleepStoreSnapshot,
+  insightsBase: Omit<InsightsAnalytics, "weeklyStory">,
+): WeeklyStorySummary {
+  const recentCheckins = [...snapshot.morningCheckins]
+    .sort((a, b) => a.sleepDate.localeCompare(b.sleepDate))
+    .slice(-7);
+
+  const daysLogged = recentCheckins.length;
+  const totalProtectedHours =
+    Math.round(recentCheckins.reduce((sum, c) => sum + c.totalSleepMin / 60, 0) * 10) / 10;
+
+  const periodLabelZh =
+    daysLogged >= 2
+      ? `近 ${daysLogged} 天 · ${recentCheckins[0].sleepDate.slice(5)}–${recentCheckins[daysLogged - 1].sleepDate.slice(5)}`
+      : "本周夜泊周报";
+  const periodLabelEn =
+    daysLogged >= 2
+      ? `${daysLogged} Nights · ${recentCheckins[0].sleepDate.slice(5)}–${recentCheckins[daysLogged - 1].sleepDate.slice(5)}`
+      : "Weekly Sleep Story";
+
+  const bedMinutesFrom18 = recentCheckins
+    .map((c) => {
+      const ms = Date.parse(c.actualBedtime);
+      if (!Number.isFinite(ms)) return null;
+      const { hour, minute } = getShanghaiHourMinute(ms);
+      return (((hour * 60 + minute - 18 * 60) % 1440) + 1440) % 1440;
+    })
+    .filter((v): v is number => v !== null);
+
+  const avgBedtimeHHmm =
+    bedMinutesFrom18.length > 0
+      ? formatMinToHHmm(
+          18 * 60 +
+            bedMinutesFrom18.reduce((s, v) => s + v, 0) / bedMinutesFrom18.length,
+        )
+      : null;
+
+  let bedtimeShiftMin = 0;
+  if (bedMinutesFrom18.length >= 4) {
+    const earlier = bedMinutesFrom18.slice(0, bedMinutesFrom18.length - 3);
+    const later = bedMinutesFrom18.slice(-3);
+    const earlierAvg = earlier.reduce((s, v) => s + v, 0) / earlier.length;
+    const laterAvg = later.reduce((s, v) => s + v, 0) / later.length;
+    bedtimeShiftMin = Math.round(laterAvg - earlierAvg);
+  } else if (bedMinutesFrom18.length >= 2) {
+    bedtimeShiftMin = Math.round(
+      bedMinutesFrom18[bedMinutesFrom18.length - 1] - bedMinutesFrom18[0],
+    );
+  }
+
+  const recentDates = new Set(recentCheckins.map((c) => c.sleepDate));
+  const recentShutdowns =
+    recentDates.size > 0
+      ? snapshot.eveningShutdowns.filter((s) => recentDates.has(s.sleepDate))
+      : snapshot.eveningShutdowns.slice(0, 7);
+  const meTimeNights = new Set(
+    recentShutdowns.filter((s) => s.meTimeCompleted).map((s) => s.sleepDate),
+  ).size;
+
+  const parkedOrDoneDeadlines = snapshot.deadlines.filter(
+    (d) => d.status === "parked" || d.status === "done",
+  ).length;
+  const sealedSteps = recentShutdowns.reduce(
+    (sum, s) => sum + (s.cardSealed ? Math.max(1, s.concreteNextSteps.length) : 0),
+    0,
+  );
+  const parkedTasksCount = Math.max(parkedOrDoneDeadlines, sealedSteps);
+
+  let bestHabitZh: string;
+  let bestHabitEn: string;
+  const expEval = insightsBase.experimentEvaluation;
+  const positiveTag = insightsBase.tagDiscoveries.find(
+    (t) =>
+      (t.avgDelayDeltaMin !== null && t.avgDelayDeltaMin <= -5) ||
+      (t.avgSolDeltaMin !== null && t.avgSolDeltaMin <= -3),
+  );
+
+  if (expEval?.ready && (expEval.avgDelayDeltaMin ?? 0) < 0) {
+    const absD = Math.abs(Math.round(expEval.avgDelayDeltaMin ?? 0));
+    bestHabitZh = `${expEval.experiment.titleZh}（早睡 ${absD} 分钟）`;
+    bestHabitEn = `${expEval.experiment.titleEn} (${absD}m earlier)`;
+  } else if (expEval) {
+    bestHabitZh = expEval.experiment.titleZh;
+    bestHabitEn = expEval.experiment.titleEn;
+  } else if (positiveTag) {
+    bestHabitZh = positiveTag.labelZh;
+    bestHabitEn = positiveTag.labelEn;
+  } else if (meTimeNights >= 2) {
+    bestHabitZh = `睡前专属时光（${meTimeNights} 晚）`;
+    bestHabitEn = `Bedtime Me-Time (${meTimeNights} nights)`;
+  } else if (parkedTasksCount >= 1) {
+    bestHabitZh = `睡前停泊明日第一步（${parkedTasksCount} 次）`;
+    bestHabitEn = `Parking Next Steps (${parkedTasksCount}x)`;
+  } else {
+    bestHabitZh = "10 秒晨间轻记录";
+    bestHabitEn = "10-Sec Morning Check-In";
+  }
+
+  const dominantKey = insightsBase.causeAttribution.dominant;
+  const dominantCauseLabelZh = dominantKey
+    ? CAUSE_LABELS_ZH[dominantKey]
+    : "节律平稳";
+  const dominantCauseLabelEn = dominantKey
+    ? CAUSE_LABELS_EN[dominantKey]
+    : "Balanced Rhythm";
+
+  let headlineZh: string;
+  let headlineEn: string;
+  if (daysLogged === 0) {
+    headlineZh = "夜泊已准备好陪你记录这周的每一晚停泊";
+    headlineEn = "Night Harbor is ready whenever you start logging this week";
+  } else if (bedtimeShiftMin <= -5) {
+    const absShift = Math.abs(bedtimeShiftMin);
+    headlineZh = `过去 ${daysLogged} 天护住了 ${totalProtectedHours} 小时修复睡眠，后半周早睡了 ${absShift} 分钟`;
+    headlineEn = `Protected ${totalProtectedHours}h of sleep over ${daysLogged} days, shifting bedtime ${absShift} min earlier`;
+  } else {
+    headlineZh = `过去 ${daysLogged} 天稳稳护住了 ${totalProtectedHours} 小时修复睡眠，不内耗也很棒`;
+    headlineEn = `Protected ${totalProtectedHours}h of restorative sleep over ${daysLogged} days—steady and guilt-free`;
+  }
+
+  let nextWeekFocusZh: string;
+  let nextWeekFocusEn: string;
+  if (insightsBase.socialJetlag.status === "high_drift") {
+    nextWeekFocusZh = "下周周末试试最晚 09:00 起床 + 13:30 午睡 90 分钟，周日晚更好入睡。";
+    nextWeekFocusEn = "Next weekend, try waking by 09:00 with a 13:30 recovery nap so Sunday nights stay calm.";
+  } else if (insightsBase.symptomRadar.level === "gentle_rest") {
+    nextWeekFocusZh = "下周先把硬核 DDL 放进上午黄金窗，给身体多留一点喘息和午休。";
+    nextWeekFocusEn = "Next week, slot heavy deadlines into morning peak hours and protect midday rest.";
+  } else if (insightsBase.caffeineImpact.bedtimeResidualMg >= 35) {
+    nextWeekFocusZh = "下周把最后一口咖啡因提前到 15:00 前，让夜晚困意准时上门。";
+    nextWeekFocusEn = "Next week, keep your last caffeine before 15:00 so natural sleepiness arrives on time.";
+  } else {
+    nextWeekFocusZh = "继续留住睡前 15 分钟专属时光，下周稳稳接住早课与自己的节奏。";
+    nextWeekFocusEn = "Keep guarding your 15-min bedtime me-time to carry this gentle rhythm into next week.";
+  }
+
+  return {
+    periodLabelZh,
+    periodLabelEn,
+    daysLogged,
+    totalProtectedHours,
+    avgBedtimeHHmm,
+    bedtimeShiftMin,
+    meTimeNights,
+    parkedTasksCount,
+    bestHabitZh,
+    bestHabitEn,
+    dominantCauseLabelZh,
+    dominantCauseLabelEn,
+    headlineZh,
+    headlineEn,
+    nextWeekFocusZh,
+    nextWeekFocusEn,
   };
 }

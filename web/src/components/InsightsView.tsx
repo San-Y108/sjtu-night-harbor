@@ -17,6 +17,7 @@ import { PersonaSwitcher } from "./PersonaSwitcher";
 import { SleepDebtChart } from "./SleepDebtChart";
 import { WearableStageCard } from "./WearableStageCard";
 import { WeekendDriftCard } from "./WeekendDriftCard";
+import { WeeklyStoryCard } from "./WeeklyStoryCard";
 import { WhatIfSimulatorCard } from "./WhatIfSimulatorCard";
 import { formatDelayMinutesHuman, t } from "./types-ui";
 
@@ -131,8 +132,10 @@ export function InsightsView({
         </div>
       </div>
 
-      {/* 2-Column Bento Charts + What-If Simulator */}
+      {/* 2-Column Bento Charts + Weekly Story + What-If Simulator */}
       <div className="grid gap-5 lg:grid-cols-2">
+        <WeeklyStoryCard weeklyStory={insights.weeklyStory} locale={locale} />
+
         <WhatIfSimulatorCard profile={profile} locale={locale} />
 
         <SleepDebtChart
