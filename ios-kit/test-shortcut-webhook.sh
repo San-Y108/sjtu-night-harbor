@@ -67,17 +67,16 @@ resolve_token() {
   echo "sjtu-sleep-dev-token"
 }
 
-SLEEP_TOKEN="$(resolve_token "")"
 UID_SLEEP_TOKEN="$(resolve_token "$TEST_UID")"
 
 echo "==> 目标服务: ${BASE_URL}"
-echo "==> 使用 Token: ${SLEEP_TOKEN} (uid=${TEST_UID})"
+echo "==> 使用 Token: ${UID_SLEEP_TOKEN} (uid=${TEST_UID})"
 
 # 1. 验证未授权请求会被拒绝 (401)
 echo ""
 echo "[1/7] 检查认证保护 (错误 Token 应返回 HTTP 401)..."
 UNAUTH_CODE="$(curl -s -o /dev/null -w "%{http_code}" \
-  -X POST "${BASE_URL}/api/health/apple-shortcut" \
+  -X POST "${BASE_URL}/api/health/apple-shortcut?uid=${TEST_UID}" \
   -H "Content-Type: application/json" \
   -H "x-sleep-token: invalid-token-check" \
   -d @"$TIER_A_FILE")"
@@ -91,9 +90,9 @@ echo "通过: 无效令牌返回 HTTP 401"
 echo ""
 echo "[2/7] 快捷指令 #1: 上传 Tier A 样本 (Apple Watch, x-sleep-token)..."
 RESP_A="$(curl -sS -w "\n%{http_code}" \
-  -X POST "${BASE_URL}/api/health/apple-shortcut" \
+  -X POST "${BASE_URL}/api/health/apple-shortcut?uid=${TEST_UID}" \
   -H "Content-Type: application/json" \
-  -H "x-sleep-token: ${SLEEP_TOKEN}" \
+  -H "x-sleep-token: ${UID_SLEEP_TOKEN}" \
   -d @"$TIER_A_FILE")"
 CODE_A="$(echo "$RESP_A" | tail -n1)"
 BODY_A="$(echo "$RESP_A" | sed '$d')"
@@ -124,9 +123,9 @@ node -e '
 echo ""
 echo "[3/7] 快捷指令 #1: 上传 Tier B 样本 (小米/华为经 Apple 健康, Bearer Token)..."
 RESP_B="$(curl -sS -w "\n%{http_code}" \
-  -X POST "${BASE_URL}/api/health/apple-shortcut" \
+  -X POST "${BASE_URL}/api/health/apple-shortcut?uid=${TEST_UID}" \
   -H "Content-Type: application/json" \
-  -H "Authorization: Bearer ${SLEEP_TOKEN}" \
+  -H "Authorization: Bearer ${UID_SLEEP_TOKEN}" \
   -d @"$TIER_B_FILE")"
 CODE_B="$(echo "$RESP_B" | tail -n1)"
 BODY_B="$(echo "$RESP_B" | sed '$d')"
@@ -153,10 +152,10 @@ node -e '
 
 # 4. 查询已入库的睡眠会话列表
 echo ""
-echo "[4/7] 查询 GET /api/health/apple-shortcut..."
+echo "[4/7] 查询 GET /api/health/apple-shortcut?uid=${TEST_UID}..."
 RESP_LIST="$(curl -sS -w "\n%{http_code}" \
-  -H "x-sleep-token: ${SLEEP_TOKEN}" \
-  "${BASE_URL}/api/health/apple-shortcut")"
+  -H "x-sleep-token: ${UID_SLEEP_TOKEN}" \
+  "${BASE_URL}/api/health/apple-shortcut?uid=${TEST_UID}")"
 CODE_LIST="$(echo "$RESP_LIST" | tail -n1)"
 BODY_LIST="$(echo "$RESP_LIST" | sed '$d')"
 if [[ "$CODE_LIST" != "200" ]]; then
@@ -173,8 +172,8 @@ node -e '
 
 # 5. 检查 Layer-2 睡前缓冲日历订阅 .ics 接口
 echo ""
-echo "[5/7] 验证 Layer-2 日历订阅 GET /api/calendar/winddown.ics..."
-RESP_ICS="$(curl -sS -w "\n%{http_code}" "${BASE_URL}/api/calendar/winddown.ics")"
+echo "[5/7] 验证 Layer-2 日历订阅 GET /api/calendar/winddown.ics?uid=${TEST_UID}..."
+RESP_ICS="$(curl -sS -w "\n%{http_code}" "${BASE_URL}/api/calendar/winddown.ics?uid=${TEST_UID}")"
 CODE_ICS="$(echo "$RESP_ICS" | tail -n1)"
 BODY_ICS="$(echo "$RESP_ICS" | sed '$d')"
 if [[ "$CODE_ICS" != "200" ]]; then

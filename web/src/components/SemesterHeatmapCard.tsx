@@ -109,6 +109,13 @@ export function SemesterHeatmapCard({
                 ? "bg-[var(--accent-amber-soft)] text-[var(--accent-amber)]"
                 : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]";
 
+          const tileLabel =
+            locale === "en"
+              ? cell.dayLabelEn === "Tomorrow"
+                ? "Tmrw"
+                : cell.dayLabelEn
+              : cell.dayLabelZh;
+
           return (
             <button
               key={cell.date}
@@ -119,8 +126,8 @@ export function SemesterHeatmapCard({
                 isSelected ? "ring-2 ring-[var(--text-primary)]/45" : ""
               }`}
             >
-              <span className="text-[10px] font-medium leading-tight">
-                {locale === "en" ? cell.dayLabelEn : cell.dayLabelZh}
+              <span className="max-w-full truncate text-[10px] font-medium leading-tight">
+                {tileLabel}
               </span>
               <span className="text-xs font-semibold tabular-nums">
                 {cell.ddlCount > 0

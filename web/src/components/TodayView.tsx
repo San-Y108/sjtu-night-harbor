@@ -13,10 +13,9 @@ import {
   MoonStar,
   RefreshCw,
   Shield,
+  SlidersHorizontal,
   Sparkles,
   Sun,
-  Users,
-  VolumeX,
 } from "lucide-react";
 import type {
   CaffeineLogEntry,
@@ -63,8 +62,8 @@ interface TodayViewProps {
     dormQuietMode?: boolean;
     toggleMorningDaylightToday?: boolean;
   }) => Promise<void>;
-  onOpenDormPactSheet?: () => void;
   onOpenCoachSheet?: () => void;
+  onOpenToolkitSheet?: () => void;
   onOpenChronotypeQuiz?: () => void;
   onRefreshCanvas?: () => Promise<void>;
   refreshingCanvas?: boolean;
@@ -95,8 +94,8 @@ export function TodayView({
   demoPersonaSwitching,
   onDemoPersonaSwitch,
   onProfilePatch,
-  onOpenDormPactSheet,
   onOpenCoachSheet,
+  onOpenToolkitSheet,
   onOpenChronotypeQuiz,
   onRefreshCanvas,
   refreshingCanvas = false,
@@ -172,6 +171,10 @@ export function TodayView({
   const isGentleRest = radar.level === "gentle_rest";
   const finalsEnabled = Boolean(profile.finalsMode ?? finals?.enabled);
   const anchorHours = profile.finalsAnchorHours ?? finals?.anchorHours ?? 6.0;
+  const activeToolkitTags = [
+    finalsEnabled ? t(locale, "期末周", "Finals") : null,
+    profile.dormQuietMode ? t(locale, "静音", "Quiet") : null,
+  ].filter(Boolean) as string[];
 
   return (
     <div className="space-y-5 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6 lg:space-y-0">
@@ -273,78 +276,7 @@ export function TodayView({
           </div>
         )}
 
-        {/* Campus Resilience Quick Strip: Finals Mode + Morning Daylight + Dorm Pact */}
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            aria-pressed={finalsEnabled}
-            onClick={() => onProfilePatch?.({ finalsMode: !finalsEnabled })}
-            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3 text-[11px] font-medium transition-colors ${
-              finalsEnabled
-                ? "bg-[var(--accent-amber-soft)] text-[var(--accent-amber)] ring-1 ring-[var(--accent-amber)]/35"
-                : "border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            <Shield className="h-3.5 w-3.5" />
-            <span>{t(locale, "期末周模式", "Finals Mode")}</span>
-          </button>
-
-          <button
-            type="button"
-            aria-pressed={zeitgeber?.morningDaylightDoneToday ?? false}
-            onClick={() => onProfilePatch?.({ toggleMorningDaylightToday: true })}
-            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3 text-[11px] font-medium transition-colors ${
-              zeitgeber?.morningDaylightDoneToday
-                ? "bg-[var(--accent-sage-soft)] text-[var(--accent-sage)] ring-1 ring-[var(--accent-sage)]/35"
-                : "border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            <Sun className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
-            <span>{t(locale, "见 10 分钟自然光", "10m Outdoor Daylight")}</span>
-            {(zeitgeber?.morningDaylightStreak ?? 0) > 0 && (
-              <span className="rounded-full bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] tabular-nums">
-                {t(
-                  locale,
-                  `${zeitgeber.morningDaylightStreak}天`,
-                  `${zeitgeber.morningDaylightStreak}d`,
-                )}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenDormPactSheet?.()}
-            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3 text-[11px] font-medium transition-colors ${
-              profile.dormQuietMode
-                ? "bg-[var(--accent-lavender-soft)] text-[var(--accent-lavender)] ring-1 ring-[var(--accent-lavender)]/35"
-                : "border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            }`}
-          >
-            {profile.dormQuietMode ? (
-              <VolumeX className="h-3.5 w-3.5" />
-            ) : (
-              <Users className="h-3.5 w-3.5 text-[var(--accent-lavender)]" />
-            )}
-            <span>{t(locale, "寝室公约", "Dorm Pact")}</span>
-            {profile.dormQuietMode && (
-              <span className="text-[10px] opacity-85">
-                · {t(locale, "静音中", "Quiet")}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenCoachSheet?.()}
-            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-elevated)]"
-          >
-            <MessageCircleHeart className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
-            <span>{t(locale, "问问睡眠助手", "Ask Sleep Coach")}</span>
-          </button>
-        </div>
-
-        {/* Finals Survival Mode Anchor Sleep Banner */}
+        {/* Finals Survival Mode Anchor Sleep Banner (shown ONLY when active) */}
         {finalsEnabled && finals && (
           <div
             style={{ boxShadow: "var(--card-shadow)" }}
@@ -386,7 +318,7 @@ export function TodayView({
           </div>
         )}
 
-        {/* Smart Nap & Quick Caffeine Strip */}
+        {/* Smart Nap Strip */}
         <div
           id="smart-nap-strip"
           style={{ boxShadow: "var(--card-shadow)" }}
@@ -410,35 +342,59 @@ export function TodayView({
             </p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
-            {onOpenNapSheet && (
-              <button
-                type="button"
-                onClick={onOpenNapSheet}
-                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent-sage-soft)] px-3 text-[11px] font-medium text-[var(--accent-sage)] transition-opacity hover:opacity-85"
-              >
-                <MoonStar className="h-3.5 w-3.5" />
-                <span>{t(locale, "开始小睡", "Start Nap")}</span>
-              </button>
-            )}
-
+          {onOpenNapSheet && (
             <button
               type="button"
-              onClick={onOpenCaffeineSheet}
-              className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent-amber-soft)] px-3.5 text-[11px] font-medium text-[var(--accent-amber)] transition-opacity hover:opacity-85"
+              onClick={onOpenNapSheet}
+              className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent-sage-soft)] px-3 text-[11px] font-medium text-[var(--accent-sage)] transition-opacity hover:opacity-85"
             >
-              <Coffee className="h-3.5 w-3.5" />
-              <span>
-                {caffeineLogs.length > 0
-                  ? t(
-                      locale,
-                      `咖啡因 ${insights.caffeineImpact.todayTotalMg}mg`,
-                      `Caffeine ${insights.caffeineImpact.todayTotalMg}mg`,
-                    )
-                  : t(locale, "记一杯咖啡/奶茶", "+ Log Caffeine")}
-              </span>
+              <MoonStar className="h-3.5 w-3.5" />
+              <span>{t(locale, "开始小睡", "Start Nap")}</span>
             </button>
-          </div>
+          )}
+        </div>
+
+        {/* 1 Compact Daily Zeitgeber & Caffeine Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            aria-pressed={zeitgeber?.morningDaylightDoneToday ?? false}
+            onClick={() => onProfilePatch?.({ toggleMorningDaylightToday: true })}
+            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3.5 text-[11px] font-medium transition-colors ${
+              zeitgeber?.morningDaylightDoneToday
+                ? "bg-[var(--accent-sage-soft)] text-[var(--accent-sage)] ring-1 ring-[var(--accent-sage)]/35"
+                : "border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
+          >
+            <Sun className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+            <span>{t(locale, "见 10 分钟自然光", "10m Outdoor Daylight")}</span>
+            {(zeitgeber?.morningDaylightStreak ?? 0) > 0 && (
+              <span className="rounded-full bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] tabular-nums">
+                {t(
+                  locale,
+                  `${zeitgeber.morningDaylightStreak}天`,
+                  `${zeitgeber.morningDaylightStreak}d`,
+                )}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenCaffeineSheet}
+            className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent-amber-soft)] px-3.5 text-[11px] font-medium text-[var(--accent-amber)] transition-opacity hover:opacity-85"
+          >
+            <Coffee className="h-3.5 w-3.5" />
+            <span>
+              {caffeineLogs.length > 0
+                ? t(
+                    locale,
+                    `咖啡因 ${insights.caffeineImpact.todayTotalMg}mg`,
+                    `Caffeine ${insights.caffeineImpact.todayTotalMg}mg`,
+                  )
+                : t(locale, "记一杯咖啡/奶茶", "+ Caffeine/Tea")}
+            </span>
+          </button>
         </div>
 
         {/* 3-Tile Matte Status Strip */}
@@ -680,6 +636,34 @@ export function TodayView({
           </div>
           <ArrowUpRight className="h-4 w-4 shrink-0 text-[var(--text-muted)] transition-colors group-hover:text-[var(--text-primary)]" />
         </button>
+
+        {/* 2 Balanced Bottom Utility Pills */}
+        <div className="grid grid-cols-2 gap-2.5 pt-1">
+          <button
+            type="button"
+            onClick={() => onOpenCoachSheet?.()}
+            style={{ boxShadow: "var(--card-shadow)" }}
+            className="flex min-h-[46px] items-center justify-center gap-2 rounded-[20px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-elevated)]"
+          >
+            <MessageCircleHeart className="h-4 w-4 shrink-0 text-[var(--accent-amber)]" />
+            <span className="truncate">{t(locale, "问问睡眠助手", "Ask Sleep Coach")}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenToolkitSheet?.()}
+            style={{ boxShadow: "var(--card-shadow)" }}
+            className="flex min-h-[46px] items-center justify-center gap-1.5 rounded-[20px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-elevated)]"
+          >
+            <SlidersHorizontal className="h-4 w-4 shrink-0 text-[var(--accent-lavender)]" />
+            <span className="truncate">{t(locale, "校园工具箱", "Campus Toolkit")}</span>
+            {activeToolkitTags.length > 0 && (
+              <span className="shrink-0 rounded-full bg-[var(--accent-amber-soft)] px-1.5 py-0.5 text-[10px] text-[var(--accent-amber)]">
+                {activeToolkitTags.join("·")}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
     </div>
   );

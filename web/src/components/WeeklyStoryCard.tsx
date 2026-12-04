@@ -142,7 +142,7 @@ export function WeeklyStoryCard({ weeklyStory, locale }: WeeklyStoryCardProps) {
         style={{ boxShadow: "var(--card-shadow)" }}
         className="min-w-0 overflow-hidden rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 lg:col-span-2"
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 text-xs text-[var(--accent-amber)]">
               <BookOpen className="h-4 w-4 shrink-0" />
@@ -164,7 +164,7 @@ export function WeeklyStoryCard({ weeklyStory, locale }: WeeklyStoryCardProps) {
               setDownloadNote(null);
               setModalOpen(true);
             }}
-            className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full bg-[var(--accent-amber-soft)] px-3.5 text-xs font-medium text-[var(--accent-amber)] transition-opacity hover:opacity-85"
+            className="inline-flex min-h-[38px] shrink-0 self-start items-center gap-1.5 rounded-full bg-[var(--accent-amber-soft)] px-3.5 text-xs font-medium text-[var(--accent-amber)] transition-opacity hover:opacity-85"
           >
             <Sparkles className="h-3.5 w-3.5" />
             <span>{t(locale, "查看并保存本周睡眠故事", "Open & Save Weekly Story")}</span>

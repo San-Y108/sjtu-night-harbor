@@ -120,3 +120,12 @@
   - Upgraded `web/public/sw.js` to `night-harbor-v2` (never caches `/api/*` or personalized SSR `navigate` HTML across `nh_locale`/`nh_theme`/`nh_density` switches; caches static immutable assets + serves calming offline fallback).
   - Added read-only `GET /api/health` (`web/src/app/api/health/route.ts`) & executable Mac+iPhone diagnostic `ios-kit/doctor.sh` (read-only `?mode=ro` Dela check + `bash -n` + LAN IP + `/api/health` probe).
 - **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (24 routes, exit 0), `node scripts/verify-api.mjs` (**25/25** suites passed), `bash ios-kit/doctor.sh` (`errors=0`), `VERCEL=1` checks, and live Playwright QA (`en/warm-light` `390×844` Zen Closure Card, `leaksPrivateTitle: false`, Escape close, **0** console errors, **0** overflow).
+
+## `v2.0.0` — Capstone 3-Tier Information Architecture & Progressive Disclosure Polish (`2026-12-05 03:54 +08:00`)
+- **Research Basis:** `docs/19b-deep-exploration-wave5.md` §3 (eliminating `Today` surface clutter across 16 incremental releases while preserving 100% capability access within 1–2 taps).
+- **Summary:**
+  - Built **`ToolkitSheet.tsx`** (Tier 2 `"校园与作息工具箱" / "Campus & Rhythm Toolkit"`): cleanly houses Finals Mode (`4.5h/6.0h` anchor), 45s Body Clock Check launcher, SJTU Dorm Pact & Dorm Quiet Mode toggle, 3-Step Bedtime Flow Builder (`BedtimeFlowSelector`), and Quick Switch to `Bedtime Zen`.
+  - Decluttered **`TodayView.tsx`** (Tier 1 Primary Canvas): serene left/right layout keeping 24h Energy Curve, contextual alert banners (only when triggered), `#smart-nap-strip` (`Start Nap`), compact `10m Outdoor Daylight` + `+ Caffeine/Tea` pills, 3-tile Status Strip, 4 Core Action Cards, `Ask Sleep Coach`, and `Campus Toolkit`.
+  - Fixed 3 real `390px` mobile visual QA catches: compact `Harbor`/`夜泊` mobile header brand (zero truncation), responsive `WeeklyStoryCard` full-width header wrapping on mobile, and `"Tmrw"` compact tile label in `SemesterHeatmapCard`.
+  - Fixed `ios-kit/test-shortcut-webhook.sh` `[1/7]–[5/7]` `?uid=` visitor routing under `VERCEL=1`; bumped `/api/health` to `version: "2.0.0"`.
+- **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (24 routes / 23 static pages, exit 0), `node scripts/verify-api.mjs` (**25/25** suites passed), `bash ios-kit/doctor.sh` (`errors=0`), `bash ios-kit/test-shortcut-webhook.sh` (**7/7** live `VERCEL=1` checks passed), 4-matrix Playwright QA (**0** console errors, **0** overflow), and live Browser Subagent Dark/Warm-Light visual inspection (`final_step_131.png`).

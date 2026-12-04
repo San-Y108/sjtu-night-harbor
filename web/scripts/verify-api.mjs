@@ -1931,7 +1931,7 @@ async function runTests(baseUrl, testContext = {}) {
   const healthData = await healthRes.json();
   assert.equal(healthData.ok, true);
   assert.equal(healthData.service, "night-harbor");
-  assert.equal(healthData.version, "1.9.0");
+  assert.equal(healthData.version, "2.0.0");
   assert.ok(healthData.runtime === "local" || healthData.runtime === "vercel");
   assert.ok(
     ["upstash_redis", "tmp_ephemeral", "local_json"].includes(healthData.persistence),

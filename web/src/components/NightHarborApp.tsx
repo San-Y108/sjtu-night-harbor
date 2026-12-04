@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { BarChart3, Compass, Moon, SlidersHorizontal, Sparkles, Sun } from "lucide-react";
 import type {
+  BedtimeStepKey,
   CaffeineLogEntry,
   CaffeinePresetKey,
   CoachSuggestedActionType,
@@ -42,6 +43,7 @@ import { SanctuaryBackdrop } from "./SanctuaryBackdrop";
 import { TodayView } from "./TodayView";
 import { TomorrowPlannerSheet } from "./TomorrowPlannerSheet";
 import { TonightDockedCard } from "./TonightDockedCard";
+import { ToolkitSheet } from "./ToolkitSheet";
 import {
   MorningPrefill,
   V4Tab,
@@ -152,6 +154,7 @@ export function NightHarborApp({
   const [refreshingCanvas, setRefreshingCanvas] = useState(false);
   const [napSheetOpen, setNapSheetOpen] = useState(false);
   const [dockedCardOpen, setDockedCardOpen] = useState(false);
+  const [toolkitSheetOpen, setToolkitSheetOpen] = useState(false);
 
   const [manualPilotControls, setManualPilotControls] = useState(false);
   const pilotFromQuery = useSyncExternalStore(
@@ -413,6 +416,7 @@ export function NightHarborApp({
     toggleMorningDaylightToday?: boolean;
     chronotypeQuizAnswers?: number[];
     syncTargetBedtime?: boolean;
+    bedtimeFlowSteps?: BedtimeStepKey[];
   }) => {
     try {
       const res = await fetch("/api/profile", {
@@ -427,7 +431,11 @@ export function NightHarborApp({
       if (data.profile) setProfile(data.profile);
       if (data.insights) setInsights(data.insights);
       if (Array.isArray(data.plannerBlocks)) setPlannerBlocks(data.plannerBlocks);
-      if (patch.chronotypeQuizAnswers) {
+      if (patch.bedtimeFlowSteps) {
+        showToast(
+          t(locale, "已保存睡前 3 步流程并同步至极简模式", "Saved 3-step bedtime flow to Zen Mode"),
+        );
+      } else if (patch.chronotypeQuizAnswers) {
         showToast(
           t(
             locale,
@@ -655,7 +663,7 @@ export function NightHarborApp({
               <span className="h-2 w-2 rounded-full bg-[var(--accent-amber)]" />
             </span>
             <span className="font-sanctuary truncate text-sm font-semibold tracking-wide text-[var(--text-primary)] sm:text-base">
-              <span className="sm:hidden">{t(locale, "夜泊", "Night Harbor")}</span>
+              <span className="sm:hidden">{t(locale, "夜泊", "Harbor")}</span>
               <span className="hidden sm:inline">
                 {t(locale, "夜泊 Night Harbor", "Night Harbor")}
               </span>
@@ -813,8 +821,8 @@ export function NightHarborApp({
                   demoPersonaSwitching={clearingDemo}
                   onDemoPersonaSwitch={(preset) => handleDemoSwitch("load", preset)}
                   onProfilePatch={handleProfilePatch}
-                  onOpenDormPactSheet={() => setDormPactSheetOpen(true)}
                   onOpenCoachSheet={() => setCoachSheetOpen(true)}
+                  onOpenToolkitSheet={() => setToolkitSheetOpen(true)}
                   onOpenChronotypeQuiz={() => setChronotypeQuizOpen(true)}
                   onRefreshCanvas={handleRefreshCanvas}
                   refreshingCanvas={refreshingCanvas}
@@ -1153,6 +1161,18 @@ export function NightHarborApp({
         parkedCount={deadlines.filter((d) => d.status === "parked").length}
         bedHHmm={delaStatus.tomorrowClassAdvice?.recommendedBedtime ?? profile.targetBedtime}
         wakeHHmm={delaStatus.tomorrowClassAdvice?.recommendedWakeTime ?? profile.wakeTimeTarget}
+      />
+
+      <ToolkitSheet
+        open={toolkitSheetOpen}
+        onClose={() => setToolkitSheetOpen(false)}
+        locale={locale}
+        profile={profile}
+        insights={insights}
+        onProfilePatch={handleProfilePatch}
+        onOpenChronotypeQuiz={() => setChronotypeQuizOpen(true)}
+        onOpenDormPactSheet={() => setDormPactSheetOpen(true)}
+        onSwitchToZen={() => handleSelectDensity("zen")}
       />
     </div>
   );
