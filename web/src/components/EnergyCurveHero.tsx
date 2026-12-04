@@ -2,14 +2,15 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { GraduationCap, Moon, Sparkles, Sun } from "lucide-react";
-import type { InsightsAnalytics, TomorrowClassAdvice } from "@/lib/types";
-import { getShanghaiPartsFromIso } from "./types-ui";
+import type { InsightsAnalytics, Locale, TomorrowClassAdvice } from "@/lib/types";
+import { getShanghaiPartsFromIso, t } from "./types-ui";
 
 interface EnergyCurveHeroProps {
   insights: InsightsAnalytics;
   tomorrowClassAdvice: TomorrowClassAdvice | null;
   targetBedtime: string;
   serverNowIso: string;
+  locale: Locale;
 }
 
 type WindowKey = "peak" | "dip" | "melatonin" | "early";
@@ -37,6 +38,7 @@ export function EnergyCurveHero({
   tomorrowClassAdvice,
   targetBedtime,
   serverNowIso,
+  locale,
 }: EnergyCurveHeroProps) {
   const [nowIso, setNowIso] = useState(serverNowIso);
   const [activePill, setActivePill] = useState<WindowKey>("peak");
@@ -108,31 +110,47 @@ export function EnergyCurveHero({
   const pills: Array<{ key: WindowKey; label: string; value: string; hint: string }> = [
     {
       key: "peak",
-      label: "深度攻坚",
+      label: t(locale, "深度攻坚", "Deep Focus"),
       value: insights.energyWindows.morningPeak,
-      hint: "前额叶清醒度最高，适合写代码、推导与高难度课程任务",
+      hint: t(
+        locale,
+        "上午清醒度最高，适合写代码、推导与高难度课程任务",
+        "Your sharpest cognitive window—best for coding, problem sets, and heavy reading.",
+      ),
     },
     {
       key: "dip",
-      label: "午后小睡",
+      label: t(locale, "午后小睡", "Midday Nap"),
       value: insights.energyWindows.afternoonDip,
-      hint: "昼夜节律自然低谷，留 20 分钟闭目小憩可拉回下午状态",
+      hint: t(
+        locale,
+        "昼夜节律自然低谷，留 20 分钟闭目小憩可稳稳拉回下午状态",
+        "Natural circadian dip—a 20-minute rest restores afternoon clarity without grogginess.",
+      ),
     },
     {
       key: "melatonin",
-      label: "褪黑素窗口",
+      label: t(locale, "褪黑素窗口", "Melatonin"),
       value: insights.energyWindows.melatoninWindow,
-      hint: `褪黑素开始稳步分泌，在 ${targetBedtime} 前降档收尾最省力`,
+      hint: t(
+        locale,
+        `褪黑素开始稳步分泌，在 ${targetBedtime} 前降档收尾最省力`,
+        `Melatonin rises here—dimming screens before ${targetBedtime} makes falling asleep effortless.`,
+      ),
     },
     {
       key: "early",
-      label: "明日早八",
+      label: t(locale, "明日早八", "8 AM Class"),
       value: tomorrowClassAdvice?.hasEarlyClass
         ? `${tomorrowClassAdvice.firstClass?.startTime ?? "08:00"}`
-        : "无早八",
+        : t(locale, "无早八", "No 8 AM"),
       hint: tomorrowClassAdvice
         ? tomorrowClassAdvice.detail
-        : "明天没有 08:00 早课，按自己舒适的节奏慢慢入睡",
+        : t(
+            locale,
+            "明天没有 08:00 早课，按自己舒适的节奏慢慢入睡",
+            "No 08:00 class tomorrow—wind down at your natural pace.",
+          ),
     },
   ];
 
@@ -140,24 +158,26 @@ export function EnergyCurveHero({
   const selectedPillObj = pills.find((p) => p.key === activePill) ?? pills[0];
 
   return (
-    <section className="rounded-[28px] bg-[#131624]/85 p-5 ring-1 ring-white/[0.05] sm:p-6">
-      {/* Header */}
+    <section
+      style={{ boxShadow: "var(--card-shadow)" }}
+      className="rounded-[28px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 backdrop-blur-xl sm:p-6"
+    >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-xs text-[#E0A458]">
+          <div className="inline-flex items-center gap-1.5 text-xs text-[var(--accent-amber)]">
             <Sun className="h-3.5 w-3.5" />
             <span>{insights.energyWindows.currentZoneLabel}</span>
           </div>
-          <h1 className="font-sanctuary mt-1 text-xl font-semibold text-[#F2EDE4] sm:text-[22px]">
-            24 小时精力与泊岸节律
+          <h1 className="font-sanctuary mt-1 text-xl font-semibold text-[var(--text-primary)] sm:text-[22px]">
+            {t(locale, "24 小时精力与泊岸节律", "24h Energy & Wind-Down Rhythm")}
           </h1>
         </div>
-        <span className="rounded-full bg-white/[0.05] px-3 py-1 text-xs tabular-nums text-[#F2EDE4]">
-          此刻 {nowParts.hhmm}
+        <span className="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs tabular-nums text-[var(--text-primary)]">
+          {t(locale, "此刻", "Now")} {nowParts.hhmm}
         </span>
       </div>
 
-      <p className="mt-1.5 text-xs leading-relaxed text-[#ABA7A0]">
+      <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">
         {insights.energyWindows.currentAdvice}
       </p>
 
@@ -167,23 +187,22 @@ export function EnergyCurveHero({
           viewBox="0 0 560 164"
           className="h-auto w-full overflow-visible"
           role="img"
-          aria-label="今日 00:00 至 24:00 昼夜精力曲线"
+          aria-label={t(locale, "今日 00:00 至 24:00 昼夜精力曲线", "24-hour energy curve")}
         >
           <defs>
             <linearGradient id="v4CurveStroke" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#9A9ED6" />
-              <stop offset="38%" stopColor="#E0A458" />
-              <stop offset="68%" stopColor="#7CA98E" />
-              <stop offset="100%" stopColor="#E0A458" />
+              <stop offset="0%" stopColor="var(--accent-lavender)" />
+              <stop offset="38%" stopColor="var(--accent-amber)" />
+              <stop offset="68%" stopColor="var(--accent-sage)" />
+              <stop offset="100%" stopColor="var(--accent-amber)" />
             </linearGradient>
             <linearGradient id="v4CurveFill" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="rgba(224, 164, 88, 0.24)" />
-              <stop offset="65%" stopColor="rgba(124, 169, 142, 0.08)" />
-              <stop offset="100%" stopColor="rgba(19, 22, 36, 0)" />
+              <stop offset="0%" stopColor="var(--accent-amber)" stopOpacity="0.22" />
+              <stop offset="65%" stopColor="var(--accent-sage)" stopOpacity="0.07" />
+              <stop offset="100%" stopColor="var(--accent-sage)" stopOpacity="0" />
             </linearGradient>
           </defs>
 
-          {/* Highlight band for selected window */}
           {selectedBand && (
             <rect
               x={selectedBand.x}
@@ -193,21 +212,20 @@ export function EnergyCurveHero({
               rx={12}
               fill={
                 activePill === "dip"
-                  ? "rgba(124, 169, 142, 0.10)"
+                  ? "var(--accent-sage-soft)"
                   : activePill === "early"
-                    ? "rgba(154, 158, 214, 0.10)"
-                    : "rgba(224, 164, 88, 0.10)"
+                    ? "var(--accent-lavender-soft)"
+                    : "var(--accent-amber-soft)"
               }
             />
           )}
 
-          {/* Subtle midline */}
           <line
             x1="18"
             y1="82"
             x2="542"
             y2="82"
-            stroke="rgba(255,255,255,0.05)"
+            stroke="var(--border-hairline)"
             strokeDasharray="4 4"
           />
 
@@ -220,37 +238,35 @@ export function EnergyCurveHero({
             strokeLinecap="round"
           />
 
-          {/* Glowing "此刻" vertical marker */}
           <line
             x1={nowX}
             y1={16}
             x2={nowX}
             y2={134}
-            stroke="rgba(242, 237, 228, 0.35)"
+            stroke="var(--text-muted)"
             strokeWidth="1.25"
             strokeDasharray="3 3"
           />
-          <circle cx={nowX} cy={nowY} r="9" fill="rgba(224, 164, 88, 0.22)" />
+          <circle cx={nowX} cy={nowY} r="9" fill="var(--accent-amber-soft)" />
           <circle
             cx={nowX}
             cy={nowY}
             r="4.5"
-            fill="#F2EDE4"
-            stroke="#090B12"
+            fill="var(--text-primary)"
+            stroke="var(--bg-canvas)"
             strokeWidth="1.5"
           />
           <text
             x={Math.max(36, Math.min(524, nowX))}
             y={12}
             textAnchor="middle"
-            fill="#F2EDE4"
+            fill="var(--text-primary)"
             fontSize="10"
             className="tabular-nums"
           >
-            此刻
+            {t(locale, "此刻", "Now")}
           </text>
 
-          {/* X Axis Ticks */}
           {[
             { label: "00:00", x: 18 },
             { label: "06:00", x: 154 },
@@ -265,7 +281,7 @@ export function EnergyCurveHero({
               textAnchor={
                 tick.x === 18 ? "start" : tick.x === 542 ? "end" : "middle"
               }
-              fill="#74727A"
+              fill="var(--text-muted)"
               fontSize="10"
               className="tabular-nums"
             >
@@ -286,12 +302,12 @@ export function EnergyCurveHero({
               onClick={() => setActivePill(pill.key)}
               className={`rounded-2xl px-3 py-2 text-left transition-colors ${
                 active
-                  ? "bg-[#E0A458]/16 ring-1 ring-[#E0A458]/35"
-                  : "bg-[#090B12]/45 hover:bg-white/[0.04]"
+                  ? "bg-[var(--accent-amber-soft)] ring-1 ring-[var(--accent-amber)]/35"
+                  : "bg-[var(--bg-subtle)] hover:opacity-90"
               }`}
             >
-              <div className="text-[11px] text-[#ABA7A0]">{pill.label}</div>
-              <div className="mt-0.5 truncate text-xs font-medium tabular-nums text-[#F2EDE4]">
+              <div className="text-[11px] text-[var(--text-secondary)]">{pill.label}</div>
+              <div className="mt-0.5 truncate text-xs font-medium tabular-nums text-[var(--text-primary)]">
                 {pill.value}
               </div>
             </button>
@@ -299,26 +315,30 @@ export function EnergyCurveHero({
         })}
       </div>
 
-      <div className="mt-2.5 flex items-start gap-2 rounded-2xl bg-[#090B12]/45 px-3.5 py-2.5 text-xs text-[#ABA7A0]">
-        <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#E0A458]" />
+      <div className="mt-2.5 flex items-start gap-2 rounded-2xl bg-[var(--bg-subtle)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
+        <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-amber)]" />
         <span>{selectedPillObj.hint}</span>
       </div>
 
-      {/* Tomorrow First Class Anchor */}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.05] pt-3 text-xs">
-        <div className="flex items-center gap-2 text-[#F2EDE4]">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-3 text-xs">
+        <div className="flex items-center gap-2 text-[var(--text-primary)]">
           {tomorrowClassAdvice?.hasEarlyClass ? (
-            <GraduationCap className="h-4 w-4 text-[#E0A458]" />
+            <GraduationCap className="h-4 w-4 text-[var(--accent-amber)]" />
           ) : (
-            <Moon className="h-4 w-4 text-[#7CA98E]" />
+            <Moon className="h-4 w-4 text-[var(--accent-sage)]" />
           )}
           <span>
             {tomorrowClassAdvice?.headline ||
-              "明早无课表早课 · 按自己的节奏安心入睡"}
+              t(
+                locale,
+                "明早无课表早课 · 按自己的节奏安心入睡",
+                "No early class tomorrow · wind down at your own pace",
+              )}
           </span>
         </div>
-        <span className="tabular-nums text-[11px] text-[#7CA98E]">
-          建议 {tomorrowClassAdvice?.recommendedBedtime ?? targetBedtime} 入睡
+        <span className="tabular-nums text-[11px] text-[var(--accent-sage)]">
+          {t(locale, "建议", "Target")} {tomorrowClassAdvice?.recommendedBedtime ?? targetBedtime}{" "}
+          {t(locale, "入睡", "bedtime")}
         </span>
       </div>
     </section>

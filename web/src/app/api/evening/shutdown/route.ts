@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { resolveRequestLocale } from "@/lib/i18n";
 import { getAmbientPeersCount, recordVisitorHeartbeat } from "@/lib/presence";
 import { computeInsightsAnalytics, resolveShutdownSleepDate } from "@/lib/sleep-metrics";
-import { getSleepRepository } from "@/lib/store";
+import { getSleepRepository, localizeSnapshotForLocale } from "@/lib/store";
 import type { ConcreteNextStepEntry, EveningShutdownLog, RootCauseTag } from "@/lib/types";
 import { attachVisitorCookie, resolveVisitorContext } from "@/lib/visitor";
 
@@ -115,8 +116,10 @@ export async function POST(request: NextRequest) {
 
     const saved = await repo.addEveningShutdown(log);
     const ambientPeersCount = await recordVisitorHeartbeat(visitor.userId, now);
-    const snapshot = await repo.getSnapshot();
-    const insights = computeInsightsAnalytics(snapshot, now);
+    const rawSnapshot = await repo.getSnapshot();
+    const locale = resolveRequestLocale(request, profile);
+    const snapshot = localizeSnapshotForLocale(rawSnapshot, locale, now);
+    const insights = computeInsightsAnalytics(snapshot, now, locale);
     return attachVisitorCookie(
       NextResponse.json({ shutdown: saved, ambientPeersCount, insights }, { status: 201 }),
       visitor,

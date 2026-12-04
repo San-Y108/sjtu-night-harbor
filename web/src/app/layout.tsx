@@ -31,7 +31,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="zh-CN" className="h-full antialiased">
-      <body className="min-h-full bg-[#090B12] text-[#F2EDE4] selection:bg-[#E0A458]/25 selection:text-[#F2EDE4]">
+      <body className="min-h-full bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors duration-200 selection:bg-[var(--accent-amber-soft)] selection:text-[var(--text-primary)]">
         {children}
       </body>
     </html>

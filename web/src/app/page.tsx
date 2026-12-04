@@ -1,6 +1,14 @@
 import { cookies } from "next/headers";
 import { NightHarborApp } from "@/components/NightHarborApp";
 import { buildDelaStatus, getTodayFirstClass } from "@/lib/dela-bridge";
+import {
+  LOCALE_COOKIE_NAME,
+  THEME_COOKIE_NAME,
+  isValidLocale,
+  isValidTheme,
+  normalizeLocale,
+  normalizeTheme,
+} from "@/lib/i18n";
 import { getAmbientPeersCount } from "@/lib/presence";
 import {
   computeInsightsAnalytics,
@@ -8,8 +16,12 @@ import {
   getShanghaiDateStr,
   getShanghaiHourMinute,
 } from "@/lib/sleep-metrics";
-import { createInitialSnapshot, getSleepRepository } from "@/lib/store";
-import type { WearableTier } from "@/lib/types";
+import {
+  createInitialSnapshot,
+  getSleepRepository,
+  localizeSnapshotForLocale,
+} from "@/lib/store";
+import type { Locale, ThemeMode, UserProfile, WearableTier } from "@/lib/types";
 import {
   DEFAULT_USER_ID,
   VISITOR_COOKIE_NAME,
@@ -22,11 +34,34 @@ export const dynamic = "force-dynamic";
 export default async function HomePage() {
   const cookieStore = await cookies();
   const cookieUid = sanitizeVisitorId(cookieStore.get(VISITOR_COOKIE_NAME)?.value);
-  const snapshot =
-    isVercelRuntime() && !cookieUid
-      ? createInitialSnapshot(DEFAULT_USER_ID)
-      : await getSleepRepository(cookieUid || DEFAULT_USER_ID).getSnapshot();
+  const cookieLocaleRaw = cookieStore.get(LOCALE_COOKIE_NAME)?.value;
+  const cookieThemeRaw = cookieStore.get(THEME_COOKIE_NAME)?.value;
   const now = new Date();
+
+  const rawSnapshot =
+    isVercelRuntime() && !cookieUid
+      ? createInitialSnapshot(
+          DEFAULT_USER_ID,
+          now,
+          isValidLocale(cookieLocaleRaw) ? cookieLocaleRaw : "zh",
+          isValidTheme(cookieThemeRaw) ? cookieThemeRaw : "dark",
+        )
+      : await getSleepRepository(cookieUid || DEFAULT_USER_ID).getSnapshot();
+
+  const locale: Locale = isValidLocale(cookieLocaleRaw)
+    ? cookieLocaleRaw
+    : normalizeLocale(rawSnapshot.profile.locale);
+  const theme: ThemeMode = isValidTheme(cookieThemeRaw)
+    ? cookieThemeRaw
+    : normalizeTheme(rawSnapshot.profile.theme);
+
+  const snapshot = localizeSnapshotForLocale(rawSnapshot, locale, now);
+  const syncedProfile: UserProfile = {
+    ...snapshot.profile,
+    locale,
+    theme,
+  };
+
   const todaySleepDate = getShanghaiDateStr(now);
   const { dayOfWeek } = getShanghaiHourMinute(now);
 
@@ -41,7 +76,7 @@ export default async function HomePage() {
     snapshot.eveningShutdowns[0] ??
     null;
 
-  const delaStatus = buildDelaStatus(snapshot, now);
+  const delaStatus = buildDelaStatus(snapshot, now, locale);
   const todayFirstClass = getTodayFirstClass(
     delaStatus.lessons.length > 0 ? delaStatus.lessons : snapshot.timetableLessons ?? [],
     now,
@@ -55,7 +90,7 @@ export default async function HomePage() {
 
   const prefill = {
     sleepDate: todaySleepDate,
-    intendedBedtime: snapshot.profile.targetBedtime,
+    intendedBedtime: syncedProfile.targetBedtime,
     actualBedtime: defaultBedIso,
     wakeTime: latestSession?.wakeTime ?? defaultWakeIso,
     totalSleepMin:
@@ -69,28 +104,32 @@ export default async function HomePage() {
     linkedSleepSessionId: latestSession?.id,
     hrvSdnnMs: latestSession?.hrvSdnnMs ?? null,
     restingHrBpm: latestSession?.restingHrBpm ?? null,
-    has8amClassToday: snapshot.profile.morning8amDays.includes(dayOfWeek),
+    has8amClassToday: syncedProfile.morning8amDays.includes(dayOfWeek),
     todayFirstClass,
   };
 
   const summary = computePilotMetricsSummary(snapshot);
-  const insights = computeInsightsAnalytics(snapshot, now);
+  const insights = computeInsightsAnalytics(snapshot, now, locale);
   const ambientPeersCount = await getAmbientPeersCount(now);
 
   return (
-    <NightHarborApp
-      initialProfile={snapshot.profile}
-      initialDeadlines={snapshot.deadlines}
-      initialLatestSession={latestSession}
-      initialLatestShutdown={latestShutdown}
-      initialTodayCheckin={todayCheckin}
-      initialPrefill={prefill}
-      initialSummary={summary}
-      initialInsights={insights}
-      initialDelaStatus={delaStatus}
-      serverNowIso={now.toISOString()}
-      isCloudDeploy={isVercelRuntime()}
-      ambientPeersCount={ambientPeersCount}
-    />
+    <div data-theme={theme} className="min-h-screen">
+      <NightHarborApp
+        initialProfile={syncedProfile}
+        initialDeadlines={snapshot.deadlines}
+        initialLatestSession={latestSession}
+        initialLatestShutdown={latestShutdown}
+        initialTodayCheckin={todayCheckin}
+        initialPrefill={prefill}
+        initialSummary={summary}
+        initialInsights={insights}
+        initialDelaStatus={delaStatus}
+        serverNowIso={now.toISOString()}
+        isCloudDeploy={isVercelRuntime()}
+        ambientPeersCount={ambientPeersCount}
+        initialLocale={locale}
+        initialTheme={theme}
+      />
+    </div>
   );
 }

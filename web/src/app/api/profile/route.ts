@@ -1,9 +1,16 @@
 import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { buildDelaStatus, computeTomorrowClassAdvice } from "@/lib/dela-bridge";
+import {
+  attachPreferenceCookies,
+  isValidLocale,
+  isValidTheme,
+  resolveRequestLocale,
+  resolveRequestTheme,
+} from "@/lib/i18n";
 import { recordVisitorHeartbeat } from "@/lib/presence";
 import { computeInsightsAnalytics, computePilotMetricsSummary } from "@/lib/sleep-metrics";
-import { getSleepRepository } from "@/lib/store";
+import { getSleepRepository, localizeSnapshotForLocale } from "@/lib/store";
 import type { FrictionHelperId, PilotPhase, UserProfile } from "@/lib/types";
 import { attachVisitorCookie, resolveVisitorContext } from "@/lib/visitor";
 
@@ -19,19 +26,24 @@ const ALLOWED_HELPERS = new Set<FrictionHelperId>([
 export async function GET(request: NextRequest) {
   const visitor = resolveVisitorContext(request);
   const repo = getSleepRepository(visitor.userId);
-  const snapshot = await repo.getSnapshot();
+  const rawSnapshot = await repo.getSnapshot();
+  const locale = resolveRequestLocale(request, rawSnapshot.profile);
+  const theme = resolveRequestTheme(request, rawSnapshot.profile);
+  const snapshot = localizeSnapshotForLocale(rawSnapshot, locale);
+  const profile: UserProfile = { ...snapshot.profile, locale, theme };
+
   const summary = computePilotMetricsSummary(snapshot);
-  const delaStatus = buildDelaStatus(snapshot);
+  const delaStatus = buildDelaStatus(snapshot, new Date(), locale);
   const tomorrowClassAdvice =
     snapshot.timetableLessons.length > 0
-      ? computeTomorrowClassAdvice(snapshot.timetableLessons, snapshot.profile)
+      ? computeTomorrowClassAdvice(snapshot.timetableLessons, profile, new Date(), locale)
       : delaStatus.tomorrowClassAdvice;
   const ambientPeersCount = await recordVisitorHeartbeat(visitor.userId);
-  const insights = computeInsightsAnalytics(snapshot);
+  const insights = computeInsightsAnalytics(snapshot, new Date(), locale);
 
   return attachVisitorCookie(
     NextResponse.json({
-      profile: snapshot.profile,
+      profile,
       summary,
       insights,
       tomorrowClassAdvice,
@@ -86,14 +98,45 @@ export async function POST(request: NextRequest) {
     if (typeof body.canvasIcsUrl === "string") {
       patch.canvasIcsUrl = body.canvasIcsUrl.trim() || undefined;
     }
+    if (isValidLocale(body.locale)) {
+      patch.locale = body.locale;
+    }
+    if (isValidTheme(body.theme)) {
+      patch.theme = body.theme;
+    }
     if (body.regenerateToken) {
       patch.shortcutToken = `sjtu_${randomBytes(12).toString("hex")}`;
     }
 
     const profile = await repo.updateProfile(patch);
     const snapshot = await repo.getSnapshot();
-    const insights = computeInsightsAnalytics(snapshot);
-    return attachVisitorCookie(NextResponse.json({ profile, insights }), visitor);
+    const effectiveLocale = patch.locale ?? resolveRequestLocale(request, profile);
+    const localizedSnapshot = localizeSnapshotForLocale(snapshot, effectiveLocale);
+    const insights = computeInsightsAnalytics(localizedSnapshot, new Date(), effectiveLocale);
+    const delaStatus = buildDelaStatus(localizedSnapshot, new Date(), effectiveLocale);
+    const tomorrowClassAdvice =
+      localizedSnapshot.timetableLessons.length > 0
+        ? computeTomorrowClassAdvice(
+            localizedSnapshot.timetableLessons,
+            profile,
+            new Date(),
+            effectiveLocale,
+          )
+        : delaStatus.tomorrowClassAdvice;
+
+    const response = NextResponse.json({
+      profile,
+      deadlines: localizedSnapshot.deadlines,
+      insights,
+      delaStatus,
+      tomorrowClassAdvice,
+    });
+    attachVisitorCookie(response, visitor);
+    return attachPreferenceCookies(response, {
+      locale: patch.locale,
+      theme: patch.theme,
+      isHttps: visitor.isHttps,
+    });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "无法更新个人设置" },

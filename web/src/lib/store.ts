@@ -6,9 +6,11 @@ import { getShanghaiDateStr } from "./sleep-metrics";
 import type {
   DeadlineItem,
   EveningShutdownLog,
+  Locale,
   MorningCheckinLog,
   NormalizedSleepSession,
   SleepStoreSnapshot,
+  ThemeMode,
   TimetableLesson,
   UserProfile,
 } from "./types";
@@ -37,7 +39,7 @@ export interface SleepRepository {
     profile: UserProfile;
   }>;
   clearDemoData(): Promise<SleepStoreSnapshot>;
-  loadDemoData(): Promise<SleepStoreSnapshot>;
+  loadDemoData(locale?: Locale): Promise<SleepStoreSnapshot>;
   addDeadline(item: DeadlineItem): Promise<DeadlineItem>;
   updateDeadline(id: string, patch: Partial<DeadlineItem>): Promise<DeadlineItem | null>;
   upsertSleepSession(session: NormalizedSleepSession): Promise<NormalizedSleepSession>;
@@ -63,6 +65,8 @@ export function compareDeadlines(a: DeadlineItem, b: DeadlineItem): number {
 export function createInitialSnapshot(
   userId = DEFAULT_USER_ID,
   now = new Date(),
+  locale: Locale = "zh",
+  theme: ThemeMode = "dark",
 ): SleepStoreSnapshot {
   const iso = now.toISOString();
   const todayStr = getShanghaiDateStr(now);
@@ -71,12 +75,12 @@ export function createInitialSnapshot(
       ? `nh_tok_${randomBytes(8).toString("hex")}`
       : process.env.SLEEP_SHORTCUT_TOKEN || "sjtu-sleep-dev-token";
 
-  const showcase = buildSjtu7DayShowcase(now);
+  const showcase = buildSjtu7DayShowcase(now, locale);
 
   return {
     profile: {
       id: userId,
-      displayName: "交大同学",
+      displayName: locale === "en" ? "SJTU Student" : "交大同学",
       targetBedtime: "23:30",
       wakeTimeTarget: "07:30",
       chronotype: "evening",
@@ -87,6 +91,8 @@ export function createInitialSnapshot(
       pilotPhase: "baseline",
       pilotStartDate: todayStr,
       isDemoMode: true,
+      locale,
+      theme,
       createdAt: iso,
       updatedAt: iso,
     },
@@ -107,6 +113,92 @@ function stripDemoRecords(snap: SleepStoreSnapshot): SleepStoreSnapshot {
     eveningShutdowns: snap.eveningShutdowns.filter((s) => !s.id.startsWith("demo_shd_")),
     morningCheckins: snap.morningCheckins.filter((c) => !c.id.startsWith("demo_chk_")),
   };
+}
+
+function mergeShowcaseIntoSnapshot(
+  baseSnap: SleepStoreSnapshot,
+  locale: Locale,
+  now = new Date(),
+): SleepStoreSnapshot {
+  const prevDemoById = new Map<string, DeadlineItem>();
+  for (const d of baseSnap.deadlines) {
+    if (d.source === "canvas_demo") prevDemoById.set(d.id, d);
+  }
+
+  const cleaned = stripDemoRecords(baseSnap);
+  const showcase = buildSjtu7DayShowcase(now, locale);
+
+  const realCheckinDates = new Set(cleaned.morningCheckins.map((c) => c.sleepDate));
+  const realSessionDates = new Set(cleaned.sleepSessions.map((s) => s.sleepDate));
+  const realShutdownDates = new Set(cleaned.eveningShutdowns.map((s) => s.sleepDate));
+  const realDeadlineUids = new Set(cleaned.deadlines.map((d) => d.uid).filter(Boolean));
+
+  const localizedDemoDeadlines = showcase.deadlines
+    .filter((d) => !d.uid || !realDeadlineUids.has(d.uid))
+    .map((d) => {
+      const prev = prevDemoById.get(d.id);
+      if (!prev) return d;
+      return {
+        ...d,
+        status: prev.status,
+        concreteNextStep: prev.concreteNextStep ?? d.concreteNextStep,
+        parkedSlot: prev.parkedSlot ?? d.parkedSlot,
+        sealedAt: prev.sealedAt ?? d.sealedAt,
+        completedAt: prev.completedAt ?? d.completedAt,
+      };
+    });
+
+  const mergedDeadlines = [...cleaned.deadlines, ...localizedDemoDeadlines].sort(compareDeadlines);
+
+  const mergedSessions = [
+    ...cleaned.sleepSessions,
+    ...showcase.sleepSessions.filter((s) => !realSessionDates.has(s.sleepDate)),
+  ].sort((a, b) => b.sleepDate.localeCompare(a.sleepDate));
+
+  const mergedShutdowns = [
+    ...cleaned.eveningShutdowns,
+    ...showcase.eveningShutdowns.filter((s) => !realShutdownDates.has(s.sleepDate)),
+  ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  const mergedCheckins = [
+    ...cleaned.morningCheckins,
+    ...showcase.morningCheckins.filter((c) => !realCheckinDates.has(c.sleepDate)),
+  ].sort((a, b) => b.sleepDate.localeCompare(a.sleepDate));
+
+  const hasRealLessons = cleaned.timetableLessons.length > 0;
+  const mergedLessons = hasRealLessons ? cleaned.timetableLessons : showcase.timetableLessons;
+
+  return {
+    profile: {
+      ...cleaned.profile,
+      isDemoMode: true,
+      morning8amDays: hasRealLessons ? cleaned.profile.morning8amDays : showcase.morning8amDays,
+      updatedAt: now.toISOString(),
+    },
+    deadlines: mergedDeadlines,
+    timetableLessons: mergedLessons,
+    sleepSessions: mergedSessions,
+    eveningShutdowns: mergedShutdowns,
+    morningCheckins: mergedCheckins,
+  };
+}
+
+export function localizeSnapshotForLocale(
+  snap: SleepStoreSnapshot,
+  locale: Locale,
+  now = new Date(),
+): SleepStoreSnapshot {
+  const withLocale: SleepStoreSnapshot = {
+    ...snap,
+    profile: {
+      ...snap.profile,
+      locale,
+    },
+  };
+  if (!snap.profile.isDemoMode) {
+    return withLocale;
+  }
+  return mergeShowcaseIntoSnapshot(withLocale, locale, now);
 }
 
 function normalizeLoadedSnapshot(
@@ -248,9 +340,13 @@ class AdapterSleepRepository implements SleepRepository {
         id: snap.profile.id,
         updatedAt: new Date().toISOString(),
       };
+      const nextSnap =
+        patch.locale && updated.isDemoMode
+          ? mergeShowcaseIntoSnapshot({ ...snap, profile: updated }, patch.locale)
+          : { ...snap, profile: updated };
       return {
-        next: { ...snap, profile: updated },
-        result: updated,
+        next: nextSnap,
+        result: nextSnap.profile,
       };
     });
   }
@@ -389,55 +485,11 @@ class AdapterSleepRepository implements SleepRepository {
     });
   }
 
-  async loadDemoData(): Promise<SleepStoreSnapshot> {
+  async loadDemoData(locale?: Locale): Promise<SleepStoreSnapshot> {
     return this.runSerialized(async (snap) => {
-      const cleaned = stripDemoRecords(snap);
-      const now = new Date();
-      const showcase = buildSjtu7DayShowcase(now);
-
-      const realCheckinDates = new Set(cleaned.morningCheckins.map((c) => c.sleepDate));
-      const realSessionDates = new Set(cleaned.sleepSessions.map((s) => s.sleepDate));
-      const realShutdownDates = new Set(cleaned.eveningShutdowns.map((s) => s.sleepDate));
-      const realDeadlineUids = new Set(cleaned.deadlines.map((d) => d.uid).filter(Boolean));
-
-      const mergedDeadlines = [
-        ...cleaned.deadlines,
-        ...showcase.deadlines.filter((d) => !d.uid || !realDeadlineUids.has(d.uid)),
-      ].sort(compareDeadlines);
-
-      const mergedSessions = [
-        ...cleaned.sleepSessions,
-        ...showcase.sleepSessions.filter((s) => !realSessionDates.has(s.sleepDate)),
-      ].sort((a, b) => b.sleepDate.localeCompare(a.sleepDate));
-
-      const mergedShutdowns = [
-        ...cleaned.eveningShutdowns,
-        ...showcase.eveningShutdowns.filter((s) => !realShutdownDates.has(s.sleepDate)),
-      ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-
-      const mergedCheckins = [
-        ...cleaned.morningCheckins,
-        ...showcase.morningCheckins.filter((c) => !realCheckinDates.has(c.sleepDate)),
-      ].sort((a, b) => b.sleepDate.localeCompare(a.sleepDate));
-
-      const hasRealLessons = cleaned.timetableLessons.length > 0;
-      const mergedLessons = hasRealLessons ? cleaned.timetableLessons : showcase.timetableLessons;
-
-      const nextProfile: UserProfile = {
-        ...cleaned.profile,
-        isDemoMode: true,
-        morning8amDays: hasRealLessons ? cleaned.profile.morning8amDays : showcase.morning8amDays,
-        updatedAt: now.toISOString(),
-      };
-
-      const nextSnap: SleepStoreSnapshot = {
-        profile: nextProfile,
-        deadlines: mergedDeadlines,
-        timetableLessons: mergedLessons,
-        sleepSessions: mergedSessions,
-        eveningShutdowns: mergedShutdowns,
-        morningCheckins: mergedCheckins,
-      };
+      const effectiveLocale: Locale =
+        locale ?? (snap.profile.locale === "en" ? "en" : "zh");
+      const nextSnap = mergeShowcaseIntoSnapshot(snap, effectiveLocale, new Date());
       return { next: nextSnap, result: nextSnap };
     });
   }

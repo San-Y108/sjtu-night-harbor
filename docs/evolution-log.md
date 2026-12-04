@@ -1,0 +1,17 @@
+# Night Harbor Autonomous Product Evolution Log
+
+- **Repository:** `git@github.com:San-Y108/night-harbor.git` (`https://github.com/San-Y108/night-harbor`)
+- **Production URL:** https://web-inky-eta-97.vercel.app
+- **Evolution Run Started:** 2026-12-05T00:39:00+08:00 (Target >= 4 hours autonomous iteration past 04:39+08:00)
+
+---
+
+## `v0.4.0` — UI v4 Data-Rich & Calm Baseline (`2026-12-05 00:38 +08:00`)
+- **Git Commit / Tag:** `3fc6989` / `v0.4.0`
+- **Summary:** Unified project git repo (removed nested `web/.git`, ignored `web/data/` and `.env*`), created private GitHub repo `San-Y108/night-harbor`, archived UI v4 (`Today` 24h Energy Curve, `Insights` 7-day charts, `Connect` hub, 7-day SJTU demo seeder, read-only Dela bridge, `?uid=` Apple Health isolation).
+- **Verification:** `pnpm lint` (0 errors), `pnpm build` (15 routes), `verify-api.mjs` (10/10), live Vercel `dpl_4jTkoiojhJgWWbxNbpcBqDVeZMuq` HTTP 200.
+
+## `v0.5.0` — Bilingual ZH/EN + Night Obsidian & Claude Warm Paper Light (`2026-12-05 00:57 +08:00`)
+- **Summary:** Added full ZH/EN bilingual support (`web/src/lib/i18n.ts`, localized backend analytics & demo showcase, top-bar `中 / EN` pill) and dual theme (`[data-theme="dark"]` Night Obsidian `#090B12` + `[data-theme="warm-light"]` Claude Warm Paper Light `#FAF9F5`, top-bar `暗夜 / 暖白` pill) with zero-flash SSR cookie persistence (`nh_locale`, `nh_theme`).
+- **Browser QA Fixes Applied:** Fixed horizontal DDL subtitle overflow in `TodayView.tsx`, left-gutter `Target 8h` label overlap in `SleepDebtChart.tsx`, and English localization across all dock/tile/badge labels.
+- **Verification:** `pnpm lint` (0 errors), `pnpm build` (15 routes), `verify-api.mjs` (11/11), `VERCEL=1` bilingual/dual-theme SSR checks & live headless browser check (0 console errors).

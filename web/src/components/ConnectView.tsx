@@ -19,18 +19,22 @@ import {
 import type {
   DeadlineItem,
   DelaStatusResponse,
+  Locale,
   NormalizedSleepSession,
   PilotMetricsSummary,
   PilotPhase,
   UserProfile,
 } from "@/lib/types";
 import {
-  TOMORROW_SLOTS,
-  WEEKDAY_LABELS,
+  WEEKDAY_LABELS_EN,
+  WEEKDAY_LABELS_ZH,
   formatDueRelative,
   formatMorning8amDays,
   formatShanghaiHHmm,
   getDelaStatusBadgeClass,
+  getTomorrowSlots,
+  t,
+  translateDelaStatusLabel,
 } from "./types-ui";
 
 interface ConnectViewProps {
@@ -41,6 +45,7 @@ interface ConnectViewProps {
   delaStatus: DelaStatusResponse;
   isCloudDeploy: boolean;
   serverNowMs: number;
+  locale: Locale;
   showPilotControls: boolean;
   onEnablePilotControls: () => void;
   onProfileUpdated: (profile: UserProfile) => void;
@@ -66,6 +71,7 @@ export function ConnectView({
   delaStatus,
   isCloudDeploy,
   serverNowMs,
+  locale,
   showPilotControls,
   onEnablePilotControls,
   onProfileUpdated,
@@ -95,6 +101,8 @@ export function ConnectView({
 
   const webhookUrl = `${origin}/api/health/apple-shortcut?uid=${encodeURIComponent(profile.id)}`;
   const showDelaCard = !isCloudDeploy || delaStatus.available;
+  const weekdayLabels = locale === "en" ? WEEKDAY_LABELS_EN : WEEKDAY_LABELS_ZH;
+  const defaultSlot = getTomorrowSlots(locale)[0].value;
 
   const handleSaveProfile = async () => {
     setSavingProfile(true);
@@ -112,11 +120,11 @@ export function ConnectView({
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "保存失败");
+      if (!res.ok) throw new Error(data.error || t(locale, "保存失败", "Save failed"));
       onProfileUpdated(data.profile);
-      setStatusMsg("作息与早八课表设置已保存");
+      setStatusMsg(t(locale, "作息与早八课表设置已保存", "Schedule preferences saved"));
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "保存失败");
+      setErrorMsg(err instanceof Error ? err.message : t(locale, "保存失败", "Save failed"));
     } finally {
       setSavingProfile(false);
     }
@@ -133,7 +141,7 @@ export function ConnectView({
         body: JSON.stringify({ mode: "local" }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "本机 Dela 同步失败");
+      if (!res.ok) throw new Error(data.error || t(locale, "本机 Dela 同步失败", "Dela sync failed"));
       const nextStatus: DelaStatusResponse = {
         available: true,
         sourceMode: "local_db",
@@ -147,10 +155,14 @@ export function ConnectView({
       onDelaSynced(nextStatus, data.profile ?? profile, data.deadlines ?? deadlines);
       if (data.profile?.morning8amDays) setMorning8amDays(data.profile.morning8amDays);
       setStatusMsg(
-        `已同步 ${data.counts?.openCanvasDdls ?? 0} 项未完成作业与 ${data.counts?.lessons ?? 0} 节课程`,
+        t(
+          locale,
+          `已同步 ${data.counts?.openCanvasDdls ?? 0} 项未完成作业与 ${data.counts?.lessons ?? 0} 节课程`,
+          `Synced ${data.counts?.openCanvasDdls ?? 0} open assignments & ${data.counts?.lessons ?? 0} lessons`,
+        ),
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Dela 同步失败");
+      setErrorMsg(err instanceof Error ? err.message : t(locale, "Dela 同步失败", "Dela sync failed"));
     } finally {
       setSyncingDela(false);
     }
@@ -167,13 +179,15 @@ export function ConnectView({
         body: JSON.stringify(useDemo ? { useDemo: true } : { icsUrl }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "同步失败");
+      if (!res.ok) throw new Error(data.error || t(locale, "同步失败", "Sync failed"));
       onDeadlinesReplaced(data.deadlines || []);
       setStatusMsg(
-        useDemo ? `已加载 ${data.count} 条示例作业` : `已同步 ${data.count} 条日历作业`,
+        useDemo
+          ? t(locale, `已加载 ${data.count} 条示例作业`, `Loaded ${data.count} sample tasks`)
+          : t(locale, `已同步 ${data.count} 条日历作业`, `Synced ${data.count} calendar tasks`),
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "同步失败");
+      setErrorMsg(err instanceof Error ? err.message : t(locale, "同步失败", "Sync failed"));
     } finally {
       setSyncingIcs(false);
     }
@@ -193,12 +207,12 @@ export function ConnectView({
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "添加失败");
+      if (!res.ok) throw new Error(data.error || t(locale, "添加失败", "Add failed"));
       onDeadlineCreated(data.deadline);
       setNewTitle("");
       setNewCourse("");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "添加失败");
+      setErrorMsg(err instanceof Error ? err.message : t(locale, "添加失败", "Add failed"));
     }
   };
 
@@ -216,8 +230,13 @@ export function ConnectView({
             ? {
                 status: "parked",
                 concreteNextStep:
-                  item.concreteNextStep || `明早打开「${item.title}」先写第一步`,
-                parkedSlot: item.parkedSlot || TOMORROW_SLOTS[0],
+                  item.concreteNextStep ||
+                  t(
+                    locale,
+                    `明早打开「${item.title}」先写第一步`,
+                    `Open "${item.title}" tomorrow morning and draft the first step`,
+                  ),
+                parkedSlot: item.parkedSlot || defaultSlot,
                 seal: true,
               }
             : { status },
@@ -252,50 +271,67 @@ export function ConnectView({
 
   return (
     <div className="space-y-5 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6 lg:space-y-0">
-      {/* Left 6 Cols: Dela Sync (if available/local) + Schedule + iPhone Health */}
+      {/* Left 6 Cols: Dela Sync + Schedule + iPhone Health */}
       <div className="space-y-5 lg:col-span-6">
         {statusMsg && (
-          <p className="rounded-2xl bg-[#7CA98E]/14 px-4 py-2.5 text-xs text-[#7CA98E]">
+          <p className="rounded-2xl bg-[var(--accent-sage-soft)] px-4 py-2.5 text-xs text-[var(--accent-sage)]">
             {statusMsg}
           </p>
         )}
         {errorMsg && (
-          <p className="rounded-2xl bg-[#D4836A]/15 px-4 py-2.5 text-xs text-[#D4836A]">
+          <p className="rounded-2xl bg-[var(--accent-dusk-soft)] px-4 py-2.5 text-xs text-[var(--accent-dusk)]">
             {errorMsg}
           </p>
         )}
 
         {showDelaCard && (
-          <section className="space-y-3 rounded-[26px] bg-[#131624]/85 p-5 ring-1 ring-white/[0.05]">
+          <section
+            style={{ boxShadow: "var(--card-shadow)" }}
+            className="space-y-3 rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
+          >
             <div className="flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-[#F2EDE4]">
-                <Database className="h-4 w-4 text-[#E0A458]" />
-                <span>本机 Dela 作业与早八课表</span>
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
+                <Database className="h-4 w-4 text-[var(--accent-amber)]" />
+                <span>
+                  {t(locale, "本机 Dela 作业与早八课表", "Local Dela Assignments & Timetable")}
+                </span>
               </h2>
-              <span className="rounded-full bg-[#7CA98E]/15 px-2.5 py-0.5 text-[11px] text-[#7CA98E]">
-                {delaStatus.available ? "已就绪" : "等待同步"}
+              <span className="rounded-full bg-[var(--accent-sage-soft)] px-2.5 py-0.5 text-[11px] text-[var(--accent-sage)]">
+                {delaStatus.available
+                  ? t(locale, "已就绪", "Ready")
+                  : t(locale, "等待同步", "Waiting")}
               </span>
             </div>
-            <p className="text-xs text-[#ABA7A0]">
-              仅只读同步课程、作业状态与早八时间，绝不读取邮件或聊天记录。
+            <p className="text-xs text-[var(--text-secondary)]">
+              {t(
+                locale,
+                "仅只读同步课程、作业状态与早八时间，绝不读取邮件或聊天记录。",
+                "Read-only sync of courses, task status, and 8 AM classes—never reads mail or chats.",
+              )}
             </p>
             <div className="grid grid-cols-3 gap-2 text-center text-xs">
-              <div className="rounded-2xl bg-[#090B12]/50 py-2">
-                <div className="text-[10px] text-[#ABA7A0]">未完成</div>
-                <div className="mt-0.5 font-semibold tabular-nums text-[#E0A458]">
+              <div className="rounded-2xl bg-[var(--bg-subtle)] py-2">
+                <div className="text-[10px] text-[var(--text-secondary)]">
+                  {t(locale, "未完成", "Open")}
+                </div>
+                <div className="mt-0.5 font-semibold tabular-nums text-[var(--accent-amber)]">
                   {delaStatus.counts.openCanvasDdls}
                 </div>
               </div>
-              <div className="rounded-2xl bg-[#090B12]/50 py-2">
-                <div className="text-[10px] text-[#ABA7A0]">课程节次</div>
-                <div className="mt-0.5 font-semibold tabular-nums text-[#F2EDE4]">
+              <div className="rounded-2xl bg-[var(--bg-subtle)] py-2">
+                <div className="text-[10px] text-[var(--text-secondary)]">
+                  {t(locale, "课程节次", "Classes")}
+                </div>
+                <div className="mt-0.5 font-semibold tabular-nums text-[var(--text-primary)]">
                   {delaStatus.counts.lessons}
                 </div>
               </div>
-              <div className="rounded-2xl bg-[#090B12]/50 py-2">
-                <div className="text-[10px] text-[#ABA7A0]">识别早八</div>
-                <div className="mt-0.5 truncate px-1 font-medium text-[#7CA98E]">
-                  {formatMorning8amDays(delaStatus.morning8amDays)}
+              <div className="rounded-2xl bg-[var(--bg-subtle)] py-2">
+                <div className="text-[10px] text-[var(--text-secondary)]">
+                  {t(locale, "识别早八", "8 AM Days")}
+                </div>
+                <div className="mt-0.5 truncate px-1 font-medium text-[var(--accent-sage)]">
+                  {formatMorning8amDays(delaStatus.morning8amDays, locale)}
                 </div>
               </div>
             </div>
@@ -303,55 +339,68 @@ export function ConnectView({
               type="button"
               disabled={syncingDela}
               onClick={handleSyncDela}
-              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#E0A458] text-xs font-semibold text-[#090B12] disabled:opacity-60"
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[var(--accent-amber)] text-xs font-semibold text-[var(--accent-amber-ink)] disabled:opacity-60"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${syncingDela ? "animate-spin" : ""}`} />
-              <span>{syncingDela ? "同步中..." : "从 Dela 同步真实 DDL 与课表"}</span>
+              <span>
+                {syncingDela
+                  ? t(locale, "同步中...", "Syncing...")
+                  : t(locale, "从 Dela 同步真实 DDL 与课表", "Sync Assignments & Classes from Dela")}
+              </span>
             </button>
           </section>
         )}
 
         {/* Schedule & Me-Time Preferences */}
-        <section className="space-y-3.5 rounded-[26px] bg-[#131624]/85 p-5 ring-1 ring-white/[0.05]">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-[#F2EDE4]">
-            <SlidersHorizontal className="h-4 w-4 text-[#9A9ED6]" />
-            <span>作息锚点与早八日子</span>
+        <section
+          style={{ boxShadow: "var(--card-shadow)" }}
+          className="space-y-3.5 rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
+        >
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
+            <SlidersHorizontal className="h-4 w-4 text-[var(--accent-lavender)]" />
+            <span>{t(locale, "作息锚点与早八日子", "Sleep Anchors & 8 AM Days")}</span>
           </h2>
 
           <div className="grid grid-cols-3 gap-2 text-xs">
-            <label className="rounded-2xl bg-[#090B12]/50 px-3 py-2.5">
-              <span className="block text-[10px] text-[#ABA7A0]">目标入睡</span>
+            <label className="rounded-2xl bg-[var(--bg-subtle)] px-3 py-2.5">
+              <span className="block text-[10px] text-[var(--text-secondary)]">
+                {t(locale, "目标入睡", "Bedtime")}
+              </span>
               <input
                 type="time"
                 value={targetBedtime}
                 onChange={(e) => setTargetBedtime(e.target.value)}
-                className="mt-1 w-full bg-transparent text-sm font-medium tabular-nums text-[#F2EDE4] focus:outline-none"
+                className="mt-1 w-full bg-transparent text-sm font-medium tabular-nums text-[var(--text-primary)] focus:outline-none"
               />
             </label>
-            <label className="rounded-2xl bg-[#090B12]/50 px-3 py-2.5">
-              <span className="block text-[10px] text-[#ABA7A0]">目标起床</span>
+            <label className="rounded-2xl bg-[var(--bg-subtle)] px-3 py-2.5">
+              <span className="block text-[10px] text-[var(--text-secondary)]">
+                {t(locale, "目标起床", "Wake")}
+              </span>
               <input
                 type="time"
                 value={wakeTimeTarget}
                 onChange={(e) => setWakeTimeTarget(e.target.value)}
-                className="mt-1 w-full bg-transparent text-sm font-medium tabular-nums text-[#F2EDE4] focus:outline-none"
+                className="mt-1 w-full bg-transparent text-sm font-medium tabular-nums text-[var(--text-primary)] focus:outline-none"
               />
             </label>
-            <label className="rounded-2xl bg-[#090B12]/50 px-3 py-2.5">
-              <span className="block text-[10px] text-[#ABA7A0]">放松分钟</span>
+            <label className="rounded-2xl bg-[var(--bg-subtle)] px-3 py-2.5">
+              <span className="block text-[10px] text-[var(--text-secondary)]">
+                {t(locale, "放松分钟", "Me-Time (m)")}
+              </span>
               <input
                 type="number"
                 min={5}
                 max={60}
                 value={meTimeMinutes}
                 onChange={(e) => setMeTimeMinutes(Number(e.target.value) || 15)}
-                className="mt-1 w-full bg-transparent text-sm font-medium tabular-nums text-[#F2EDE4] focus:outline-none"
+                className="mt-1 w-full bg-transparent text-sm font-medium tabular-nums text-[var(--text-primary)] focus:outline-none"
               />
             </label>
           </div>
 
           <div className="grid grid-cols-7 gap-1.5">
-            {WEEKDAY_LABELS.map((label, idx) => {
+            {weekdayLabels.map((label, idx) => {
               const active = morning8amDays.includes(idx);
               return (
                 <button
@@ -366,8 +415,8 @@ export function ConnectView({
                   }
                   className={`min-h-[38px] rounded-xl text-xs transition-colors ${
                     active
-                      ? "bg-[#7CA98E]/22 text-[#F2EDE4]"
-                      : "bg-[#090B12]/45 text-[#74727A]"
+                      ? "bg-[var(--accent-sage-soft)] font-medium text-[var(--accent-sage)]"
+                      : "bg-[var(--bg-subtle)] text-[var(--text-muted)]"
                   }`}
                 >
                   {label}
@@ -380,75 +429,92 @@ export function ConnectView({
             type="button"
             disabled={savingProfile}
             onClick={handleSaveProfile}
-            className="flex min-h-[42px] w-full items-center justify-center rounded-full bg-white/[0.08] text-xs font-medium text-[#F2EDE4] hover:bg-white/[0.14] disabled:opacity-60"
+            className="flex min-h-[42px] w-full items-center justify-center rounded-full bg-[var(--bg-subtle)] text-xs font-medium text-[var(--text-primary)] hover:opacity-85 disabled:opacity-60"
           >
-            {savingProfile ? "保存中..." : "保存作息设置"}
+            {savingProfile
+              ? t(locale, "保存中...", "Saving...")
+              : t(locale, "保存作息设置", "Save Schedule")}
           </button>
         </section>
 
         {/* iPhone Health Shortcuts + Calendar + Export */}
-        <section className="space-y-3.5 rounded-[26px] bg-[#131624]/85 p-5 ring-1 ring-white/[0.05]">
+        <section
+          style={{ boxShadow: "var(--card-shadow)" }}
+          className="space-y-3.5 rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
+        >
           <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-[#F2EDE4]">
-              <Smartphone className="h-4 w-4 text-[#7CA98E]" />
-              <span>iPhone 健康同步与记录导出</span>
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
+              <Smartphone className="h-4 w-4 text-[var(--accent-sage)]" />
+              <span>
+                {t(locale, "iPhone 健康同步与记录导出", "iPhone Health Sync & Data Export")}
+              </span>
             </h2>
-            <span className="text-[11px] text-[#7CA98E]">
+            <span className="text-[11px] text-[var(--accent-sage)]">
               {latestSession
-                ? `已同步 ${formatShanghaiHHmm(latestSession.bedtimeStart)}–${formatShanghaiHHmm(latestSession.wakeTime)}`
-                : "待同步"}
+                ? `${t(locale, "已同步", "Synced")} ${formatShanghaiHHmm(latestSession.bedtimeStart)}–${formatShanghaiHHmm(latestSession.wakeTime)}`
+                : t(locale, "待同步", "Waiting")}
             </span>
           </div>
 
-          <div className="rounded-2xl bg-[#090B12]/50 p-3.5 text-xs">
-            <div className="flex items-center gap-1.5 text-[#ABA7A0]">
-              <HeartPulse className="h-3.5 w-3.5 text-[#7CA98E]" />
-              <span>支持 Apple Watch 分期 / 华为小米手环写入 Apple 健康</span>
+          <div className="rounded-2xl bg-[var(--bg-subtle)] p-3.5 text-xs">
+            <div className="flex items-center gap-1.5 text-[var(--text-secondary)]">
+              <HeartPulse className="h-3.5 w-3.5 text-[var(--accent-sage)]" />
+              <span>
+                {t(
+                  locale,
+                  "支持 Apple Watch 分期 / 华为小米手环写入 Apple 健康",
+                  "Supports Apple Watch stages or fitness bands synced via Apple Health",
+                )}
+              </span>
             </div>
             <button
               type="button"
               onClick={() => setShowShortcutParams((v) => !v)}
-              className="mt-2 text-[11px] text-[#E0A458] underline-offset-4 hover:underline"
+              className="mt-2 text-[11px] text-[var(--accent-amber)] underline-offset-4 hover:underline"
             >
-              {showShortcutParams ? "收起快捷指令配置参数" : "展开快捷指令配置参数"}
+              {showShortcutParams
+                ? t(locale, "收起快捷指令配置参数", "Hide Shortcut webhook details")
+                : t(locale, "展开快捷指令配置参数", "Show Shortcut webhook details")}
             </button>
 
             {showShortcutParams && (
               <div className="mt-2.5 space-y-2">
-                <div className="flex items-center justify-between gap-2 rounded-xl bg-white/[0.04] px-3 py-2">
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--bg-surface)] px-3 py-2">
                   <div className="min-w-0">
-                    <div className="text-[10px] text-[#74727A]">Webhook URL</div>
-                    <div className="truncate text-[11px] text-[#F2EDE4]">{webhookUrl}</div>
+                    <div className="text-[10px] text-[var(--text-muted)]">Webhook URL</div>
+                    <div className="truncate text-[11px] text-[var(--text-primary)]">
+                      {webhookUrl}
+                    </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => copyText(webhookUrl, "webhook")}
-                    className="shrink-0 rounded-full bg-white/[0.06] px-2.5 py-1 text-[10px]"
+                    className="shrink-0 rounded-full bg-[var(--bg-subtle)] px-2.5 py-1 text-[10px]"
                   >
                     {copiedKey === "webhook" ? (
-                      <Check className="inline h-3 w-3 text-[#7CA98E]" />
+                      <Check className="inline h-3 w-3 text-[var(--accent-sage)]" />
                     ) : (
-                      <Copy className="inline h-3 w-3" />
+                      <Copy className="inline h-3 w-3 text-[var(--text-secondary)]" />
                     )}
                   </button>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 rounded-xl bg-white/[0.04] px-3 py-2">
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--bg-surface)] px-3 py-2">
                   <div className="min-w-0">
-                    <div className="text-[10px] text-[#74727A]">x-sleep-token</div>
-                    <div className="truncate text-[11px] text-[#E0A458]">
+                    <div className="text-[10px] text-[var(--text-muted)]">x-sleep-token</div>
+                    <div className="truncate text-[11px] text-[var(--accent-amber)]">
                       {profile.shortcutToken}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => copyText(profile.shortcutToken, "token")}
-                    className="shrink-0 rounded-full bg-white/[0.06] px-2.5 py-1 text-[10px]"
+                    className="shrink-0 rounded-full bg-[var(--bg-subtle)] px-2.5 py-1 text-[10px]"
                   >
                     {copiedKey === "token" ? (
-                      <Check className="inline h-3 w-3 text-[#7CA98E]" />
+                      <Check className="inline h-3 w-3 text-[var(--accent-sage)]" />
                     ) : (
-                      <Copy className="inline h-3 w-3" />
+                      <Copy className="inline h-3 w-3 text-[var(--text-secondary)]" />
                     )}
                   </button>
                 </div>
@@ -459,28 +525,32 @@ export function ConnectView({
           <a
             href="/api/calendar/winddown.ics"
             download="night-harbor-winddown.ics"
-            className="flex min-h-[42px] items-center justify-center gap-2 rounded-full bg-white/[0.06] text-xs text-[#F2EDE4] hover:bg-white/[0.1]"
+            className="flex min-h-[42px] items-center justify-center gap-2 rounded-full bg-[var(--bg-subtle)] text-xs text-[var(--text-primary)] hover:opacity-85"
           >
-            <Calendar className="h-3.5 w-3.5 text-[#E0A458]" />
-            <span>订阅 iPhone 睡前提醒日历</span>
+            <Calendar className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+            <span>
+              {t(locale, "订阅 iPhone 睡前提醒日历", "Subscribe to iPhone Bedtime Calendar")}
+            </span>
           </a>
 
           <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
             <a
               href="/api/export/pilot-data?format=csv"
               download="sjtu-sleep-pilot-data.csv"
-              className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-white/[0.05] text-[#F2EDE4]"
+              className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)]"
             >
-              <Download className="h-3.5 w-3.5 text-[#E0A458]" />
-              <span>导出 CSV ({summary.totalDaysLogged}天)</span>
+              <Download className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+              <span>
+                {t(locale, `导出 CSV (${summary.totalDaysLogged}天)`, `Export CSV (${summary.totalDaysLogged}d)`)}
+              </span>
             </a>
             <a
               href="/api/export/pilot-data?format=json"
               download="sjtu-sleep-pilot-data.json"
-              className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-white/[0.05] text-[#7CA98E]"
+              className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-full bg-[var(--bg-subtle)] text-[var(--accent-sage)]"
             >
               <Download className="h-3.5 w-3.5" />
-              <span>导出 JSON</span>
+              <span>{t(locale, "导出 JSON", "Export JSON")}</span>
             </a>
           </div>
 
@@ -491,31 +561,31 @@ export function ConnectView({
                 onClick={() => handlePhaseChange("baseline")}
                 className={`min-h-[38px] rounded-full ${
                   profile.pilotPhase === "baseline"
-                    ? "bg-[#9A9ED6]/24 text-[#F2EDE4]"
-                    : "bg-[#090B12]/50 text-[#74727A]"
+                    ? "bg-[var(--accent-lavender-soft)] font-medium text-[var(--accent-lavender)]"
+                    : "bg-[var(--bg-subtle)] text-[var(--text-muted)]"
                 }`}
               >
-                记录观察阶段
+                {t(locale, "记录观察阶段", "Observation Phase")}
               </button>
               <button
                 type="button"
                 onClick={() => handlePhaseChange("intervention")}
                 className={`min-h-[38px] rounded-full ${
                   profile.pilotPhase === "intervention"
-                    ? "bg-[#7CA98E]/24 text-[#F2EDE4]"
-                    : "bg-[#090B12]/50 text-[#74727A]"
+                    ? "bg-[var(--accent-sage-soft)] font-medium text-[var(--accent-sage)]"
+                    : "bg-[var(--bg-subtle)] text-[var(--text-muted)]"
                 }`}
               >
-                主动护航阶段
+                {t(locale, "主动护航阶段", "Active Support Phase")}
               </button>
             </div>
           ) : (
             <button
               type="button"
               onClick={onEnablePilotControls}
-              className="block w-full pt-1 text-center text-[11px] text-[#74727A] hover:text-[#ABA7A0]"
+              className="block w-full pt-1 text-center text-[11px] text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
             >
-              研究试测模式
+              {t(locale, "研究试测模式", "Study mode options")}
             </button>
           )}
         </section>
@@ -523,14 +593,19 @@ export function ConnectView({
 
       {/* Right 6 Cols: Canvas .ics Import + Clean DDL Task List */}
       <div className="space-y-5 lg:col-span-6">
-        <section className="space-y-3.5 rounded-[26px] bg-[#131624]/85 p-5 ring-1 ring-white/[0.05]">
+        <section
+          style={{ boxShadow: "var(--card-shadow)" }}
+          className="space-y-3.5 rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
+        >
           <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-[#F2EDE4]">
-              <Calendar className="h-4 w-4 text-[#E0A458]" />
-              <span>Canvas 日历 (.ics) 与任务清单</span>
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
+              <Calendar className="h-4 w-4 text-[var(--accent-amber)]" />
+              <span>
+                {t(locale, "Canvas 日历 (.ics) 与任务清单", "Canvas (.ics) & Tasks")}
+              </span>
             </h2>
-            <span className="text-xs tabular-nums text-[#ABA7A0]">
-              共 {deadlines.length} 项
+            <span className="text-xs tabular-nums text-[var(--text-secondary)]">
+              {t(locale, `共 ${deadlines.length} 项`, `${deadlines.length} items`)}
             </span>
           </div>
 
@@ -539,7 +614,7 @@ export function ConnectView({
             value={icsUrl}
             onChange={(e) => setIcsUrl(e.target.value)}
             placeholder="https://oc.sjtu.edu.cn/feeds/calendars/user_xxxx.ics"
-            className="w-full rounded-2xl bg-[#090B12]/60 px-3.5 py-2.5 text-xs text-[#F2EDE4] placeholder:text-[#74727A] focus:outline-none"
+            className="w-full rounded-2xl bg-[var(--bg-subtle)] px-3.5 py-2.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
           />
 
           <div className="grid grid-cols-2 gap-2">
@@ -547,17 +622,17 @@ export function ConnectView({
               type="button"
               disabled={syncingIcs}
               onClick={() => handleSyncCanvas(false)}
-              className="min-h-[42px] rounded-full bg-[#E0A458]/18 text-xs font-medium text-[#E0A458] disabled:opacity-60"
+              className="min-h-[42px] rounded-full bg-[var(--accent-amber-soft)] text-xs font-medium text-[var(--accent-amber)] disabled:opacity-60"
             >
-              同步 Canvas .ics
+              {t(locale, "同步 Canvas .ics", "Sync Canvas .ics")}
             </button>
             <button
               type="button"
               disabled={syncingIcs}
               onClick={() => handleSyncCanvas(true)}
-              className="min-h-[42px] rounded-full bg-white/[0.06] text-xs text-[#F2EDE4] disabled:opacity-60"
+              className="min-h-[42px] rounded-full bg-[var(--bg-subtle)] text-xs text-[var(--text-primary)] disabled:opacity-60"
             >
-              加载交大示例 DDL
+              {t(locale, "加载交大示例 DDL", "Load Sample DDLs")}
             </button>
           </div>
 
@@ -566,75 +641,80 @@ export function ConnectView({
               type="text"
               value={newCourse}
               onChange={(e) => setNewCourse(e.target.value)}
-              placeholder="课程号"
-              className="col-span-3 rounded-2xl bg-[#090B12]/60 px-3 py-2 text-xs text-[#F2EDE4] placeholder:text-[#74727A] focus:outline-none"
+              placeholder={t(locale, "课程号", "Course")}
+              className="col-span-3 rounded-2xl bg-[var(--bg-subtle)] px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
             />
             <input
               type="text"
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
-              placeholder="手动加一条任务..."
-              className="col-span-6 rounded-2xl bg-[#090B12]/60 px-3 py-2 text-xs text-[#F2EDE4] placeholder:text-[#74727A] focus:outline-none"
+              placeholder={t(locale, "手动加一条任务...", "Add a task manually...")}
+              className="col-span-6 rounded-2xl bg-[var(--bg-subtle)] px-3 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
             />
             <button
               type="submit"
               disabled={!newTitle.trim()}
-              className="col-span-3 flex min-h-[38px] items-center justify-center gap-1 rounded-full bg-white/[0.08] text-xs text-[#F2EDE4] disabled:opacity-40"
+              className="col-span-3 flex min-h-[38px] items-center justify-center gap-1 rounded-full bg-[var(--bg-subtle)] text-xs text-[var(--text-primary)] disabled:opacity-40"
             >
-              <Plus className="h-3.5 w-3.5 text-[#E0A458]" />
-              <span>添加</span>
+              <Plus className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+              <span>{t(locale, "添加", "Add")}</span>
             </button>
           </form>
 
           {deadlines.length === 0 ? (
-            <p className="rounded-2xl bg-[#090B12]/45 px-4 py-4 text-center text-xs text-[#ABA7A0]">
-              暂无待办作业，粘贴 Canvas `.ics` 链接或手动添加一条即可。
+            <p className="rounded-2xl bg-[var(--bg-subtle)] px-4 py-4 text-center text-xs text-[var(--text-secondary)]">
+              {t(
+                locale,
+                "暂无待办作业，粘贴 Canvas `.ics` 链接或手动添加一条即可。",
+                "No deadlines yet—paste your Canvas .ics URL or add one above.",
+              )}
             </p>
           ) : (
             <div className="space-y-2 pt-1">
               {deadlines.map((item) => {
-                const due = formatDueRelative(item.dueAt, serverNowMs);
+                const due = formatDueRelative(item.dueAt, serverNowMs, locale);
                 const busy = busyId === item.id;
+                const translatedLabel = translateDelaStatusLabel(item.delaStatusLabel, locale);
                 return (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between gap-2 rounded-2xl bg-[#090B12]/50 px-3.5 py-2.5"
+                    className="flex items-center justify-between gap-2 rounded-2xl bg-[var(--bg-subtle)] px-3.5 py-2.5"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
                         {item.courseCode && (
-                          <span className="text-[#E0A458]">{item.courseCode}</span>
+                          <span className="text-[var(--accent-amber)]">{item.courseCode}</span>
                         )}
-                        {item.delaStatusLabel && (
+                        {translatedLabel && (
                           <span
                             className={`rounded-full px-1.5 py-0.5 ${getDelaStatusBadgeClass(
                               item.delaStatusLabel,
                             )}`}
                           >
-                            {item.delaStatusLabel}
+                            {translatedLabel}
                           </span>
                         )}
                         <span
                           className={
                             item.status === "done"
-                              ? "text-[#74727A] line-through"
+                              ? "text-[var(--text-muted)] line-through"
                               : due.isImminent
-                                ? "text-[#D4836A]"
-                                : "text-[#ABA7A0]"
+                                ? "text-[var(--accent-dusk)]"
+                                : "text-[var(--text-secondary)]"
                           }
                         >
                           {item.status === "parked"
-                            ? `已停靠 · ${item.parkedSlot || "明早"}`
+                            ? `${t(locale, "已停靠", "Parked")} · ${item.parkedSlot || defaultSlot}`
                             : item.status === "done"
-                              ? "已完成"
+                              ? t(locale, "已完成", "Done")
                               : due.label}
                         </span>
                       </div>
                       <div
                         className={`truncate text-xs font-medium ${
                           item.status === "done"
-                            ? "text-[#74727A] line-through"
-                            : "text-[#F2EDE4]"
+                            ? "text-[var(--text-muted)] line-through"
+                            : "text-[var(--text-primary)]"
                         }`}
                       >
                         {item.title}
@@ -648,20 +728,20 @@ export function ConnectView({
                             type="button"
                             disabled={busy}
                             onClick={() => handlePatchDeadline(item, "done")}
-                            className="flex min-h-[32px] items-center gap-1 rounded-full bg-white/[0.06] px-2.5 text-[11px] text-[#7CA98E]"
+                            className="flex min-h-[32px] items-center gap-1 rounded-full bg-[var(--bg-surface)] px-2.5 text-[11px] text-[var(--accent-sage)]"
                           >
                             <CheckCircle2 className="h-3 w-3" />
-                            <span>完成</span>
+                            <span>{t(locale, "完成", "Done")}</span>
                           </button>
                           {item.status === "active" && (
                             <button
                               type="button"
                               disabled={busy}
                               onClick={() => handlePatchDeadline(item, "parked")}
-                              className="flex min-h-[32px] items-center gap-1 rounded-full bg-[#E0A458]/16 px-2.5 text-[11px] text-[#E0A458]"
+                              className="flex min-h-[32px] items-center gap-1 rounded-full bg-[var(--accent-amber-soft)] px-2.5 text-[11px] text-[var(--accent-amber)]"
                             >
                               <Anchor className="h-3 w-3" />
-                              <span>停靠</span>
+                              <span>{t(locale, "停靠", "Park")}</span>
                             </button>
                           )}
                         </>
@@ -670,10 +750,10 @@ export function ConnectView({
                           type="button"
                           disabled={busy}
                           onClick={() => handlePatchDeadline(item, "active")}
-                          className="flex min-h-[32px] items-center gap-1 rounded-full bg-white/[0.06] px-2.5 text-[11px] text-[#ABA7A0]"
+                          className="flex min-h-[32px] items-center gap-1 rounded-full bg-[var(--bg-surface)] px-2.5 text-[11px] text-[var(--text-secondary)]"
                         >
                           <RotateCcw className="h-3 w-3" />
-                          <span>恢复</span>
+                          <span>{t(locale, "恢复", "Reopen")}</span>
                         </button>
                       )}
                     </div>

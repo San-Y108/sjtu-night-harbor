@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getTodayFirstClass } from "@/lib/dela-bridge";
+import { resolveRequestLocale } from "@/lib/i18n";
 import { recordVisitorHeartbeat } from "@/lib/presence";
 import {
   computeBedtimeDelayGapMin,
@@ -10,7 +11,7 @@ import {
   getShanghaiDateStr,
   getShanghaiHourMinute,
 } from "@/lib/sleep-metrics";
-import { getSleepRepository } from "@/lib/store";
+import { getSleepRepository, localizeSnapshotForLocale } from "@/lib/store";
 import type { MorningCheckinLog, RootCauseTag, WearableTier } from "@/lib/types";
 import { attachVisitorCookie, resolveVisitorContext } from "@/lib/visitor";
 
@@ -25,7 +26,9 @@ const VALID_TIERS = new Set<WearableTier>([
 export async function GET(request: NextRequest) {
   const visitor = resolveVisitorContext(request);
   const repo = getSleepRepository(visitor.userId);
-  const snapshot = await repo.getSnapshot();
+  const rawSnapshot = await repo.getSnapshot();
+  const locale = resolveRequestLocale(request, rawSnapshot.profile);
+  const snapshot = localizeSnapshotForLocale(rawSnapshot, locale);
   const now = new Date();
   const todaySleepDate = getShanghaiDateStr(now);
   const { dayOfWeek } = getShanghaiHourMinute(now);
@@ -72,7 +75,7 @@ export async function GET(request: NextRequest) {
   };
 
   const ambientPeersCount = await recordVisitorHeartbeat(visitor.userId, now);
-  const insights = computeInsightsAnalytics(snapshot, now);
+  const insights = computeInsightsAnalytics(snapshot, now, locale);
 
   return attachVisitorCookie(
     NextResponse.json({
@@ -164,6 +167,7 @@ export async function POST(request: NextRequest) {
     const { dayOfWeek } = getShanghaiHourMinute(wakeTime);
     const has8amClassToday = profile.morning8amDays.includes(dayOfWeek);
     const preSnap = await repo.getSnapshot();
+    const locale = resolveRequestLocale(request, profile);
     const firstClassToday = getTodayFirstClass(preSnap.timetableLessons ?? [], new Date(wakeTime));
 
     const pacingAdvice = generatePacingAdvice({
@@ -172,6 +176,7 @@ export async function POST(request: NextRequest) {
       hrvSdnnMs: linkedSession?.hrvSdnnMs ?? null,
       has8amClassToday,
       firstClassToday,
+      locale,
     });
 
     const log: MorningCheckinLog = {
@@ -194,8 +199,9 @@ export async function POST(request: NextRequest) {
     };
 
     const saved = await repo.upsertMorningCheckin(log);
-    const snapshot = await repo.getSnapshot();
-    const insights = computeInsightsAnalytics(snapshot, now);
+    const rawSnapshot = await repo.getSnapshot();
+    const snapshot = localizeSnapshotForLocale(rawSnapshot, locale, now);
+    const insights = computeInsightsAnalytics(snapshot, now, locale);
 
     return attachVisitorCookie(
       NextResponse.json(

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildDelaStatus, computeTomorrowClassAdvice, getTodayFirstClass } from "@/lib/dela-bridge";
+import { resolveRequestLocale } from "@/lib/i18n";
 import { recordVisitorHeartbeat } from "@/lib/presence";
 import {
   computeInsightsAnalytics,
@@ -26,8 +27,10 @@ export async function POST(request: NextRequest) {
     }
 
     const repo = getSleepRepository(visitor.userId);
+    const curProfile = await repo.getProfile();
+    const locale = resolveRequestLocale(request, curProfile);
     const snapshot =
-      action === "clear" ? await repo.clearDemoData() : await repo.loadDemoData();
+      action === "clear" ? await repo.clearDemoData() : await repo.loadDemoData(locale);
 
     const now = new Date();
     const todaySleepDate = getShanghaiDateStr(now);
@@ -44,10 +47,10 @@ export async function POST(request: NextRequest) {
       snapshot.eveningShutdowns[0] ??
       null;
 
-    const delaStatus = buildDelaStatus(snapshot, now);
+    const delaStatus = buildDelaStatus(snapshot, now, locale);
     const tomorrowClassAdvice =
       snapshot.timetableLessons.length > 0
-        ? computeTomorrowClassAdvice(snapshot.timetableLessons, snapshot.profile, now)
+        ? computeTomorrowClassAdvice(snapshot.timetableLessons, snapshot.profile, now, locale)
         : delaStatus.tomorrowClassAdvice;
     const todayFirstClass = getTodayFirstClass(
       delaStatus.lessons.length > 0 ? delaStatus.lessons : snapshot.timetableLessons ?? [],
@@ -81,7 +84,7 @@ export async function POST(request: NextRequest) {
     };
 
     const summary = computePilotMetricsSummary(snapshot);
-    const insights = computeInsightsAnalytics(snapshot, now);
+    const insights = computeInsightsAnalytics(snapshot, now, locale);
     const ambientPeersCount = await recordVisitorHeartbeat(visitor.userId, now);
 
     return attachVisitorCookie(

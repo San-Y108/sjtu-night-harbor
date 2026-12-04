@@ -1,5 +1,9 @@
 export type PilotPhase = "baseline" | "intervention";
 
+export type Locale = "zh" | "en";
+
+export type ThemeMode = "dark" | "warm-light";
+
 export type RootCauseTag = "rbp" | "ddl" | "phone";
 
 export type WearableTier =
@@ -43,6 +47,8 @@ export interface UserProfile {
   delaLastSyncedAt?: string;
   delaSemester?: string;
   isDemoMode?: boolean;
+  locale?: Locale;
+  theme?: ThemeMode;
   createdAt: string;
   updatedAt: string;
 }

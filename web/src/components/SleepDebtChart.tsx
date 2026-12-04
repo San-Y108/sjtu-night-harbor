@@ -1,18 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import type { DailyInsightPoint } from "@/lib/types";
+import type { DailyInsightPoint, Locale } from "@/lib/types";
+import { t } from "./types-ui";
 
 interface SleepDebtChartProps {
   dailySeries: DailyInsightPoint[];
   sleepDebtHours: number;
   debtRecoveryTip: string;
+  locale: Locale;
 }
 
 export function SleepDebtChart({
   dailySeries,
   sleepDebtHours,
   debtRecoveryTip,
+  locale,
 }: SleepDebtChartProps) {
   const [selectedIdx, setSelectedIdx] = useState<number>(
     Math.max(0, dailySeries.length - 1),
@@ -20,10 +23,19 @@ export function SleepDebtChart({
 
   if (dailySeries.length === 0) {
     return (
-      <section className="rounded-[26px] bg-[#131624]/85 p-5 ring-1 ring-white/[0.05]">
-        <h2 className="text-sm font-semibold text-[#F2EDE4]">近 7 日睡眠时长与睡眠债</h2>
-        <p className="mt-2 text-xs text-[#ABA7A0]">
-          记下今早的睡眠后，这里会慢慢长出你的 7 天睡够曲线。
+      <section
+        style={{ boxShadow: "var(--card-shadow)" }}
+        className="rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
+      >
+        <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+          {t(locale, "近 7 日睡眠时长与睡眠债", "7-Day Sleep Duration & Debt")}
+        </h2>
+        <p className="mt-2 text-xs text-[var(--text-secondary)]">
+          {t(
+            locale,
+            "记下今早的睡眠后，这里会慢慢长出你的 7 天睡够曲线。",
+            "Log your first morning check-in and your 7-day sleep rhythm will appear here.",
+          )}
         </p>
       </section>
     );
@@ -39,53 +51,55 @@ export function SleepDebtChart({
   const targetY = 120 - (targetHours / maxHours) * 96;
 
   return (
-    <section className="rounded-[26px] bg-[#131624]/85 p-5 ring-1 ring-white/[0.05]">
+    <section
+      style={{ boxShadow: "var(--card-shadow)" }}
+      className="rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
+    >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold text-[#F2EDE4]">
-            近 7 日睡眠时长与目标线
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+            {t(locale, "近 7 日睡眠时长与目标线", "7-Day Sleep vs Target")}
           </h2>
-          <p className="mt-0.5 text-xs text-[#ABA7A0]">{debtRecoveryTip}</p>
+          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{debtRecoveryTip}</p>
         </div>
-        <span className="rounded-full bg-[#E0A458]/14 px-3 py-1 text-xs tabular-nums text-[#E0A458]">
-          累计睡眠债 {sleepDebtHours}h
+        <span className="rounded-full bg-[var(--accent-amber-soft)] px-3 py-1 text-xs tabular-nums text-[var(--accent-amber)]">
+          {t(locale, "累计睡眠债", "Sleep debt")} {sleepDebtHours}h
         </span>
       </div>
 
-      {/* Rounded SVG Bar Chart */}
       <div className="mt-4">
         <svg
           viewBox="0 0 360 152"
           className="h-auto w-full overflow-visible"
           role="img"
-          aria-label="近 7 天睡眠时长柱状图"
+          aria-label={t(locale, "近 7 天睡眠时长柱状图", "7-day sleep duration bar chart")}
         >
-          {/* Dashed Target Hours Line */}
           <line
-            x1="12"
+            x1="54"
             y1={targetY}
             x2="348"
             y2={targetY}
-            stroke="rgba(124, 169, 142, 0.5)"
+            stroke="var(--accent-sage)"
+            strokeOpacity="0.55"
             strokeDasharray="4 4"
             strokeWidth="1.2"
           />
           <text
-            x="348"
-            y={targetY - 5}
-            textAnchor="end"
-            fill="#7CA98E"
+            x="4"
+            y={targetY + 3}
+            textAnchor="start"
+            fill="var(--accent-sage)"
             fontSize="9.5"
             className="tabular-nums"
           >
-            目标 {targetHours}h
+            {t(locale, "目标", "Target")} {targetHours}h
           </text>
 
           {dailySeries.map((day, idx) => {
             const count = dailySeries.length;
-            const slotW = 336 / Math.max(count, 1);
-            const barW = Math.min(28, slotW * 0.52);
-            const cx = 12 + slotW * idx + slotW / 2;
+            const slotW = 294 / Math.max(count, 1);
+            const barW = Math.min(26, slotW * 0.54);
+            const cx = 54 + slotW * idx + slotW / 2;
             const barH = Math.max(8, (day.sleepHours / maxHours) * 96);
             const y = 120 - barH;
             const isSelected = idx === safeIdx;
@@ -103,22 +117,15 @@ export function SleepDebtChart({
                   width={barW}
                   height={barH}
                   rx={8}
-                  fill={
-                    metTarget
-                      ? isSelected
-                        ? "#7CA98E"
-                        : "rgba(124, 169, 142, 0.65)"
-                      : isSelected
-                        ? "#E0A458"
-                        : "rgba(224, 164, 88, 0.55)"
-                  }
+                  fill={metTarget ? "var(--accent-sage)" : "var(--accent-amber)"}
+                  fillOpacity={isSelected ? 1 : 0.58}
                 />
                 {isSelected && (
                   <text
                     x={cx}
                     y={y - 6}
                     textAnchor="middle"
-                    fill="#F2EDE4"
+                    fill="var(--text-primary)"
                     fontSize="10"
                     className="tabular-nums"
                   >
@@ -129,7 +136,7 @@ export function SleepDebtChart({
                   x={cx}
                   y={136}
                   textAnchor="middle"
-                  fill={isSelected ? "#F2EDE4" : "#74727A"}
+                  fill={isSelected ? "var(--text-primary)" : "var(--text-muted)"}
                   fontSize="10"
                 >
                   {day.weekdayLabel}
@@ -139,10 +146,10 @@ export function SleepDebtChart({
                     x={cx}
                     y={149}
                     textAnchor="middle"
-                    fill="#9A9ED6"
+                    fill="var(--accent-lavender)"
                     fontSize="8.5"
                   >
-                    早八
+                    {t(locale, "早八", "8 AM")}
                   </text>
                 )}
               </g>
@@ -151,18 +158,21 @@ export function SleepDebtChart({
         </svg>
       </div>
 
-      {/* Selected Day Interactive Readout */}
       {selected && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#090B12]/50 px-3.5 py-2.5 text-xs">
-          <span className="font-medium text-[#F2EDE4]">
-            {selected.date}（{selected.weekdayLabel}
-            {selected.has8amNextDay ? " · 次日早八" : ""}）
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--bg-subtle)] px-3.5 py-2.5 text-xs">
+          <span className="font-medium text-[var(--text-primary)]">
+            {selected.date}
+            {locale === "en" ? " (" : "（"}
+            {selected.weekdayLabel}
+            {selected.has8amNextDay ? t(locale, " · 次日早八", " · 8 AM next day") : ""}
+            {locale === "en" ? ")" : "）"}
           </span>
-          <span className="tabular-nums text-[#ABA7A0]">
-            睡了 {selected.sleepHours}h · 踏实度 {selected.sqsScore}/10 ·{" "}
+          <span className="tabular-nums text-[var(--text-secondary)]">
+            {t(locale, "睡了", "Slept")} {selected.sleepHours}h ·{" "}
+            {t(locale, "踏实度", "Restfulness")} {selected.sqsScore}/10 ·{" "}
             {selected.delayGapMin > 0
-              ? `比目标晚 ${selected.delayGapMin}m`
-              : `提前 ${Math.abs(selected.delayGapMin)}m`}
+              ? t(locale, `比目标晚 ${selected.delayGapMin}m`, `+${selected.delayGapMin}m late`)
+              : t(locale, `提前 ${Math.abs(selected.delayGapMin)}m`, `${Math.abs(selected.delayGapMin)}m early`)}
           </span>
         </div>
       )}

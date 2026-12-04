@@ -665,6 +665,50 @@ async function runTests(baseUrl) {
   assert.equal(betaSessions.length, 0, "Cleared Beta user must have 0 sessions");
   console.log("✓ 10. 7-day showcase demo/clear/load, rolling presence & ?uid= multi-user Shortcut isolation verified");
 
+  // 11. Bilingual ZH/EN + Theme (dark / warm-light) Cookie & Localized Insights Persistence
+  const enPrefRes = await fetch(`${baseUrl}/api/profile`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ locale: "en", theme: "warm-light" }),
+  });
+  assert.equal(enPrefRes.status, 200);
+  const enSetCookie = enPrefRes.headers.get("set-cookie") || "";
+  assert.ok(enSetCookie.includes("nh_locale=en"), "POST /api/profile should set nh_locale=en cookie");
+  assert.ok(enSetCookie.includes("nh_theme=warm-light"), "POST /api/profile should set nh_theme=warm-light cookie");
+  const enPrefData = await enPrefRes.json();
+  assert.equal(enPrefData.profile.locale, "en");
+  assert.equal(enPrefData.profile.theme, "warm-light");
+  const enWeekdays = new Set(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]);
+  assert.ok(
+    enWeekdays.has(enPrefData.insights.dailySeries[0]?.weekdayLabel),
+    `Expected English weekdayLabel, got ${enPrefData.insights.dailySeries[0]?.weekdayLabel}`,
+  );
+  assert.ok(
+    !/[\u4e00-\u9fa5]/.test(enPrefData.insights.energyWindows.currentZoneLabel),
+    "English currentZoneLabel must not contain Chinese characters",
+  );
+
+  // Verify GET /api/profile persists locale=en & theme=warm-light and respects cookie overrides
+  const enGetRes = await fetch(`${baseUrl}/api/profile`, {
+    headers: { Cookie: "nh_locale=en; nh_theme=warm-light" },
+  });
+  assert.equal(enGetRes.status, 200);
+  const enGetData = await enGetRes.json();
+  assert.equal(enGetData.profile.locale, "en");
+  assert.equal(enGetData.profile.theme, "warm-light");
+  assert.ok(!enGetData.insights.dailySeries[0]?.weekdayLabel.includes("周"));
+
+  // Switch back to zh + dark
+  const zhPrefRes = await fetch(`${baseUrl}/api/profile`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ locale: "zh", theme: "dark" }),
+  });
+  assert.equal(zhPrefRes.status, 200);
+  const zhPrefData = await zhPrefRes.json();
+  assert.ok(zhPrefData.insights.dailySeries[0]?.weekdayLabel.startsWith("周"));
+  console.log("✓ 11. Bilingual ZH/EN + Warm-Light/Dark persistence & localized insights verified");
+
   console.log("\nALL API INTEGRATION CHECKS PASSED!\n");
 }
 

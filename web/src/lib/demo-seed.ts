@@ -1,7 +1,9 @@
+import { tChoice } from "./i18n";
 import { generatePacingAdvice, getShanghaiDateStr, getShanghaiHourMinute } from "./sleep-metrics";
 import type {
   DeadlineItem,
   EveningShutdownLog,
+  Locale,
   MorningCheckinLog,
   NormalizedSleepSession,
   RootCauseTag,
@@ -40,7 +42,10 @@ function addMinutesToShanghaiIso(iso: string, deltaMin: number): string {
  * Apple Watch sleep architecture + HRV trend, Safe Harbor shutdowns, and Canvas DDLs).
  * All IDs use `demo_*` / `canvas_demo` so `POST /api/demo { action: "clear" }` wipes them cleanly.
  */
-export function buildSjtu7DayShowcase(now = new Date()): Sjtu7DayShowcaseDataset {
+export function buildSjtu7DayShowcase(
+  now = new Date(),
+  locale: Locale = "zh",
+): Sjtu7DayShowcaseDataset {
   const nowIso = now.toISOString();
   const plusHours = (h: number) => new Date(now.getTime() + h * 3600 * 1000).toISOString();
   const morning8amDays = [1, 4, 5]; // Mon, Thu, Fri 08:00 早八
@@ -49,32 +54,52 @@ export function buildSjtu7DayShowcase(now = new Date()): Sjtu7DayShowcaseDataset
     {
       id: "demo_ddl_cs2309",
       uid: "sjtu-demo-cs2309-lab3",
-      title: "Lab 3: 并发内存分配器实验报告",
+      title: tChoice(
+        locale,
+        "Lab 3: 并发内存分配器实验报告",
+        "Lab 3: Concurrent Memory Allocator Report",
+      ),
       courseCode: "CS2309",
-      courseName: "问题求解与实践",
+      courseName: tChoice(locale, "问题求解与实践", "Problem Solving & Practice"),
       dueAt: plusHours(22),
       url: "https://oc.sjtu.edu.cn",
-      description: "提交实验源码压缩包与 PDF 测试报告",
+      description: tChoice(
+        locale,
+        "提交实验源码压缩包与 PDF 测试报告",
+        "Submit source archive and PDF benchmark report",
+      ),
       source: "canvas_demo",
       status: "active",
-      delaStatusLabel: "未完成",
+      delaStatusLabel: tChoice(locale, "未完成", "Pending"),
       createdAt: nowIso,
       updatedAt: nowIso,
     },
     {
       id: "demo_ddl_math1205",
       uid: "sjtu-demo-math1205-hw8",
-      title: "第8周习题：特征值与二次型",
+      title: tChoice(
+        locale,
+        "第8周习题：特征值与二次型",
+        "Week 8 Set: Eigenvalues & Quadratic Forms",
+      ),
       courseCode: "MATH1205",
-      courseName: "线性代数",
+      courseName: tChoice(locale, "线性代数", "Linear Algebra"),
       dueAt: plusHours(42),
       url: "https://oc.sjtu.edu.cn",
-      description: "完成第 1-6 题并整理矩阵对角化步骤",
+      description: tChoice(
+        locale,
+        "完成第 1-6 题并整理矩阵对角化步骤",
+        "Finish problems 1–6 and organize diagonalization steps",
+      ),
       source: "canvas_demo",
       status: "parked",
-      delaStatusLabel: "未完成",
-      concreteNextStep: "明早 09:30 先完成第 2、3 题矩阵对角化",
-      parkedSlot: "明早 09:30-10:15",
+      delaStatusLabel: tChoice(locale, "未完成", "Pending"),
+      concreteNextStep: tChoice(
+        locale,
+        "明早 09:30 先完成第 2、3 题矩阵对角化",
+        "At 09:30 tomorrow, start with diagonalization in problems 2 & 3",
+      ),
+      parkedSlot: tChoice(locale, "明早 09:30-10:15", "Tomorrow 09:30–10:15"),
       sealedAt: nowIso,
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -82,48 +107,65 @@ export function buildSjtu7DayShowcase(now = new Date()): Sjtu7DayShowcaseDataset
     {
       id: "demo_ddl_phys1601",
       uid: "sjtu-demo-phys1601-hall",
-      title: "霍尔效应测量与数据处理报告",
+      title: tChoice(
+        locale,
+        "霍尔效应测量与数据处理报告",
+        "Hall Effect Measurement & Data Report",
+      ),
       courseCode: "PHYS1601",
-      courseName: "大学物理实验",
+      courseName: tChoice(locale, "大学物理实验", "College Physics Lab"),
       dueAt: plusHours(76),
       url: "https://oc.sjtu.edu.cn",
-      description: "完成不确定度计算与拟合曲线",
+      description: tChoice(
+        locale,
+        "完成不确定度计算与拟合曲线",
+        "Complete uncertainty propagation and curve fitting",
+      ),
       source: "canvas_demo",
       status: "active",
-      delaStatusLabel: "未完成",
+      delaStatusLabel: tChoice(locale, "未完成", "Pending"),
       createdAt: nowIso,
       updatedAt: nowIso,
     },
     {
       id: "demo_ddl_engl1204",
       uid: "sjtu-demo-engl1204-outline",
-      title: "学术英语：Literature Review 提纲",
+      title: tChoice(
+        locale,
+        "学术英语：Literature Review 提纲",
+        "Academic English: Literature Review Outline",
+      ),
       courseCode: "ENGL1204",
-      courseName: "学术英语",
+      courseName: tChoice(locale, "学术英语", "Academic English"),
       dueAt: plusHours(-6),
       url: "https://oc.sjtu.edu.cn",
-      description: "已上传 Canvas 提纲文档",
+      description: tChoice(
+        locale,
+        "已上传 Canvas 提纲文档",
+        "Outline uploaded to Canvas",
+      ),
       source: "canvas_demo",
       status: "done",
-      delaStatusLabel: "已提交",
+      delaStatusLabel: tChoice(locale, "已提交", "Submitted"),
       completedAt: plusHours(-10),
       createdAt: nowIso,
       updatedAt: nowIso,
     },
   ];
 
+  const campus = tChoice(locale, "闵行", "Minhang");
   const timetableLessons: TimetableLesson[] = [
     {
       id: "demo_lesson_mon_1",
       semester: "2026-2027-1",
       courseCode: "MATH1201",
-      courseName: "高等数学 I",
-      classroom: "上院 100",
-      campus: "闵行",
+      courseName: tChoice(locale, "高等数学 I", "Calculus I"),
+      classroom: tChoice(locale, "上院 100", "Upper Hall 100"),
+      campus,
       weekday: 1,
       startPeriod: 1,
       endPeriod: 2,
-      periodsText: "1-2节",
+      periodsText: tChoice(locale, "1-2节", "P1–2"),
       startTime: "08:00",
       endTime: "09:40",
       weekNumbers: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
@@ -132,13 +174,13 @@ export function buildSjtu7DayShowcase(now = new Date()): Sjtu7DayShowcaseDataset
       id: "demo_lesson_tue_3",
       semester: "2026-2027-1",
       courseCode: "MATH1205",
-      courseName: "线性代数",
-      classroom: "东上院 201",
-      campus: "闵行",
+      courseName: tChoice(locale, "线性代数", "Linear Algebra"),
+      classroom: tChoice(locale, "东上院 201", "East Upper 201"),
+      campus,
       weekday: 2,
       startPeriod: 3,
       endPeriod: 4,
-      periodsText: "3-4节",
+      periodsText: tChoice(locale, "3-4节", "P3–4"),
       startTime: "10:00",
       endTime: "11:40",
       weekNumbers: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
@@ -147,13 +189,13 @@ export function buildSjtu7DayShowcase(now = new Date()): Sjtu7DayShowcaseDataset
       id: "demo_lesson_wed_7",
       semester: "2026-2027-1",
       courseCode: "PHYS1601",
-      courseName: "大学物理实验",
-      classroom: "物理实验中心 302",
-      campus: "闵行",
+      courseName: tChoice(locale, "大学物理实验", "College Physics Lab"),
+      classroom: tChoice(locale, "物理实验中心 302", "Physics Lab 302"),
+      campus,
       weekday: 3,
       startPeriod: 7,
       endPeriod: 8,
-      periodsText: "7-8节",
+      periodsText: tChoice(locale, "7-8节", "P7–8"),
       startTime: "14:00",
       endTime: "15:40",
       weekNumbers: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
@@ -162,13 +204,13 @@ export function buildSjtu7DayShowcase(now = new Date()): Sjtu7DayShowcaseDataset
       id: "demo_lesson_thu_1",
       semester: "2026-2027-1",
       courseCode: "CS2309",
-      courseName: "问题求解与实践",
-      classroom: "东中院 2-102",
-      campus: "闵行",
+      courseName: tChoice(locale, "问题求解与实践", "Problem Solving & Practice"),
+      classroom: tChoice(locale, "东中院 2-102", "East Mid 2-102"),
+      campus,
       weekday: 4,
       startPeriod: 1,
       endPeriod: 2,
-      periodsText: "1-2节",
+      periodsText: tChoice(locale, "1-2节", "P1–2"),
       startTime: "08:00",
       endTime: "09:40",
       weekNumbers: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
@@ -177,21 +219,19 @@ export function buildSjtu7DayShowcase(now = new Date()): Sjtu7DayShowcaseDataset
       id: "demo_lesson_fri_1",
       semester: "2026-2027-1",
       courseCode: "ENGL1204",
-      courseName: "学术英语",
-      classroom: "东下院 305",
-      campus: "闵行",
+      courseName: tChoice(locale, "学术英语", "Academic English"),
+      classroom: tChoice(locale, "东下院 305", "East Lower 305"),
+      campus,
       weekday: 5,
       startPeriod: 1,
       endPeriod: 2,
-      periodsText: "1-2节",
+      periodsText: tChoice(locale, "1-2节", "P1–2"),
       startTime: "08:00",
       endTime: "09:40",
       weekNumbers: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
     },
   ];
 
-  // 7-day progression (oldest d-6 -> newest today):
-  // Causes: rbp x3, ddl x2, phone x2
   const dayConfigs: Array<{
     offset: number;
     delayMin: number;
@@ -249,7 +289,6 @@ export function buildSjtu7DayShowcase(now = new Date()): Sjtu7DayShowcaseDataset
   for (const cfg of dayConfigs) {
     const sleepDate = shiftDaysDateStr(now, cfg.offset);
     const eveDate = prevDateStr(sleepDate);
-    // Intended bedtime 23:30 on eveDate
     const intendedIso = buildShanghaiIso(eveDate, "23:30");
     const actualBedtime = addMinutesToShanghaiIso(intendedIso, cfg.delayMin);
     const wakeTime = addMinutesToShanghaiIso(actualBedtime, cfg.totalSleepMin + cfg.solMin);
@@ -295,9 +334,13 @@ export function buildSjtu7DayShowcase(now = new Date()): Sjtu7DayShowcaseDataset
         concreteNextSteps: [
           {
             deadlineId: "demo_ddl_math1205",
-            taskTitle: "第8周习题：特征值与二次型",
-            nextStep: "明早 09:30 先完成第 2、3 题矩阵对角化",
-            tomorrowSlot: "明早 09:30-10:15",
+            taskTitle: tChoice(locale, "第8周习题：特征值与二次型", "Week 8 Set: Eigenvalues & Quadratic Forms"),
+            nextStep: tChoice(
+              locale,
+              "明早 09:30 先完成第 2、3 题矩阵对角化",
+              "At 09:30 tomorrow, start with diagonalization in problems 2 & 3",
+            ),
+            tomorrowSlot: tChoice(locale, "明早 09:30-10:15", "Tomorrow 09:30–10:15"),
           },
         ],
         cardSealed: true,
@@ -334,6 +377,7 @@ export function buildSjtu7DayShowcase(now = new Date()): Sjtu7DayShowcaseDataset
         hrvSdnnMs: cfg.watch?.hrv ?? null,
         has8amClassToday: has8am,
         firstClassToday: firstClass,
+        locale,
       }),
       createdAt: wakeTime,
     });

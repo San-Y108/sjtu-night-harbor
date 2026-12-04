@@ -4,6 +4,7 @@ import {
   normalizeDelaPayload,
   readLocalDelaDatabase,
 } from "@/lib/dela-bridge";
+import { resolveRequestLocale } from "@/lib/i18n";
 import { getSleepRepository } from "@/lib/store";
 import type { DelaPushPayload } from "@/lib/types";
 import { attachVisitorCookie, resolveVisitorContext } from "@/lib/visitor";
@@ -77,10 +78,12 @@ export async function POST(request: NextRequest) {
       syncedAt,
     });
 
+    const locale = resolveRequestLocale(request, updated.profile);
     const tomorrowClassAdvice = computeTomorrowClassAdvice(
       updated.lessons,
       updated.profile,
       now,
+      locale,
     );
 
     const response = NextResponse.json({

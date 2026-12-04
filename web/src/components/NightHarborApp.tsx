@@ -2,15 +2,17 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { BarChart3, Compass, Moon, SlidersHorizontal, Sparkles } from "lucide-react";
+import { BarChart3, Compass, Moon, SlidersHorizontal, Sparkles, Sun } from "lucide-react";
 import type {
   DeadlineItem,
   DelaStatusResponse,
   EveningShutdownLog,
   InsightsAnalytics,
+  Locale,
   MorningCheckinLog,
   NormalizedSleepSession,
   PilotMetricsSummary,
+  ThemeMode,
   UserProfile,
 } from "@/lib/types";
 import { MeTimeSheet, MorningSheet, RecoverySheet } from "./ActionSheets";
@@ -20,7 +22,7 @@ import { InsightsView } from "./InsightsView";
 import { RitualSheet } from "./RitualSheet";
 import { SanctuaryBackdrop } from "./SanctuaryBackdrop";
 import { TodayView } from "./TodayView";
-import { MorningPrefill, V4Tab } from "./types-ui";
+import { MorningPrefill, V4Tab, t } from "./types-ui";
 
 export interface NightHarborAppProps {
   initialProfile: UserProfile;
@@ -35,22 +37,14 @@ export interface NightHarborAppProps {
   serverNowIso: string;
   isCloudDeploy: boolean;
   ambientPeersCount: number;
+  initialLocale: Locale;
+  initialTheme: ThemeMode;
 }
 
 const subscribeNoop = () => () => {};
 const getPilotQuerySnapshot = () =>
   typeof window !== "undefined" &&
   new URLSearchParams(window.location.search).get("pilot") === "1";
-
-const V4_TABS: Array<{
-  id: V4Tab;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  { id: "today", label: "今日", icon: Compass },
-  { id: "insights", label: "洞察", icon: BarChart3 },
-  { id: "connect", label: "连接", icon: SlidersHorizontal },
-];
 
 export function NightHarborApp({
   initialProfile,
@@ -65,8 +59,13 @@ export function NightHarborApp({
   serverNowIso,
   isCloudDeploy,
   ambientPeersCount: initialPeersCount,
+  initialLocale,
+  initialTheme,
 }: NightHarborAppProps) {
   const prefersReducedMotion = useReducedMotion();
+
+  const [locale, setLocale] = useState<Locale>(initialLocale);
+  const [theme, setTheme] = useState<ThemeMode>(initialTheme);
 
   const [profile, setProfile] = useState<UserProfile>(initialProfile);
   const [deadlines, setDeadlines] = useState<DeadlineItem[]>(initialDeadlines);
@@ -106,7 +105,7 @@ export function NightHarborApp({
   const [clearingDemo, setClearingDemo] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Me-Time countdown state (syncs when profile.meTimeMinutes changes)
+  // Me-Time countdown state
   const [meTimeActive, setMeTimeActive] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(
     (initialProfile.meTimeMinutes || 15) * 60,
@@ -120,6 +119,14 @@ export function NightHarborApp({
   const audioCtxRef = useRef<AudioContext | null>(null);
 
   const serverNowMs = Date.parse(serverNowIso) || 0;
+
+  // Sync theme to <html> root cleanly
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.lang = locale === "en" ? "en" : "zh-CN";
+    }
+  }, [theme, locale]);
 
   useEffect(() => {
     if (!timerRunning) return;
@@ -151,12 +158,13 @@ export function NightHarborApp({
     }, 4500);
   }, []);
 
-  const refreshState = useCallback(async () => {
+  const refreshState = useCallback(async (overrideLocale?: Locale) => {
+    const locQuery = overrideLocale ? `?locale=${overrideLocale}` : "";
     try {
       const [morningRes, delaRes, profileRes] = await Promise.all([
-        fetch("/api/morning/checkin", { cache: "no-store" }),
-        fetch("/api/dela/status", { cache: "no-store" }),
-        fetch("/api/profile", { cache: "no-store" }),
+        fetch(`/api/morning/checkin${locQuery}`, { cache: "no-store" }),
+        fetch(`/api/dela/status${locQuery}`, { cache: "no-store" }),
+        fetch(`/api/profile${locQuery}`, { cache: "no-store" }),
       ]);
       if (morningRes.ok) {
         const data = await morningRes.json();
@@ -187,6 +195,49 @@ export function NightHarborApp({
     }
   }, []);
 
+  const handleToggleTheme = async () => {
+    const nextTheme: ThemeMode = theme === "dark" ? "warm-light" : "dark";
+    setTheme(nextTheme);
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.theme = nextTheme;
+    }
+    try {
+      const res = await fetch("/api/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ theme: nextTheme }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.profile) setProfile(data.profile);
+      }
+    } catch {
+      // ignore offline
+    }
+  };
+
+  const handleToggleLocale = async () => {
+    const nextLocale: Locale = locale === "zh" ? "en" : "zh";
+    setLocale(nextLocale);
+    try {
+      const res = await fetch("/api/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ locale: nextLocale }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.profile) setProfile(data.profile);
+        if (data.deadlines) setDeadlines(data.deadlines);
+        if (data.insights) setInsights(data.insights);
+        if (data.delaStatus) setDelaStatus(data.delaStatus);
+      }
+      await refreshState(nextLocale);
+    } catch {
+      // ignore offline
+    }
+  };
+
   const handleDemoSwitch = async (action: "load" | "clear") => {
     setClearingDemo(true);
     try {
@@ -196,7 +247,7 @@ export function NightHarborApp({
         body: JSON.stringify({ action }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "切换失败");
+      if (!res.ok) throw new Error(data.error || "Failed");
       if (data.profile) setProfile(data.profile);
       if (data.deadlines) setDeadlines(data.deadlines);
       if (data.todayCheckin !== undefined) setTodayCheckin(data.todayCheckin);
@@ -211,11 +262,11 @@ export function NightHarborApp({
       }
       showToast(
         action === "clear"
-          ? "已清空示例数据，现在只记录你自己的作息"
-          : "已加载 7 天交大示例视角",
+          ? t(locale, "已清空示例数据，现在只记录你自己的作息", "Sample cleared. Now tracking your own nights")
+          : t(locale, "已加载 7 天交大示例视角", "Loaded 7-day SJTU showcase"),
       );
     } catch {
-      showToast("切换示例状态失败，请稍后重试");
+      showToast(t(locale, "切换示例状态失败，请稍后重试", "Could not switch demo state"));
     } finally {
       setClearingDemo(false);
     }
@@ -265,7 +316,7 @@ export function NightHarborApp({
       audioCtxRef.current = ctx;
       setAudioOn(true);
     } catch {
-      showToast("当前浏览器不支持本地声景合成");
+      showToast(t(locale, "当前浏览器不支持本地声景合成", "Audio synthesis unavailable in this browser"));
     }
   };
 
@@ -289,55 +340,103 @@ export function NightHarborApp({
     refreshState();
   };
 
+  const tabs: Array<{
+    id: V4Tab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { id: "today", label: t(locale, "今日", "Today"), icon: Compass },
+    { id: "insights", label: t(locale, "洞察", "Insights"), icon: BarChart3 },
+    { id: "connect", label: t(locale, "连接", "Connect"), icon: SlidersHorizontal },
+  ];
+
   return (
-    <div className="relative min-h-screen bg-[#090B12] text-[#F2EDE4]">
+    <div
+      data-theme={theme}
+      className="relative min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors duration-200"
+    >
       <SanctuaryBackdrop />
 
       <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-5xl flex-col px-4 md:px-8">
-        <BrowserGates />
+        <BrowserGates locale={locale} />
 
-        {/* Clean Top Header */}
+        {/* Top Header with Theme & Language Pills */}
         <header className="flex flex-wrap items-center justify-between gap-2 pt-4 pb-2">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#E0A458]/16">
-              <span className="h-2 w-2 rounded-full bg-[#E0A458]" />
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--accent-amber-soft)]">
+              <span className="h-2 w-2 rounded-full bg-[var(--accent-amber)]" />
             </span>
-            <span className="font-sanctuary text-base font-semibold tracking-wide text-[#F2EDE4]">
-              夜泊 Night Harbor
+            <span className="font-sanctuary text-base font-semibold tracking-wide text-[var(--text-primary)]">
+              {t(locale, "夜泊 Night Harbor", "Night Harbor")}
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {profile.isDemoMode && (
               <button
                 type="button"
                 disabled={clearingDemo}
                 onClick={() => handleDemoSwitch("clear")}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#E0A458]/14 px-3 text-[11px] text-[#E0A458] ring-1 ring-[#E0A458]/25 transition-colors hover:bg-[#E0A458]/22 disabled:opacity-60"
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[var(--accent-amber-soft)] px-3 text-[11px] text-[var(--accent-amber)] ring-1 ring-[var(--accent-amber)]/25 transition-colors hover:opacity-85 disabled:opacity-60"
               >
                 <Sparkles className="h-3 w-3 shrink-0" />
                 <span>
                   {clearingDemo
-                    ? "清空中..."
-                    : "当前为 7 天交大示例数据 · 点此清空开始记录自己"}
+                    ? t(locale, "清空中...", "Clearing...")
+                    : t(
+                        locale,
+                        "7天交大示例 · 清空记录自己",
+                        "7d SJTU Demo · Clear to log yours",
+                      )}
                 </span>
               </button>
             )}
 
+            {/* Theme Switcher Pill */}
             <button
               type="button"
-              aria-label="进入深夜护航"
-              onClick={() => setRecoverySheetOpen(true)}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.05] text-[#E0A458] transition-colors hover:bg-white/[0.1]"
+              onClick={handleToggleTheme}
+              aria-label={t(locale, "切换暗夜或暖白主题", "Toggle dark or warm light theme")}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
-              <Moon className="h-4 w-4" />
+              {theme === "dark" ? (
+                <>
+                  <Moon className="h-3 w-3 text-[var(--accent-amber)]" />
+                  <span>{t(locale, "暗夜", "Night")}</span>
+                </>
+              ) : (
+                <>
+                  <Sun className="h-3 w-3 text-[var(--accent-amber)]" />
+                  <span>{t(locale, "暖白", "Warm")}</span>
+                </>
+              )}
+            </button>
+
+            {/* Language Switcher Pill */}
+            <button
+              type="button"
+              onClick={handleToggleLocale}
+              aria-label={t(locale, "切换中英文", "Switch Chinese / English")}
+              className="inline-flex min-h-[34px] items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+            >
+              {locale === "zh" ? "中 / EN" : "EN / 中"}
+            </button>
+
+            {/* Quick Late-Night Calm Moon */}
+            <button
+              type="button"
+              aria-label={t(locale, "进入深夜护航", "Open Late-Night Calm")}
+              onClick={() => setRecoverySheetOpen(true)}
+              className="flex h-[34px] w-[34px] items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--accent-amber)] hover:bg-[var(--bg-subtle)]"
+            >
+              <Moon className="h-3.5 w-3.5" />
             </button>
           </div>
         </header>
 
         {toastMessage && (
           <div className="mb-3 flex justify-center">
-            <span className="rounded-full bg-[#7CA98E]/18 px-4 py-1.5 text-xs text-[#7CA98E] ring-1 ring-[#7CA98E]/25">
+            <span className="rounded-full bg-[var(--accent-sage-soft)] px-4 py-1.5 text-xs text-[var(--accent-sage)] ring-1 ring-[var(--accent-sage)]/25">
               {toastMessage}
             </span>
           </div>
@@ -347,7 +446,7 @@ export function NightHarborApp({
         <main className="flex-1 pb-28 pt-2">
           <AnimatePresence mode="wait">
             <motion.div
-              key={activeTab}
+              key={`${activeTab}-${locale}`}
               initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
@@ -363,6 +462,7 @@ export function NightHarborApp({
                   ambientPeersCount={ambientPeersCount}
                   serverNowIso={serverNowIso}
                   serverNowMs={serverNowMs}
+                  locale={locale}
                   meTimeActive={meTimeActive}
                   secondsLeft={secondsLeft}
                   timerRunning={timerRunning}
@@ -378,6 +478,7 @@ export function NightHarborApp({
                   profile={profile}
                   summary={summary}
                   insights={insights}
+                  locale={locale}
                   onDemoSwitch={handleDemoSwitch}
                 />
               )}
@@ -391,6 +492,7 @@ export function NightHarborApp({
                   delaStatus={delaStatus}
                   isCloudDeploy={isCloudDeploy}
                   serverNowMs={serverNowMs}
+                  locale={locale}
                   showPilotControls={showPilotControls}
                   onEnablePilotControls={() => setManualPilotControls(true)}
                   onProfileUpdated={handleProfileUpdated}
@@ -423,11 +525,17 @@ export function NightHarborApp({
 
       {/* Floating 3-Tab Pill Navigation */}
       <nav
-        aria-label="主导航"
+        aria-label={t(locale, "主导航", "Primary navigation")}
         className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-4 pb-[calc(env(safe-area-inset-bottom)+14px)]"
       >
-        <div className="pointer-events-auto grid w-full max-w-[330px] grid-cols-3 items-center gap-1 rounded-full bg-[#131624]/88 p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.55)] ring-1 ring-white/[0.08] backdrop-blur-2xl">
-          {V4_TABS.map((tab) => {
+        <div
+          style={{
+            backgroundColor: "var(--dock-bg)",
+            boxShadow: "var(--card-shadow)",
+          }}
+          className="pointer-events-auto grid w-full max-w-[330px] grid-cols-3 items-center gap-1 rounded-full border border-[var(--border-hairline)] p-1.5 backdrop-blur-2xl"
+        >
+          {tabs.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
             return (
@@ -439,7 +547,9 @@ export function NightHarborApp({
                   refreshState();
                 }}
                 className={`relative flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-3 text-xs transition-colors ${
-                  active ? "text-[#F2EDE4]" : "text-[#74727A] hover:text-[#ABA7A0]"
+                  active
+                    ? "text-[var(--text-primary)]"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-secondary)]"
                 }`}
               >
                 {active && (
@@ -450,12 +560,12 @@ export function NightHarborApp({
                         ? { duration: 0 }
                         : { type: "spring", stiffness: 420, damping: 32 }
                     }
-                    className="absolute inset-0 rounded-full bg-[#E0A458]/16 ring-1 ring-[#E0A458]/30"
+                    className="absolute inset-0 rounded-full bg-[var(--accent-amber-soft)] ring-1 ring-[var(--accent-amber)]/30"
                   />
                 )}
                 <Icon
                   className={`relative z-10 h-3.5 w-3.5 ${
-                    active ? "text-[#E0A458]" : "text-current"
+                    active ? "text-[var(--accent-amber)]" : "text-current"
                   }`}
                 />
                 <span className="relative z-10 font-medium">{tab.label}</span>
@@ -469,6 +579,7 @@ export function NightHarborApp({
       <MeTimeSheet
         open={meTimeSheetOpen}
         onClose={() => setMeTimeSheetOpen(false)}
+        locale={locale}
         budgetMin={profile.meTimeMinutes || 15}
         secondsLeft={secondsLeft}
         timerRunning={timerRunning}
@@ -490,9 +601,10 @@ export function NightHarborApp({
       />
 
       <RitualSheet
-        key={`ddl-sheet-${ddlSheetOpen ? "open" : "closed"}`}
+        key={`ddl-sheet-${locale}-${ddlSheetOpen ? "open" : "closed"}`}
         open={ddlSheetOpen}
         initialStep="ddl"
+        locale={locale}
         profile={profile}
         deadlines={deadlines}
         serverNowMs={serverNowMs}
@@ -519,16 +631,19 @@ export function NightHarborApp({
       />
 
       <MorningSheet
-        key={`morning-sheet-${todayCheckin?.id ?? "new"}-${morningSheetOpen ? "open" : "closed"}`}
+        key={`morning-sheet-${locale}-${todayCheckin?.id ?? "new"}-${morningSheetOpen ? "open" : "closed"}`}
         open={morningSheetOpen}
         onClose={() => setMorningSheetOpen(false)}
+        locale={locale}
         profile={profile}
         prefill={prefill}
         todayCheckin={todayCheckin}
         latestSession={latestSession}
         onSaved={(checkin) => {
           setTodayCheckin(checkin);
-          showToast("已记下今早状态并更新今日节律");
+          showToast(
+            t(locale, "已记下今早状态并更新今日节律", "Morning check-in saved and rhythm updated"),
+          );
           refreshState();
         }}
       />
@@ -536,6 +651,7 @@ export function NightHarborApp({
       <RecoverySheet
         open={recoverySheetOpen}
         onClose={() => setRecoverySheetOpen(false)}
+        locale={locale}
         profile={profile}
         serverNowIso={serverNowIso}
         onSaved={(log, msg) => {

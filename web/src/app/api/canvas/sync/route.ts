@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { buildDemoSjtuDeadlines, fetchAndParseCanvasIcs } from "@/lib/ics-parser";
+import { resolveRequestLocale } from "@/lib/i18n";
 import { computeInsightsAnalytics } from "@/lib/sleep-metrics";
 import { getSleepRepository } from "@/lib/store";
 import type { DeadlineItem } from "@/lib/types";
@@ -24,6 +25,7 @@ export async function POST(request: NextRequest) {
         canvasLastSyncedAt: new Date().toISOString(),
       });
       const snapshot = await repo.getSnapshot();
+      const locale = resolveRequestLocale(request, updatedProf);
       return attachVisitorCookie(
         NextResponse.json({
           mode: "demo",
@@ -31,7 +33,7 @@ export async function POST(request: NextRequest) {
           count: demoItems.length,
           deadlines,
           profile: updatedProf,
-          insights: computeInsightsAnalytics(snapshot),
+          insights: computeInsightsAnalytics(snapshot, new Date(), locale),
         }),
         visitor,
       );
@@ -91,6 +93,7 @@ export async function POST(request: NextRequest) {
       canvasEtag: result.etag,
     });
     const snapshot = await repo.getSnapshot();
+    const locale = resolveRequestLocale(request, updatedProf);
 
     return attachVisitorCookie(
       NextResponse.json({
@@ -99,7 +102,7 @@ export async function POST(request: NextRequest) {
         count: items.length,
         deadlines,
         profile: updatedProf,
-        insights: computeInsightsAnalytics(snapshot),
+        insights: computeInsightsAnalytics(snapshot, new Date(), locale),
       }),
       visitor,
     );

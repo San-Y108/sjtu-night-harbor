@@ -1,3 +1,4 @@
+import { tChoice } from "./i18n";
 import type {
   CauseAttributionSummary,
   DailyInsightPoint,
@@ -6,6 +7,7 @@ import type {
   EnergyWindowsSummary,
   EnergyZone,
   InsightsAnalytics,
+  Locale,
   MorningCheckinLog,
   PacingAdvice,
   PilotMetricsSummary,
@@ -137,7 +139,7 @@ export function computeSriScore(checkins: MorningCheckinLog[]): number | null {
 }
 
 /**
- * Generate compassionate, non-punitive Chinese daytime energy pacing guidance ("Ally, Not Warden").
+ * Generate compassionate, non-punitive daytime energy pacing guidance ("Ally, Not Warden").
  */
 export function generatePacingAdvice(input: {
   totalSleepMin: number;
@@ -145,9 +147,53 @@ export function generatePacingAdvice(input: {
   hrvSdnnMs?: number | null;
   has8amClassToday?: boolean;
   firstClassToday?: TimetableLesson | null;
+  locale?: Locale;
 }): PacingAdvice {
+  const locale = input.locale === "en" ? "en" : "zh";
   const hours = (input.totalSleepMin / 60).toFixed(1);
   const lowHrv = typeof input.hrvSdnnMs === "number" && input.hrvSdnnMs < 35;
+
+  if (locale === "en") {
+    const classTag = input.firstClassToday
+      ? `First class ${input.firstClassToday.startTime} ${input.firstClassToday.courseName}${input.firstClassToday.classroom ? ` (${input.firstClassToday.classroom})` : ""}`
+      : null;
+
+    if (input.totalSleepMin < 360 || input.morningEnergy <= 2) {
+      return {
+        headline: `${hours}h slept · Gentle Pace Mode today`,
+        body: lowHrv
+          ? "Your nervous system is still recharging—no self-blame for last night. Trim the hardest task and count one small 15-minute win as enough."
+          : "Short nights happen with SJTU mornings and deadlines. Skip perfection today and protect your basic rhythm.",
+        napSuggestion: input.has8amClassToday
+          ? `${classTag ? `${classTag}. ` : ""}Protect a quiet 20-minute eyes-closed rest after your 8 AM class or around 13:00–14:20.`
+          : "Reserve a 20-minute afternoon power nap around 13:00–14:30 (set a 25-min alarm).",
+        cognitiveWindow: classTag
+          ? `${classTag}: coast through lectures lightly, and save deep problem-solving for one focused 2-hour block.`
+          : "Keep heavy coding or derivations in 10:00–12:00 and leave light organizing for late afternoon.",
+      };
+    }
+
+    if (input.totalSleepMin < 420 || input.morningEnergy === 3) {
+      return {
+        headline: `${hours}h slept · Steady Cruise Day`,
+        body: "Enough rest to handle today's core classes cleanly. Remember to claim at least 15 guilt-free minutes for yourself tonight before bed.",
+        napSuggestion: "If a 15:00 dip hits, try a 15-minute rest or short campus walk instead of a third coffee.",
+        cognitiveWindow: classTag
+          ? `${classTag}; 09:30–11:30 and 16:00–17:30 are great blocks for steady coursework.`
+          : "09:30–11:30 and 16:00–17:30 are your cleanest windows for steady coursework.",
+      };
+    }
+
+    return {
+      headline: `${hours}h slept · Well-Rested Recovery`,
+      body: "Solid overnight recovery! Tackle one or two priority assignments cleanly today, then park tomorrow's first step early tonight.",
+      napSuggestion: "With strong reserves, a brief 10-minute midday unwind is plenty so you stay sleepy tonight.",
+      cognitiveWindow: classTag
+        ? `${classTag}—energy is high, so use your morning peak for the toughest lab or problem set.`
+        : "Use your morning peak for your toughest lab or problem set, and save the evening for movement and rest.",
+    };
+  }
+
   const classTag = input.firstClassToday
     ? `今天首节 ${input.firstClassToday.startTime}「${input.firstClassToday.courseName}」${input.firstClassToday.classroom ? `（${input.firstClassToday.classroom}）` : ""}`
     : null;
@@ -269,24 +315,47 @@ function computeTargetSleepHours(targetBedtime: string, wakeTimeTarget: string):
 }
 
 const WEEKDAY_ZH = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"] as const;
+const WEEKDAY_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
-const CAUSE_LABELS: Record<RootCauseTag, string> = {
+const CAUSE_LABELS_ZH: Record<RootCauseTag, string> = {
   rbp: "想留点自己的时间",
   ddl: "DDL 还没收尾",
   phone: "睡前刷手机",
 };
 
-function resolveCauseTip(dominant: RootCauseTag | null): string {
+const CAUSE_LABELS_EN: Record<RootCauseTag, string> = {
+  rbp: "Reclaiming personal time",
+  ddl: "Unfinished deadline",
+  phone: "Bedtime scrolling",
+};
+
+function resolveCauseTip(dominant: RootCauseTag | null, locale: Locale): string {
   if (dominant === "rbp") {
-    return "最近主要是想保留属于自己的清醒时间——试着在睡前专门圈出 15 分钟无愧放空，不必用熬夜来补偿白天。";
+    return tChoice(
+      locale,
+      "最近主要是想保留属于自己的清醒时间——试着在睡前专门圈出 15 分钟无愧放空，不必用熬夜来补偿白天。",
+      "Most late nights came from wanting quiet personal time—claim 15 guilt-free minutes before bed so you don't have to borrow hours from sleep.",
+    );
   }
   if (dominant === "ddl") {
-    return "最近主要被未完成的 DDL 牵绊——睡前花 1 分钟写下明早接手的第一步并封存，能让大脑更早下班。";
+    return tChoice(
+      locale,
+      "最近主要被未完成的 DDL 牵绊——睡前花 1 分钟写下明早接手的第一步并封存，能让大脑更早下班。",
+      "Unfinished deadlines kept your mind alert—spending 60 seconds writing tomorrow's concrete first step helps your brain clock out.",
+    );
   }
   if (dominant === "phone") {
-    return "最近主要在睡前被信息流拖住——试着睡前把手机放到伸手够不到的桌面充电，只留轻柔声音伴随。";
+    return tChoice(
+      locale,
+      "最近主要在睡前被信息流拖住——试着睡前把手机放到伸手够不到的桌面充电，只留轻柔声音伴随。",
+      "Bedtime feeds kept your thumb scrolling—try charging your phone across the desk and switching to gentle audio.",
+    );
   }
-  return "多记录几天睡前感受后，这里会帮你温柔看清最常影响入睡的原因。";
+  return tChoice(
+    locale,
+    "多记录几天睡前感受后，这里会帮你温柔看清最常影响入睡的原因。",
+    "After a few check-ins, this space gently highlights what most often delays your sleep.",
+  );
 }
 
 function resolveZoneForHour(
@@ -311,6 +380,7 @@ function buildEnergyCurveAndWindows(
   snapshot: SleepStoreSnapshot,
   sleepDebtHours: number,
   now: Date,
+  locale: Locale,
 ): { energyCurve: EnergyCurvePoint[]; energyWindows: EnergyWindowsSummary } {
   const wakeH = parseHHmmHours(snapshot.profile.wakeTimeTarget, 7.5);
   const bedH = parseHHmmHours(snapshot.profile.targetBedtime, 23.5);
@@ -379,36 +449,68 @@ function buildEnergyCurveAndWindows(
   const currentHour = getShanghaiHourMinute(now).hour;
   const currentPoint = energyCurve[currentHour] ?? energyCurve[21];
 
-  const zoneTextMap: Record<EnergyZone, { label: string; advice: string }> = {
-    deep_sleep: {
-      label: "夜间深修复时段",
-      advice: "现在已经是身体修复时段了，放下屏幕闭上眼就是最好的恢复。",
-    },
-    wake_ramp: {
-      label: "晨间唤醒爬坡",
-      advice: "刚醒来脑子还在热身，先喝口水晒点光，把最轻松的收尾先做掉。",
-    },
-    morning_peak: {
-      label: "上午黄金聚焦窗",
-      advice: "此刻前额叶精力最稳，适合啃掉今天最难的实验报告或代码推导。",
-    },
-    afternoon_dip: {
-      label: "午后自然低谷",
-      advice: "人体昼夜节律此刻自然走低，留 15–20 分钟闭眼小睡比硬扛更划算。",
-    },
-    second_wind: {
-      label: "傍晚二次回升",
-      advice: "精力重新回暖，适合整理笔记、讨论协作或去操场轻度活动。",
-    },
-    wind_down: {
-      label: "晚间减速缓冲窗",
-      advice: "建议开始给大脑减速，把没做完的 DDL 写好明早第一步就封存。",
-    },
-    melatonin: {
-      label: "褪黑素入睡窗口",
-      advice: "褪黑素正在自然上升，现在放下手机进入泊岸流程最容易轻松睡着。",
-    },
-  };
+  const zoneTextMap: Record<EnergyZone, { label: string; advice: string }> =
+    locale === "en"
+      ? {
+          deep_sleep: {
+            label: "Overnight Deep Restoration",
+            advice: "Your body is in its natural repair window—putting screens down and resting is enough.",
+          },
+          wake_ramp: {
+            label: "Morning Wake-Up Ramp",
+            advice: "Your mind is still warming up—hydrate, catch daylight, and start with a light routine.",
+          },
+          morning_peak: {
+            label: "Morning Focus Peak",
+            advice: "Prefrontal energy is sharpest right now—great for tackling your toughest lab or derivation.",
+          },
+          afternoon_dip: {
+            label: "Afternoon Natural Dip",
+            advice: "A natural circadian dip—a 15–20 minute eyes-closed nap beats forcing through fatigue.",
+          },
+          second_wind: {
+            label: "Evening Second Wind",
+            advice: "Energy rebounds smoothly—ideal for reviewing notes, group work, or a campus walk.",
+          },
+          wind_down: {
+            label: "Evening Wind-Down",
+            advice: "Time to gently decelerate—park unfinished deadlines for tomorrow morning and seal tonight.",
+          },
+          melatonin: {
+            label: "Melatonin Sleep Window",
+            advice: "Melatonin is rising naturally—stepping off screens now makes drifting asleep effortless.",
+          },
+        }
+      : {
+          deep_sleep: {
+            label: "夜间深修复时段",
+            advice: "现在已经是身体修复时段了，放下屏幕闭上眼就是最好的恢复。",
+          },
+          wake_ramp: {
+            label: "晨间唤醒爬坡",
+            advice: "刚醒来脑子还在热身，先喝口水晒点光，把最轻松的收尾先做掉。",
+          },
+          morning_peak: {
+            label: "上午黄金聚焦窗",
+            advice: "此刻前额叶精力最稳，适合啃掉今天最难的实验报告或代码推导。",
+          },
+          afternoon_dip: {
+            label: "午后自然低谷",
+            advice: "人体昼夜节律此刻自然走低，留 15–20 分钟闭眼小睡比硬扛更划算。",
+          },
+          second_wind: {
+            label: "傍晚二次回升",
+            advice: "精力重新回暖，适合整理笔记、讨论协作或去操场轻度活动。",
+          },
+          wind_down: {
+            label: "晚间减速缓冲窗",
+            advice: "建议开始给大脑减速，把没做完的 DDL 写好明早第一步就封存。",
+          },
+          melatonin: {
+            label: "褪黑素入睡窗口",
+            advice: "褪黑素正在自然上升，现在放下手机进入泊岸流程最容易轻松睡着。",
+          },
+        };
 
   return {
     energyCurve,
@@ -429,6 +531,7 @@ function buildEnergyCurveAndWindows(
 export function computeInsightsAnalytics(
   snapshot: SleepStoreSnapshot,
   now = new Date(),
+  locale: Locale = snapshot.profile.locale === "en" ? "en" : "zh",
 ): InsightsAnalytics {
   const targetHours = computeTargetSleepHours(
     snapshot.profile.targetBedtime,
@@ -440,13 +543,14 @@ export function computeInsightsAnalytics(
     .sort((a, b) => a.sleepDate.localeCompare(b.sleepDate))
     .slice(-7);
 
+  const weekdayList = locale === "en" ? WEEKDAY_EN : WEEKDAY_ZH;
   const dailySeries: DailyInsightPoint[] = recentCheckins.map((c) => {
     const morningDate = new Date(`${c.sleepDate}T08:00:00+08:00`);
     const { dayOfWeek } = getShanghaiHourMinute(morningDate);
     const has8amNextDay = snapshot.profile.morning8amDays.includes(dayOfWeek);
     return {
       date: c.sleepDate,
-      weekdayLabel: WEEKDAY_ZH[dayOfWeek] ?? "周",
+      weekdayLabel: weekdayList[dayOfWeek] ?? (locale === "en" ? "Day" : "周"),
       sleepHours: Math.round((c.totalSleepMin / 60) * 10) / 10,
       targetHours,
       delayGapMin: c.bedtimeDelayGapMin,
@@ -465,17 +569,34 @@ export function computeInsightsAnalytics(
   const sleepDebtHours = Math.round(rawDebt * 10) / 10;
   const debtRecoveryTip =
     dailySeries.length === 0
-      ? "完成第一次晨间记录后，这里会计算你近 7 天的温和睡眠余量。"
+      ? tChoice(
+          locale,
+          "完成第一次晨间记录后，这里会计算你近 7 天的温和睡眠余量。",
+          "After your first morning check-in, your 7-day gentle sleep balance appears here.",
+        )
       : sleepDebtHours <= 0.5
-        ? "近 7 天睡眠几乎没有欠账，继续按自己舒服的节奏停泊就很棒。"
+        ? tChoice(
+            locale,
+            "近 7 天睡眠几乎没有欠账，继续按自己舒服的节奏停泊就很棒。",
+            "Almost zero sleep debt over the past 7 days—keep honoring your gentle wind-down rhythm.",
+          )
         : sleepDebtHours <= 3.5
-          ? `近 7 天累计少睡约 ${sleepDebtHours} 小时，今晚提前 20 分钟开始减速就能温和补回。`
-          : `近 7 天累积了约 ${sleepDebtHours} 小时睡眠债，这几天白天别硬撑，找午后空档小睡 20 分钟最解乏。`;
+          ? tChoice(
+              locale,
+              `近 7 天累计少睡约 ${sleepDebtHours} 小时，今晚提前 20 分钟开始减速就能温和补回。`,
+              `About ${sleepDebtHours}h cumulative sleep debt over 7 days—starting wind-down 20 min earlier tonight recovers it smoothly.`,
+            )
+          : tChoice(
+              locale,
+              `近 7 天累积了约 ${sleepDebtHours} 小时睡眠债，这几天白天别硬撑，找午后空档小睡 20 分钟最解乏。`,
+              `About ${sleepDebtHours}h sleep debt built up over 7 days—skip pushing too hard and take a 20-min afternoon power nap.`,
+            );
 
   const { energyCurve, energyWindows } = buildEnergyCurveAndWindows(
     snapshot,
     sleepDebtHours,
     now,
+    locale,
   );
 
   // Cause attribution across recent checkins (falling back to shutdowns only on unlogged dates)
@@ -495,17 +616,18 @@ export function computeInsightsAnalytics(
     causeTotal === 0
       ? null
       : causeKeys.reduce((best, k) => (causeCounts[k] > causeCounts[best] ? k : best), "rbp");
+  const causeLabels = locale === "en" ? CAUSE_LABELS_EN : CAUSE_LABELS_ZH;
 
   const causeAttribution: CauseAttributionSummary = {
     total: causeTotal,
     dominant,
     items: causeKeys.map((key) => ({
       key,
-      label: CAUSE_LABELS[key],
+      label: causeLabels[key],
       count: causeCounts[key],
       pct: causeTotal > 0 ? Math.round((causeCounts[key] / causeTotal) * 100) : 0,
     })),
-    actionableTip: resolveCauseTip(dominant),
+    actionableTip: resolveCauseTip(dominant, locale),
   };
 
   // Early 8 AM vs normal nights comparison
@@ -516,15 +638,31 @@ export function computeInsightsAnalytics(
   const normalAvgSleepHours = avg(normalRows.map((d) => d.sleepHours));
   const normalAvgDelayMin = avg(normalRows.map((d) => d.delayGapMin));
 
-  let earlyTip = "同步课表或勾选早八星期后，这里会自动对比早八前夜与普通夜的睡前差异。";
+  let earlyTip = tChoice(
+    locale,
+    "同步课表或勾选早八星期后，这里会自动对比早八前夜与普通夜的睡前差异。",
+    "Sync your timetable or select 8 AM class days to compare early-morning nights vs relaxed nights.",
+  );
   if (earlyRows.length > 0 && normalRows.length > 0 && earlyAvgSleepHours !== null && normalAvgSleepHours !== null) {
     const gap = Math.round((normalAvgSleepHours - earlyAvgSleepHours) * 10) / 10;
     earlyTip =
       gap > 0.2
-        ? `早八前夜平均少睡 ${gap} 小时——建议周日、周三、周四晚间比平时早 25 分钟开启停泊，留足清晨通勤缓冲。`
-        : "早八前夜与非早八夜的睡眠时长很接近，说明你的作息节律守得非常稳！";
+        ? tChoice(
+            locale,
+            `早八前夜平均少睡 ${gap} 小时——建议周日、周三、周四晚间比平时早 25 分钟开启停泊，留足清晨通勤缓冲。`,
+            `You average ${gap}h less sleep before 8 AM classes—try starting wind-down 25 min earlier on those evenings.`,
+          )
+        : tChoice(
+            locale,
+            "早八前夜与非早八夜的睡眠时长很接近，说明你的作息节律守得非常稳！",
+            "Your sleep stays remarkably steady even before 8 AM classes—great circadian anchor!",
+          );
   } else if (earlyRows.length > 0) {
-    earlyTip = `已记录 ${earlyRows.length} 个早八前夜，平均睡眠 ${earlyAvgSleepHours ?? "-"} 小时。`;
+    earlyTip = tChoice(
+      locale,
+      `已记录 ${earlyRows.length} 个早八前夜，平均睡眠 ${earlyAvgSleepHours ?? "-"} 小时。`,
+      `Logged ${earlyRows.length} pre-8 AM nights averaging ${earlyAvgSleepHours ?? "-"}h of sleep.`,
+    );
   }
 
   const earlyClassComparison: EarlyClassComparisonSummary = {
@@ -558,8 +696,11 @@ export function computeInsightsAnalytics(
       hrvSdnnMs: null,
       restingHrBpm: null,
       hrvTrendDeltaMs: null,
-      interpretation:
+      interpretation: tChoice(
+        locale,
         "暂未收到手表同步记录；不用戴表也能正常使用夜泊，有 iPhone 的同学可随时在「连接」里开启清晨自动同步。",
+        "No watch sync yet—Night Harbor works great without a wearable, and iPhone users can connect Apple Health anytime in Connect.",
+      ),
     };
   } else {
     const { coreMin, deepMin, remMin, awakeMin } = latestSession.stages;
@@ -575,17 +716,30 @@ export function computeInsightsAnalytics(
         ? Math.round((latestSession.hrvSdnnMs - prevSession.hrvSdnnMs) * 10) / 10
         : null;
 
-    let interpretation = `昨晚手表记录有效睡眠 ${(latestSession.totalSleepMin / 60).toFixed(1)} 小时`;
+    let interpretation =
+      locale === "en"
+        ? `Watch recorded ${(latestSession.totalSleepMin / 60).toFixed(1)}h of sleep`
+        : `昨晚手表记录有效睡眠 ${(latestSession.totalSleepMin / 60).toFixed(1)} 小时`;
     if (deepPct !== null && remPct !== null) {
-      interpretation += `（深睡占比 ${deepPct}%，快速眼动 ${remPct}%）`;
+      interpretation +=
+        locale === "en"
+          ? ` (${deepPct}% Deep, ${remPct}% REM)`
+          : `（深睡占比 ${deepPct}%，快速眼动 ${remPct}%）`;
     }
     if (latestSession.hrvSdnnMs !== null) {
       interpretation +=
         hrvTrendDeltaMs !== null && hrvTrendDeltaMs >= 2
-          ? `；夜间心率变异性 ${latestSession.hrvSdnnMs} ms（较前夜回升 +${hrvTrendDeltaMs} ms），自主神经修复不错。`
-          : `；夜间心率变异性 ${latestSession.hrvSdnnMs} ms，白天按自己的节奏稳步推进即可。`;
+          ? locale === "en"
+            ? `; overnight HRV ${latestSession.hrvSdnnMs} ms (+${hrvTrendDeltaMs} ms vs prior night), showing solid nervous-system recovery.`
+            : `；夜间心率变异性 ${latestSession.hrvSdnnMs} ms（较前夜回升 +${hrvTrendDeltaMs} ms），自主神经修复不错。`
+          : locale === "en"
+            ? `; overnight HRV ${latestSession.hrvSdnnMs} ms—keep pacing your daytime energy gently.`
+            : `；夜间心率变异性 ${latestSession.hrvSdnnMs} ms，白天按自己的节奏稳步推进即可。`;
     } else {
-      interpretation += "，当前设备同步了总睡眠时长，已经足够用于校准你的白天精力节律。";
+      interpretation +=
+        locale === "en"
+          ? "; total sleep duration synced and ready to calibrate your daytime curve."
+          : "，当前设备同步了总睡眠时长，已经足够用于校准你的白天精力节律。";
     }
 
     wearableInsights = {

@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { tChoice } from "./i18n";
 import { getShanghaiHourMinute } from "./sleep-metrics";
 import type {
   DeadlineItem,
@@ -12,6 +13,7 @@ import type {
   DelaPushTodo,
   DelaStatusResponse,
   DelaSyncCounts,
+  Locale,
   SleepStoreSnapshot,
   TimetableLesson,
   TomorrowClassAdvice,
@@ -117,6 +119,7 @@ export function computeTomorrowClassAdvice(
   lessons: TimetableLesson[],
   profile: UserProfile,
   now = new Date(),
+  locale: Locale = profile.locale === "en" ? "en" : "zh",
 ): TomorrowClassAdvice | null {
   if (lessons.length === 0) return null;
   const { dayOfWeek } = getShanghaiHourMinute(now);
@@ -131,8 +134,16 @@ export function computeTomorrowClassAdvice(
       firstClass: null,
       recommendedBedtime: profile.targetBedtime,
       recommendedWakeTime: profile.wakeTimeTarget,
-      headline: "明日无课表早课 · 按目标节律安心入睡",
-      detail: `明天全天没有已排课程，无需额外早起，守住「${profile.targetBedtime}」左右舒缓入睡即可。`,
+      headline: tChoice(
+        locale,
+        "明日无课表早课 · 按目标节律安心入睡",
+        "No classes scheduled tomorrow · sleep at your natural target",
+      ),
+      detail: tChoice(
+        locale,
+        `明天全天没有已排课程，无需额外早起，守住「${profile.targetBedtime}」左右舒缓入睡即可。`,
+        `Your schedule is clear tomorrow—no early rush needed, just wind down calmly around ${profile.targetBedtime}.`,
+      ),
     };
   }
 
@@ -154,13 +165,25 @@ export function computeTomorrowClassAdvice(
       firstClass,
       recommendedBedtime,
       recommendedWakeTime,
-      headline: `明日早八：${firstClass.courseName}（${firstClass.startTime}${place ? ` @ ${place}` : ""}）`,
-      detail: `建议 ${recommendedBedtime} 前结束今天任务、${recommendedWakeTime} 起床留足洗漱通勤时间；做不完的部分先停泊给明天，别和早八硬刚。`,
+      headline: tChoice(
+        locale,
+        `明日早八：${firstClass.courseName}（${firstClass.startTime}${place ? ` @ ${place}` : ""}）`,
+        `8 AM Class Tomorrow: ${firstClass.courseName} (${firstClass.startTime}${place ? ` @ ${place}` : ""})`,
+      ),
+      detail: tChoice(
+        locale,
+        `建议 ${recommendedBedtime} 前结束今天任务、${recommendedWakeTime} 起床留足洗漱通勤时间；做不完的部分先停泊给明天，别和早八硬刚。`,
+        `Aim to wrap up by ${recommendedBedtime} and wake around ${recommendedWakeTime} for morning prep. Park unfinished work for tomorrow instead of fighting an 8 AM.`,
+      ),
     };
   }
 
   const recommendedWakeTime = firstClass.startPeriod <= 4 ? "08:30" : profile.wakeTimeTarget;
-  const place = firstClass.classroom ? `（${firstClass.classroom}）` : "";
+  const place = firstClass.classroom
+    ? locale === "en"
+      ? ` (${firstClass.classroom})`
+      : `（${firstClass.classroom}）`
+    : "";
 
   return {
     tomorrowWeekday,
@@ -168,8 +191,16 @@ export function computeTomorrowClassAdvice(
     firstClass,
     recommendedBedtime: profile.targetBedtime,
     recommendedWakeTime,
-    headline: `明日无早八 · 首节 ${firstClass.startTime} ${firstClass.courseName}${place}`,
-    detail: `明天不用赶 08:00 早课，按自己的目标时间「${profile.targetBedtime}」从容收尾，明早 ${recommendedWakeTime} 左右起床精神刚好。`,
+    headline: tChoice(
+      locale,
+      `明日无早八 · 首节 ${firstClass.startTime} ${firstClass.courseName}${place}`,
+      `No 8 AM tomorrow · First class ${firstClass.startTime} ${firstClass.courseName}${place}`,
+    ),
+    detail: tChoice(
+      locale,
+      `明天不用赶 08:00 早课，按自己的目标时间「${profile.targetBedtime}」从容收尾，明早 ${recommendedWakeTime} 左右起床精神刚好。`,
+      `No 8:00 AM rush tomorrow—wind down gently near ${profile.targetBedtime} and wake refreshed around ${recommendedWakeTime}.`,
+    ),
   };
 }
 
@@ -449,6 +480,7 @@ export function normalizeDelaPayload(
 export function buildDelaStatus(
   snapshot: SleepStoreSnapshot,
   now = new Date(),
+  locale: Locale = snapshot.profile.locale === "en" ? "en" : "zh",
 ): DelaStatusResponse {
   const localRaw = readLocalDelaDatabase();
   if (localRaw) {
@@ -457,6 +489,7 @@ export function buildDelaStatus(
       normalized.lessons,
       snapshot.profile,
       now,
+      locale,
     );
     return {
       available: true,
@@ -499,7 +532,7 @@ export function buildDelaStatus(
         lessons: lessons.length,
       },
       morning8amDays,
-      tomorrowClassAdvice: computeTomorrowClassAdvice(lessons, snapshot.profile, now),
+      tomorrowClassAdvice: computeTomorrowClassAdvice(lessons, snapshot.profile, now, locale),
       lessons,
     };
   }

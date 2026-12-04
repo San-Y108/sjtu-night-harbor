@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Sparkles } from "lucide-react";
 import type {
   InsightsAnalytics,
+  Locale,
   PilotMetricsSummary,
   UserProfile,
 } from "@/lib/types";
@@ -11,12 +12,13 @@ import { CauseBreakdownCard } from "./CauseBreakdownCard";
 import { EarlyClassComparisonCard } from "./EarlyClassComparisonCard";
 import { SleepDebtChart } from "./SleepDebtChart";
 import { WearableStageCard } from "./WearableStageCard";
-import { formatDelayMinutesHuman } from "./types-ui";
+import { formatDelayMinutesHuman, t } from "./types-ui";
 
 interface InsightsViewProps {
   profile: UserProfile;
   summary: PilotMetricsSummary;
   insights: InsightsAnalytics;
+  locale: Locale;
   onDemoSwitch: (action: "load" | "clear") => Promise<void>;
 }
 
@@ -24,6 +26,7 @@ export function InsightsView({
   profile,
   summary,
   insights,
+  locale,
   onDemoSwitch,
 }: InsightsViewProps) {
   const [switching, setSwitching] = useState(false);
@@ -31,8 +34,10 @@ export function InsightsView({
   const avgHours =
     summary.avgSleepMin !== null ? `${(summary.avgSleepMin / 60).toFixed(1)}h` : "--";
   const regularity =
-    summary.sriScore !== null ? `${summary.sriScore}%` : "2天+生成";
-  const avgDelay = formatDelayMinutesHuman(summary.avgBedtimeDelayGapMin);
+    summary.sriScore !== null
+      ? `${summary.sriScore}%`
+      : t(locale, "2天+生成", "2+ nights");
+  const avgDelay = formatDelayMinutesHuman(summary.avgBedtimeDelayGapMin, locale);
 
   const handleToggleDemo = async (action: "load" | "clear") => {
     setSwitching(true);
@@ -47,27 +52,47 @@ export function InsightsView({
     <div className="space-y-5">
       {/* 4-Metric Summary Strip */}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        <div className="rounded-[22px] bg-[#131624]/85 p-4 ring-1 ring-white/[0.05]">
-          <div className="text-[11px] text-[#ABA7A0]">7 日均睡</div>
-          <div className="mt-1 text-xl font-medium tabular-nums text-[#F2EDE4]">
+        <div
+          style={{ boxShadow: "var(--card-shadow)" }}
+          className="rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4"
+        >
+          <div className="text-[11px] text-[var(--text-secondary)]">
+            {t(locale, "7 日均睡", "7-Day Avg")}
+          </div>
+          <div className="mt-1 text-xl font-medium tabular-nums text-[var(--text-primary)]">
             {avgHours}
           </div>
         </div>
-        <div className="rounded-[22px] bg-[#131624]/85 p-4 ring-1 ring-white/[0.05]">
-          <div className="text-[11px] text-[#ABA7A0]">作息规律度</div>
-          <div className="mt-1 text-xl font-medium tabular-nums text-[#7CA98E]">
+        <div
+          style={{ boxShadow: "var(--card-shadow)" }}
+          className="rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4"
+        >
+          <div className="text-[11px] text-[var(--text-secondary)]">
+            {t(locale, "作息规律度", "Regularity")}
+          </div>
+          <div className="mt-1 text-xl font-medium tabular-nums text-[var(--accent-sage)]">
             {regularity}
           </div>
         </div>
-        <div className="rounded-[22px] bg-[#131624]/85 p-4 ring-1 ring-white/[0.05]">
-          <div className="text-[11px] text-[#ABA7A0]">平均晚睡差</div>
-          <div className="mt-1 text-xl font-medium tabular-nums text-[#9A9ED6]">
+        <div
+          style={{ boxShadow: "var(--card-shadow)" }}
+          className="rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4"
+        >
+          <div className="text-[11px] text-[var(--text-secondary)]">
+            {t(locale, "平均晚睡差", "Avg Delay")}
+          </div>
+          <div className="mt-1 text-xl font-medium tabular-nums text-[var(--accent-lavender)]">
             {avgDelay}
           </div>
         </div>
-        <div className="rounded-[22px] bg-[#131624]/85 p-4 ring-1 ring-white/[0.05]">
-          <div className="text-[11px] text-[#ABA7A0]">当前睡眠债</div>
-          <div className="mt-1 text-xl font-medium tabular-nums text-[#E0A458]">
+        <div
+          style={{ boxShadow: "var(--card-shadow)" }}
+          className="rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4"
+        >
+          <div className="text-[11px] text-[var(--text-secondary)]">
+            {t(locale, "当前睡眠债", "Sleep Debt")}
+          </div>
+          <div className="mt-1 text-xl font-medium tabular-nums text-[var(--accent-amber)]">
             {insights.sleepDebtHours}h
           </div>
         </div>
@@ -79,29 +104,41 @@ export function InsightsView({
           dailySeries={insights.dailySeries}
           sleepDebtHours={insights.sleepDebtHours}
           debtRecoveryTip={insights.debtRecoveryTip}
+          locale={locale}
         />
 
-        <CauseBreakdownCard causeAttribution={insights.causeAttribution} />
+        <CauseBreakdownCard causeAttribution={insights.causeAttribution} locale={locale} />
 
-        <EarlyClassComparisonCard comparison={insights.earlyClassComparison} />
+        <EarlyClassComparisonCard comparison={insights.earlyClassComparison} locale={locale} />
 
-        <WearableStageCard wearable={insights.wearableInsights} />
+        <WearableStageCard wearable={insights.wearableInsights} locale={locale} />
       </div>
 
       {/* 1-Tap Showcase Switcher Card */}
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-[26px] bg-[#131624]/85 p-5 ring-1 ring-white/[0.05]">
+      <section
+        style={{ boxShadow: "var(--card-shadow)" }}
+        className="flex flex-wrap items-center justify-between gap-3 rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
+      >
         <div className="flex items-start gap-2.5 text-xs">
-          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#E0A458]" />
+          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-amber)]" />
           <div>
-            <div className="font-medium text-[#F2EDE4]">
+            <div className="font-medium text-[var(--text-primary)]">
               {profile.isDemoMode
-                ? "当前处于「7 天交大示例视角」"
-                : "当前处于「我的真实记录视角」"}
+                ? t(locale, "当前处于「7 天交大示例视角」", "Viewing 7-Day SJTU Demo Data")
+                : t(locale, "当前处于「我的真实记录视角」", "Viewing Your Own Logs")}
             </div>
-            <p className="mt-0.5 text-[#ABA7A0]">
+            <p className="mt-0.5 text-[var(--text-secondary)]">
               {profile.isDemoMode
-                ? "随时可以清空示例，只保留你自己的睡眠与作业记录。"
-                : "如果想先看看 7 天趋势图效果，也可随时载入交大示例数据体验。"}
+                ? t(
+                    locale,
+                    "随时可以清空示例，只保留你自己的睡眠与作业记录。",
+                    "Clear the sample data anytime to track only your own nights and deadlines.",
+                  )
+                : t(
+                    locale,
+                    "如果想先看看 7 天趋势图效果，也可随时载入交大示例数据体验。",
+                    "Want to preview a full 7-day trend? Load the sample dataset anytime.",
+                  )}
             </p>
           </div>
         </div>
@@ -110,13 +147,13 @@ export function InsightsView({
           type="button"
           disabled={switching}
           onClick={() => handleToggleDemo(profile.isDemoMode ? "clear" : "load")}
-          className="min-h-[42px] rounded-full bg-white/[0.08] px-4 text-xs font-medium text-[#F2EDE4] transition-colors hover:bg-white/[0.14] disabled:opacity-60"
+          className="min-h-[42px] rounded-full bg-[var(--bg-subtle)] px-4 text-xs font-medium text-[var(--text-primary)] transition-colors hover:opacity-85 disabled:opacity-60"
         >
           {switching
-            ? "切换中..."
+            ? t(locale, "切换中...", "Switching...")
             : profile.isDemoMode
-              ? "清空示例，记录我自己"
-              : "切换为 7 天交大示例"}
+              ? t(locale, "清空示例，记录我自己", "Clear demo & track mine")
+              : t(locale, "切换为 7 天交大示例", "Load 7-day sample")}
         </button>
       </section>
     </div>

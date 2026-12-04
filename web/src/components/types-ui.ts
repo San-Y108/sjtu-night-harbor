@@ -8,10 +8,12 @@ import type {
   EnergyWindowsSummary,
   EveningShutdownLog,
   InsightsAnalytics,
+  Locale,
   MorningCheckinLog,
   NormalizedSleepSession,
   PilotMetricsSummary,
   RootCauseTag,
+  ThemeMode,
   TimetableLesson,
   TomorrowClassAdvice,
   UserProfile,
@@ -36,29 +38,67 @@ export interface MorningPrefill {
   todayFirstClass?: TimetableLesson | null;
 }
 
-export const TOMORROW_SLOTS = [
-  "明早 09:30",
-  "明早 10:30",
-  "午休后 13:30",
-  "明晚 19:00",
-];
+export function t(locale: Locale, zh: string, en: string): string {
+  return locale === "en" ? en : zh;
+}
 
-export const WEEKDAY_LABELS = ["日", "一", "二", "三", "四", "五", "六"];
+export function getTomorrowSlots(locale: Locale): Array<{ value: string; label: string }> {
+  if (locale === "en") {
+    return [
+      { value: "明早 09:30", label: "Tomorrow 09:30" },
+      { value: "明早 10:30", label: "Tomorrow 10:30" },
+      { value: "午休后 13:30", label: "Afternoon 13:30" },
+      { value: "明晚 19:00", label: "Evening 19:00" },
+    ];
+  }
+  return [
+    { value: "明早 09:30", label: "明早 09:30" },
+    { value: "明早 10:30", label: "明早 10:30" },
+    { value: "午休后 13:30", label: "午休后 13:30" },
+    { value: "明晚 19:00", label: "明晚 19:00" },
+  ];
+}
+
+export const WEEKDAY_LABELS_ZH = ["日", "一", "二", "三", "四", "五", "六"];
+export const WEEKDAY_LABELS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function getDelaStatusBadgeClass(label?: string): string {
   if (!label) return "";
-  if (label.includes("未完成")) {
-    return "bg-[#E0A458]/16 text-[#E0A458]";
+  if (label.includes("未完成") || label.toLowerCase().includes("pending")) {
+    return "bg-[var(--accent-amber-soft)] text-[var(--accent-amber)]";
   }
-  if (label.includes("已提交") || label.includes("已批改") || label.includes("已完成")) {
-    return "bg-[#7CA98E]/16 text-[#7CA98E]";
+  if (
+    label.includes("已提交") ||
+    label.includes("已批改") ||
+    label.includes("已完成") ||
+    label.toLowerCase().includes("submitted") ||
+    label.toLowerCase().includes("graded") ||
+    label.toLowerCase().includes("done")
+  ) {
+    return "bg-[var(--accent-sage-soft)] text-[var(--accent-sage)]";
   }
-  return "bg-white/[0.06] text-[#ABA7A0]";
+  return "bg-[var(--bg-subtle)] text-[var(--text-secondary)]";
 }
 
-export function formatMorning8amDays(days: number[]): string {
-  if (!days || days.length === 0) return "暂无早八";
-  return days.map((d) => `周${WEEKDAY_LABELS[d] ?? d}`).join("、");
+export function translateDelaStatusLabel(label: string | undefined, locale: Locale): string | undefined {
+  if (!label) return undefined;
+  if (locale === "zh") return label;
+  if (label.includes("未完成")) return "To do";
+  if (label.includes("已提交")) return "Submitted";
+  if (label.includes("已批改")) return "Graded";
+  if (label.includes("已完成")) return "Done";
+  if (label.includes("线下")) return "Offline";
+  return label;
+}
+
+export function formatMorning8amDays(days: number[], locale: Locale): string {
+  if (!days || days.length === 0) {
+    return locale === "en" ? "No 8 AM classes" : "暂无早八";
+  }
+  if (locale === "en") {
+    return days.map((d) => WEEKDAY_LABELS_EN[d] ?? String(d)).join(", ");
+  }
+  return days.map((d) => `周${WEEKDAY_LABELS_ZH[d] ?? d}`).join("、");
 }
 
 export function formatShanghaiHHmm(iso: string): string {
@@ -75,16 +115,23 @@ export function formatShanghaiHHmm(iso: string): string {
 export function formatDueRelative(
   dueIso: string | null,
   referenceNowMs: number,
+  locale: Locale = "zh",
 ): { label: string; isImminent: boolean } {
   if (!dueIso) {
-    return { label: "暂无明确截止时间", isImminent: false };
+    return {
+      label: locale === "en" ? "No fixed deadline" : "暂无明确截止时间",
+      isImminent: false,
+    };
   }
   const dueMs = Date.parse(dueIso);
   if (!Number.isFinite(dueMs)) {
-    return { label: "暂无明确截止时间", isImminent: false };
+    return {
+      label: locale === "en" ? "No fixed deadline" : "暂无明确截止时间",
+      isImminent: false,
+    };
   }
   const diffHours = (dueMs - referenceNowMs) / 3600000;
-  const timeText = new Intl.DateTimeFormat("zh-CN", {
+  const timeText = new Intl.DateTimeFormat(locale === "en" ? "en-US" : "zh-CN", {
     timeZone: "Asia/Shanghai",
     month: "numeric",
     day: "numeric",
@@ -94,16 +141,23 @@ export function formatDueRelative(
   }).format(new Date(dueMs));
 
   if (diffHours < 0) {
-    return { label: `已过参考时间 (${timeText})`, isImminent: true };
+    return {
+      label: locale === "en" ? `Past due (${timeText})` : `已过参考时间 (${timeText})`,
+      isImminent: true,
+    };
   }
   if (diffHours <= 24) {
+    const hrs = Math.max(1, Math.round(diffHours));
     return {
-      label: `${Math.max(1, Math.round(diffHours))} 小时后 · ${timeText}`,
+      label: locale === "en" ? `Due in ${hrs}h · ${timeText}` : `${hrs} 小时后 · ${timeText}`,
       isImminent: true,
     };
   }
   const days = Math.ceil(diffHours / 24);
-  return { label: `${days} 天后 · ${timeText}`, isImminent: false };
+  return {
+    label: locale === "en" ? `In ${days}d · ${timeText}` : `${days} 天后 · ${timeText}`,
+    isImminent: false,
+  };
 }
 
 export function getShanghaiPartsFromIso(iso: string): {
@@ -173,11 +227,11 @@ export function isOpenActionableDeadline(item: DeadlineItem): boolean {
   return true;
 }
 
-export function formatDelayMinutesHuman(min: number | null): string {
+export function formatDelayMinutesHuman(min: number | null, locale: Locale = "zh"): string {
   if (min === null) return "--";
-  if (min === 0) return "踩点入睡";
-  if (min < 0) return `提前 ${Math.abs(min)}m`;
-  return `晚睡 ${min}m`;
+  if (min === 0) return locale === "en" ? "On target" : "踩点入睡";
+  if (min < 0) return locale === "en" ? `${Math.abs(min)}m early` : `提前 ${Math.abs(min)}m`;
+  return locale === "en" ? `+${min}m late` : `晚睡 ${min}m`;
 }
 
 export type {
@@ -190,10 +244,12 @@ export type {
   EnergyWindowsSummary,
   EveningShutdownLog,
   InsightsAnalytics,
+  Locale,
   MorningCheckinLog,
   NormalizedSleepSession,
   PilotMetricsSummary,
   RootCauseTag,
+  ThemeMode,
   TimetableLesson,
   TomorrowClassAdvice,
   UserProfile,

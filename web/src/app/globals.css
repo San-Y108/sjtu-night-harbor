@@ -1,19 +1,56 @@
 @import "tailwindcss";
 
-:root {
-  --bg-ground: #090b12;
-  --surface-card: rgba(19, 22, 36, 0.85);
+:root,
+[data-theme="dark"] {
+  --bg-canvas: #090b12;
+  --bg-surface: rgba(19, 22, 36, 0.86);
+  --bg-surface-elevated: rgba(26, 30, 48, 0.95);
+  --bg-subtle: rgba(255, 255, 255, 0.045);
+  --border-hairline: rgba(255, 255, 255, 0.075);
   --text-primary: #f2ede4;
   --text-secondary: #aba7a0;
   --text-muted: #74727a;
   --accent-amber: #e0a458;
+  --accent-amber-soft: rgba(224, 164, 88, 0.14);
+  --accent-amber-ink: #090b12;
   --accent-sage: #7ca98e;
+  --accent-sage-soft: rgba(124, 169, 142, 0.14);
   --accent-lavender: #9a9ed6;
-  --accent-warm-alert: #d4836a;
+  --accent-lavender-soft: rgba(154, 158, 214, 0.14);
+  --accent-dusk: #d4836a;
+  --accent-dusk-soft: rgba(212, 131, 106, 0.14);
+  --card-shadow: 0 8px 30px rgba(0, 0, 0, 0.28);
+  --dock-bg: rgba(19, 22, 36, 0.88);
+  --backdrop-glow: radial-gradient(circle, rgba(224, 164, 88, 0.11) 0%, rgba(146, 152, 190, 0.055) 44%, transparent 72%);
+  color-scheme: dark;
+}
+
+[data-theme="warm-light"] {
+  --bg-canvas: #faf9f5;
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #f4f1ea;
+  --bg-subtle: rgba(31, 29, 26, 0.045);
+  --border-hairline: rgba(31, 29, 26, 0.09);
+  --text-primary: #1f1d1a;
+  --text-secondary: #5c574f;
+  --text-muted: #8a8377;
+  --accent-amber: #c96442;
+  --accent-amber-soft: rgba(201, 100, 66, 0.11);
+  --accent-amber-ink: #faf9f5;
+  --accent-sage: #3d7a5b;
+  --accent-sage-soft: rgba(61, 122, 91, 0.11);
+  --accent-lavender: #5e64a8;
+  --accent-lavender-soft: rgba(94, 100, 168, 0.11);
+  --accent-dusk: #b85a3f;
+  --accent-dusk-soft: rgba(184, 90, 63, 0.11);
+  --card-shadow: 0 2px 16px rgba(45, 38, 28, 0.055);
+  --dock-bg: rgba(255, 255, 255, 0.9);
+  --backdrop-glow: radial-gradient(circle, rgba(201, 100, 66, 0.07) 0%, rgba(94, 100, 168, 0.035) 48%, transparent 74%);
+  color-scheme: light;
 }
 
 @theme inline {
-  --color-background: var(--bg-ground);
+  --color-background: var(--bg-canvas);
   --color-foreground: var(--text-primary);
   --font-sans: "PingFang SC", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
   --font-serif: "Songti SC", "Noto Serif SC", "STSong", Georgia, serif;
@@ -21,11 +58,10 @@
 
 html,
 body {
-  background-color: var(--bg-ground);
+  background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
-  color-scheme: dark;
 }
 
 .font-sanctuary {
@@ -36,7 +72,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Tactile warm twilight slider */
+/* Tactile twilight slider */
 input[type="range"].twilight-slider {
   -webkit-appearance: none;
   appearance: none;
@@ -55,9 +91,9 @@ input[type="range"].twilight-slider::-webkit-slider-thumb {
   height: 22px;
   width: 22px;
   border-radius: 9999px;
-  background: #e0a458;
-  border: 2px solid #090b12;
-  box-shadow: 0 0 14px rgba(224, 164, 88, 0.45);
+  background: var(--accent-amber);
+  border: 2px solid var(--bg-canvas);
+  box-shadow: 0 0 12px var(--accent-amber-soft);
   margin-top: -7px;
 }
 
@@ -65,9 +101,9 @@ input[type="range"].twilight-slider::-moz-range-thumb {
   height: 22px;
   width: 22px;
   border-radius: 9999px;
-  background: #e0a458;
-  border: 2px solid #090b12;
-  box-shadow: 0 0 14px rgba(224, 164, 88, 0.45);
+  background: var(--accent-amber);
+  border: 2px solid var(--bg-canvas);
+  box-shadow: 0 0 12px var(--accent-amber-soft);
 }
 
 ::-webkit-scrollbar {
@@ -80,6 +116,6 @@ input[type="range"].twilight-slider::-moz-range-thumb {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--border-hairline);
   border-radius: 9999px;
 }

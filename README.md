@@ -26,3 +26,4 @@ Science-backed sleep, circadian energy, and DDL decompression companion built fo
 | Tag | Milestone | Summary |
 |---|---|---|
 | `v0.4.0` | UI v4 Data-Rich & Calm Baseline | 24h Circadian Energy Curve, 7-day SJTU showcase & insights, 3-tab floating dock, focused action sheets, read-only Dela & `?uid=` Shortcut isolation. |
+| `v0.5.0` | Bilingual ZH/EN & Dual Theme | Full Chinese/English toggle + Night Obsidian & Claude Warm Paper Light (`#FAF9F5`) theme with cookie-backed SSR persistence. |
