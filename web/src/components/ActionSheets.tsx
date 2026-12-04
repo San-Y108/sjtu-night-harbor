@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
+  Bell,
+  BellOff,
   Bookmark,
   Check,
+  ChevronDown,
+  ChevronUp,
   Coffee,
   Moon,
   Pause,
@@ -12,9 +16,11 @@ import {
   Plus,
   RotateCcw,
   Shield,
+  Shuffle,
+  SkipForward,
   Trash2,
   Volume2,
-  VolumeX,
+  Wind,
   X,
 } from "lucide-react";
 import type {
@@ -30,6 +36,7 @@ import type {
   TomorrowClassAdvice,
   UserProfile,
 } from "@/lib/types";
+import { SoundMixer } from "./SoundMixer";
 import { PeacefulnessSlider } from "./ui/EnergyWave";
 import {
   MorningPrefill,
@@ -47,7 +54,7 @@ interface SheetShellProps {
   children: React.ReactNode;
 }
 
-function SheetShell({ open, label, onClose, children }: SheetShellProps) {
+export function SheetShell({ open, label, onClose, children }: SheetShellProps) {
   const prefersReducedMotion = useReducedMotion();
   return (
     <AnimatePresence>
@@ -85,13 +92,11 @@ interface MeTimeSheetProps {
   secondsLeft: number;
   timerRunning: boolean;
   meTimeCompleted: boolean;
-  audioOn: boolean;
   breakpointBookmark: string;
   onChangeBookmark: (val: string) => void;
   onToggleRun: () => void;
   onExtend5m: () => void;
   onReset: () => void;
-  onToggleAudio: () => void;
 }
 
 export function MeTimeSheet({
@@ -102,15 +107,14 @@ export function MeTimeSheet({
   secondsLeft,
   timerRunning,
   meTimeCompleted,
-  audioOn,
   breakpointBookmark,
   onChangeBookmark,
   onToggleRun,
   onExtend5m,
   onReset,
-  onToggleAudio,
 }: MeTimeSheetProps) {
   const prefersReducedMotion = useReducedMotion();
+  const [audioPlaying, setAudioPlaying] = useState(false);
   const totalSec = Math.max(60, budgetMin * 60);
   const progress = Math.max(0, Math.min(1, (totalSec - secondsLeft) / totalSec));
   const size = 192;
@@ -191,7 +195,7 @@ export function MeTimeSheet({
             <span className="mt-1 text-4xl font-medium tracking-tight tabular-nums text-[var(--accent-amber)]">
               {mm}:{ss}
             </span>
-            {audioOn && (
+            {audioPlaying && (
               <div className="mt-2 flex h-3 items-end gap-0.5">
                 {[0.4, 0.85, 0.6, 0.95].map((h, i) => (
                   <motion.span
@@ -256,18 +260,15 @@ export function MeTimeSheet({
         >
           <RotateCcw className="h-3.5 w-3.5" />
         </button>
-        <button
-          type="button"
-          onClick={onToggleAudio}
-          className={`flex min-h-[46px] items-center gap-1.5 rounded-full px-3.5 text-xs ${
-            audioOn
-              ? "bg-[var(--accent-sage-soft)] text-[var(--accent-sage)]"
-              : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
-          }`}
-        >
-          {audioOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
-          <span>{t(locale, "只听不看", "Audio fade")}</span>
-        </button>
+      </div>
+
+      <div className="mt-4">
+        <SoundMixer
+          locale={locale}
+          defaultPresetId="bedtime-drift"
+          compact
+          onPlayingChange={setAudioPlaying}
+        />
       </div>
     </SheetShell>
   );
@@ -496,7 +497,7 @@ export function MorningSheet({
   );
 }
 
-/* 3. Late-Night Breathing Orb + 90-Min Sleep Cycle Calculator Sheet */
+/* 3. Late-Night Breathing Orb + Cognitive Shuffle + 90-Min Cycle Sheet */
 interface RecoverySheetProps {
   open: boolean;
   onClose: () => void;
@@ -508,9 +509,74 @@ interface RecoverySheetProps {
   onSaved: (log: EveningShutdownLog, msg: string) => void;
 }
 
+const NEUTRAL_IMAGERY_DECK: Array<{ zh: string; en: string }> = [
+  { zh: "木质楼梯", en: "Wooden staircase" },
+  { zh: "刚剥开的橘子", en: "Peeling a tangerine" },
+  { zh: "空荡的乒乓球台", en: "Empty ping-pong table" },
+  { zh: "温热的白瓷杯", en: "Warm ceramic mug" },
+  { zh: "傍晚微晃的梧桐叶", en: "Evening plane-tree leaves" },
+  { zh: "风吹过的晾衣绳", en: "Breeze along a clothesline" },
+  { zh: "图书馆木桌的纹理", en: "Grain on a library desk" },
+  { zh: "雨后微微反光的石板路", en: "Damp stone path after rain" },
+  { zh: "透明蓝色中性笔帽", en: "Translucent blue pen cap" },
+  { zh: "半杯放温的白开水", en: "Half-glass of lukewarm water" },
+  { zh: "宿舍楼下的自行车棚", en: "Bike shed under the dorm" },
+  { zh: "叠好的一摞白毛巾", en: "Neatly folded white towels" },
+  { zh: "窗台边的小多肉植物", en: "Tiny succulent on the sill" },
+  { zh: "刚翻开的一页空白笔记本", en: "Fresh blank notebook page" },
+  { zh: "操场白色的跑道线", en: "White track lanes on a field" },
+  { zh: "安静缓慢的自动扶梯", en: "Quiet empty escalator" },
+  { zh: "落日余晖里的玻璃窗", en: "Glass window at dusk" },
+  { zh: "一串安静躺着的旧钥匙", en: "Set of old brass keys" },
+  { zh: "书桌角落的小暖光台灯", en: "Small warm desk lamp" },
+  { zh: "秋千在微风里轻轻晃", en: "Swing swaying in slow air" },
+  { zh: "帆布包粗糙的棉质肩带", en: "Woven canvas bag strap" },
+  { zh: "玻璃弹珠里的彩色旋涡", en: "Swirl inside a glass marble" },
+  { zh: "湖面上散开的一圈浅波纹", en: "Soft ripple across still water" },
+  { zh: "安静无人的楼梯转角", en: "Quiet landing on the stairs" },
+  { zh: "纸飞机慢慢滑过走廊", en: "Paper glider drifting softly" },
+  { zh: "刚泡好的浅褐色乌龙茶", en: "Warm amber oolong tea" },
+  { zh: "树影斑驳地落在地面上", en: "Dappled tree shadow on pavement" },
+  { zh: "旧书店高高的木书架", en: "Tall wooden bookshop shelf" },
+  { zh: "月光下安静的操场篮筐", en: "Silent hoop in moonlight" },
+  { zh: "云朵边缘淡淡的银白光", en: "Soft silver edge of a cloud" },
+  { zh: "棉花糖一样轻的枕头角", en: "Soft corner of a cotton pillow" },
+  { zh: "远处路灯下的一小片光晕", en: "Distant streetlight halo" },
+];
+
 function hhmmToMin(hhmm: string): number {
   const [h, m] = hhmm.split(":").map(Number);
   return ((h || 0) * 60 + (m || 0) + 1440) % 1440;
+}
+
+function playSoftChime() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext })
+        .webkitAudioContext;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(528, now);
+    osc.frequency.exponentialRampToValueAtTime(396, now + 0.55);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.06, now + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.6);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.62);
+    window.setTimeout(() => {
+      ctx.close().catch(() => undefined);
+    }, 700);
+  } catch {
+    // ignore if browser blocks autoplay
+  }
 }
 
 export function RecoverySheet({
@@ -524,27 +590,74 @@ export function RecoverySheet({
   onSaved,
 }: RecoverySheetProps) {
   const prefersReducedMotion = useReducedMotion();
+  const [calmingMode, setCalmingMode] = useState<"breath" | "shuffle">("breath");
+  const [breathPattern, setBreathPattern] = useState<"sigh_216" | "slow_426">("sigh_216");
   const [breathIdx, setBreathIdx] = useState(0);
+
+  const [shuffleIdx, setShuffleIdx] = useState(0);
+  const [shufflePlaying, setShufflePlaying] = useState(true);
+  const [chimeEnabled, setChimeEnabled] = useState(false);
+  const [mixerExpanded, setMixerExpanded] = useState(false);
+
   const [brainDump, setBrainDump] = useState("");
   const [saving, setSaving] = useState(false);
 
+  const chimeEnabledRef = useRef(chimeEnabled);
   useEffect(() => {
-    if (!open || prefersReducedMotion) return;
+    chimeEnabledRef.current = chimeEnabled;
+  }, [chimeEnabled]);
+
+  // Breathing cadence timer (2+1+6 = 9s physiological sigh, or 4+2+6 = 12s slow breath)
+  useEffect(() => {
+    if (!open || prefersReducedMotion || calmingMode !== "breath") return;
     let tick = 0;
     const id = window.setInterval(() => {
-      tick = (tick + 1) % 12;
-      if (tick < 4) setBreathIdx(0);
-      else if (tick < 6) setBreathIdx(1);
-      else setBreathIdx(2);
+      if (breathPattern === "sigh_216") {
+        tick = (tick + 1) % 9;
+        if (tick < 2) setBreathIdx(0);
+        else if (tick < 3) setBreathIdx(1);
+        else setBreathIdx(2);
+      } else {
+        tick = (tick + 1) % 12;
+        if (tick < 4) setBreathIdx(0);
+        else if (tick < 6) setBreathIdx(1);
+        else setBreathIdx(2);
+      }
     }, 1000);
     return () => window.clearInterval(id);
-  }, [open, prefersReducedMotion]);
+  }, [open, prefersReducedMotion, calmingMode, breathPattern]);
 
-  const breathPhases = [
-    { label: t(locale, "吸气 4 秒", "Inhale 4s"), scale: 1.12 },
-    { label: t(locale, "轻停 2 秒", "Hold 2s"), scale: 1.12 },
-    { label: t(locale, "慢呼 6 秒", "Exhale 6s"), scale: 0.92 },
-  ];
+  // Cognitive Shuffle 6-second neutral card timer
+  useEffect(() => {
+    if (!open || calmingMode !== "shuffle" || !shufflePlaying) return;
+    const id = window.setInterval(() => {
+      setShuffleIdx((prev) => (prev + 1) % NEUTRAL_IMAGERY_DECK.length);
+      if (chimeEnabledRef.current) {
+        playSoftChime();
+      }
+    }, 6000);
+    return () => window.clearInterval(id);
+  }, [open, calmingMode, shufflePlaying]);
+
+  const handleNextShuffleCard = useCallback(() => {
+    setShuffleIdx((prev) => (prev + 1) % NEUTRAL_IMAGERY_DECK.length);
+    if (chimeEnabled) {
+      playSoftChime();
+    }
+  }, [chimeEnabled]);
+
+  const breathPhases =
+    breathPattern === "sigh_216"
+      ? [
+          { label: t(locale, "深吸气 2 秒", "Inhale 2s"), scale: 1.08 },
+          { label: t(locale, "再补吸 1 秒", "Top-up 1s"), scale: 1.18 },
+          { label: t(locale, "长呼气 6 秒", "Long exhale 6s"), scale: 0.9 },
+        ]
+      : [
+          { label: t(locale, "吸气 4 秒", "Inhale 4s"), scale: 1.12 },
+          { label: t(locale, "轻停 2 秒", "Hold 2s"), scale: 1.12 },
+          { label: t(locale, "慢呼 6 秒", "Exhale 6s"), scale: 0.92 },
+        ];
 
   const nowParts = getShanghaiPartsFromIso(serverNowIso);
   const remainingHours = computeRemainingSleepHours(
@@ -552,7 +665,8 @@ export function RecoverySheet({
     nowParts.minute,
     profile.wakeTimeTarget,
   );
-  const breath = breathPhases[breathIdx];
+  const breath = breathPhases[breathIdx] ?? breathPhases[0];
+  const currentCard = NEUTRAL_IMAGERY_DECK[shuffleIdx % NEUTRAL_IMAGERY_DECK.length];
 
   // Pick the cycle option that finishes safely before tomorrow's first class (e.g. 25m buffer)
   const firstClassMin = tomorrowClassAdvice?.firstClass
@@ -635,31 +749,158 @@ export function RecoverySheet({
         </button>
       </div>
 
-      <div className="mt-3 flex flex-col items-center text-center">
-        <div className="relative flex h-32 w-32 items-center justify-center">
-          <motion.div
-            animate={
-              prefersReducedMotion
-                ? undefined
-                : { scale: [0.92, 1.15, 1.15, 0.92], opacity: [0.3, 0.62, 0.58, 0.3] }
-            }
-            transition={{ duration: 12, times: [0, 0.33, 0.5, 1], repeat: Infinity }}
-            style={{ backgroundImage: "var(--backdrop-glow)" }}
-            className="absolute inset-0 rounded-full blur-xl"
-          />
-          <motion.div
-            animate={prefersReducedMotion ? undefined : { scale: breath.scale }}
-            transition={{ duration: 1.8, ease: "easeInOut" }}
-            className="relative flex h-22 w-22 flex-col items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)]"
-          >
-            <Moon className="h-5 w-5 text-[var(--accent-amber)]" />
-            <span className="mt-1 text-[11px] font-medium text-[var(--text-primary)]">
-              {prefersReducedMotion ? t(locale, "吸 4 · 呼 6", "4s in · 6s out") : breath.label}
-            </span>
-          </motion.div>
-        </div>
+      {/* Mode Selector: Breathing Rhythm vs Mind Shuffle */}
+      <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-full bg-[var(--bg-subtle)] p-1">
+        <button
+          type="button"
+          onClick={() => setCalmingMode("breath")}
+          className={`flex min-h-[34px] items-center justify-center gap-1.5 rounded-full text-xs font-medium transition-colors ${
+            calmingMode === "breath"
+              ? "bg-[var(--bg-surface)] text-[var(--text-primary)]"
+              : "text-[var(--text-secondary)]"
+          }`}
+        >
+          <Wind className="h-3.5 w-3.5 text-[var(--accent-sage)]" />
+          <span>{t(locale, "呼吸降速", "Breathing")}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setCalmingMode("shuffle")}
+          className={`flex min-h-[34px] items-center justify-center gap-1.5 rounded-full text-xs font-medium transition-colors ${
+            calmingMode === "shuffle"
+              ? "bg-[var(--bg-surface)] text-[var(--text-primary)]"
+              : "text-[var(--text-secondary)]"
+          }`}
+        >
+          <Shuffle className="h-3.5 w-3.5 text-[var(--accent-lavender)]" />
+          <span>{t(locale, "思维随机洗牌", "Mind Shuffle")}</span>
+        </button>
+      </div>
 
-        <h2 className="font-sanctuary mt-2 text-lg font-semibold text-[var(--text-primary)]">
+      {calmingMode === "breath" ? (
+        <div className="mt-3 flex flex-col items-center text-center">
+          <div className="mb-2 flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setBreathPattern("sigh_216");
+                setBreathIdx(0);
+              }}
+              className={`rounded-full px-2.5 py-1 text-[11px] transition-colors ${
+                breathPattern === "sigh_216"
+                  ? "bg-[var(--accent-sage-soft)] font-medium text-[var(--accent-sage)]"
+                  : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+              }`}
+            >
+              {t(locale, "双吸慢呼 2-1-6", "Double-Inhale 2-1-6")}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setBreathPattern("slow_426");
+                setBreathIdx(0);
+              }}
+              className={`rounded-full px-2.5 py-1 text-[11px] transition-colors ${
+                breathPattern === "slow_426"
+                  ? "bg-[var(--accent-sage-soft)] font-medium text-[var(--accent-sage)]"
+                  : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+              }`}
+            >
+              {t(locale, "慢节奏 4-2-6", "Slow 4-2-6")}
+            </button>
+          </div>
+
+          <div className="relative flex h-32 w-32 items-center justify-center">
+            <motion.div
+              animate={
+                prefersReducedMotion
+                  ? undefined
+                  : breathPattern === "sigh_216"
+                    ? { scale: [0.9, 1.08, 1.18, 0.9], opacity: [0.3, 0.5, 0.68, 0.3] }
+                    : { scale: [0.92, 1.15, 1.15, 0.92], opacity: [0.3, 0.62, 0.58, 0.3] }
+              }
+              transition={
+                breathPattern === "sigh_216"
+                  ? { duration: 9, times: [0, 0.22, 0.33, 1], repeat: Infinity }
+                  : { duration: 12, times: [0, 0.33, 0.5, 1], repeat: Infinity }
+              }
+              style={{ backgroundImage: "var(--backdrop-glow)" }}
+              className="absolute inset-0 rounded-full blur-xl"
+            />
+            <motion.div
+              animate={prefersReducedMotion ? undefined : { scale: breath.scale }}
+              transition={{ duration: 1.4, ease: "easeInOut" }}
+              className="relative flex h-24 w-24 flex-col items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2"
+            >
+              <Moon className="h-5 w-5 text-[var(--accent-amber)]" />
+              <span className="mt-1 text-[11px] font-medium text-[var(--text-primary)]">
+                {prefersReducedMotion
+                  ? breathPattern === "sigh_216"
+                    ? t(locale, "吸2+1 · 呼6", "2+1 in · 6 out")
+                    : t(locale, "吸4 · 呼6", "4s in · 6s out")
+                  : breath.label}
+              </span>
+            </motion.div>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-3 rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 text-center">
+          <div className="text-[11px] text-[var(--text-secondary)]">
+            {t(
+              locale,
+              "每 6 秒轻想一个毫不费力的小画面，帮脑子从任务清单松开",
+              "Picture one effortless image every 6s to gently drift off task loops",
+            )}
+          </div>
+          <div className="my-4 flex min-h-[68px] items-center justify-center rounded-2xl bg-[var(--bg-surface)] px-4 py-3">
+            <AnimatePresence mode="wait">
+              <motion.p
+                key={shuffleIdx}
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
+                transition={{ duration: 0.35 }}
+                className="font-sanctuary text-xl font-medium text-[var(--text-primary)]"
+              >
+                {locale === "en" ? currentCard.en : currentCard.zh}
+              </motion.p>
+            </AnimatePresence>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShufflePlaying((p) => !p)}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[var(--bg-surface)] px-3 text-xs text-[var(--text-primary)] ring-1 ring-[var(--border-hairline)]"
+            >
+              {shufflePlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              <span>{shufflePlaying ? t(locale, "暂停", "Pause") : t(locale, "继续", "Resume")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleNextShuffleCard}
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[var(--bg-surface)] px-3 text-xs text-[var(--text-secondary)] ring-1 ring-[var(--border-hairline)]"
+            >
+              <SkipForward className="h-3.5 w-3.5" />
+              <span>{t(locale, "换一张", "Next")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setChimeEnabled((c) => !c)}
+              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3 text-xs ${
+                chimeEnabled
+                  ? "bg-[var(--accent-lavender-soft)] text-[var(--accent-lavender)]"
+                  : "bg-[var(--bg-surface)] text-[var(--text-muted)] ring-1 ring-[var(--border-hairline)]"
+              }`}
+            >
+              {chimeEnabled ? <Bell className="h-3.5 w-3.5" /> : <BellOff className="h-3.5 w-3.5" />}
+              <span>{t(locale, "轻铃提示", "Chime")}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="mt-3 text-center">
+        <h2 className="font-sanctuary text-lg font-semibold text-[var(--text-primary)]">
           {t(
             locale,
             `不管几点停下来，剩下的 ${remainingHours} 小时都值得护好`,
@@ -719,6 +960,29 @@ export function RecoverySheet({
           </div>
         </div>
       )}
+
+      <div className="mt-3">
+        <button
+          type="button"
+          onClick={() => setMixerExpanded((v) => !v)}
+          className="flex w-full items-center justify-between rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+        >
+          <span className="flex items-center gap-1.5">
+            <Volume2 className="h-3.5 w-3.5 text-[var(--accent-sage)]" />
+            <span>{t(locale, "轻声景白噪音混音（可选）", "Ambient Soundscape Mixer (optional)")}</span>
+          </span>
+          {mixerExpanded ? (
+            <ChevronUp className="h-4 w-4" />
+          ) : (
+            <ChevronDown className="h-4 w-4" />
+          )}
+        </button>
+        {mixerExpanded && (
+          <div className="mt-2">
+            <SoundMixer locale={locale} defaultPresetId="bedtime-drift" compact />
+          </div>
+        )}
+      </div>
 
       <textarea
         rows={2}

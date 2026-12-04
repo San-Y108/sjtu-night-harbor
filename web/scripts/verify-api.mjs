@@ -776,6 +776,127 @@ async function runTests(baseUrl) {
   assert.ok(clearCafDemoData.caffeineLogs[0].id.startsWith("caf_"));
   console.log("✓ 12. Borbély caffeine decay, smart nap plan, 90-min cycles & /api/caffeine CRUD verified");
 
+  // 13. Study-Sleep Bridge Energy-Matched Day Planner (/api/planner/blocks)
+  const planGetRes = await fetch(`${baseUrl}/api/planner/blocks`);
+  assert.equal(planGetRes.status, 200, "GET /api/planner/blocks should return 200");
+  const planGetData = await planGetRes.json();
+  assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(planGetData.date), "planner date must be YYYY-MM-DD");
+  assert.ok(Array.isArray(planGetData.blocks) && planGetData.blocks.length >= 3, "Should generate >= 3 blocks");
+  assert.ok(planGetData.blocks.some((b) => b.kind === "wind_down"), "Must include wind_down anchor");
+  assert.ok(
+    planGetData.blocks.some((b) => b.kind === "deep_work" || b.kind === "light_task"),
+    "Must match open DDLs into daytime energy windows",
+  );
+
+  // Verify Demo mode (isDemoMode === true) preserves accepted=true across accept_all and subsequent GET
+  const demoAcceptRes = await fetch(`${baseUrl}/api/planner/blocks`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "accept_all" }),
+  });
+  assert.equal(demoAcceptRes.status, 200, "Demo mode accept_all must return 200");
+  const demoAcceptData = await demoAcceptRes.json();
+  assert.ok(
+    demoAcceptData.blocks.every((b) => b.accepted === true),
+    "Demo mode accept_all must return accepted=true on every block including demo DDLs",
+  );
+  const demoGetAfterAcceptRes = await fetch(`${baseUrl}/api/planner/blocks`);
+  const demoGetAfterAcceptData = await demoGetAfterAcceptRes.json();
+  assert.ok(
+    demoGetAfterAcceptData.blocks.every((b) => b.accepted === true),
+    "Demo mode GET /api/planner/blocks after accept_all must preserve accepted=true",
+  );
+
+  // Also test deterministic class + nap + DDL gap-matching on a dedicated visitor with a class tomorrow
+  const planUserProfRes = await fetch(`${baseUrl}/api/profile?uid=nh_planner_cls`);
+  const planUserToken = (await planUserProfRes.json()).profile.shortcutToken;
+  const tomorrowSh = new Date(Date.now() + 24 * 3600 * 1000 + 8 * 3600 * 1000);
+  const tomorrowDelaWeekday = tomorrowSh.getUTCDay() === 0 ? 7 : tomorrowSh.getUTCDay();
+  const planPushRes = await fetch(`${baseUrl}/api/dela/sync?uid=nh_planner_cls`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-sleep-token": planUserToken },
+    body: JSON.stringify({
+      mode: "push",
+      payload: {
+        semester: "2026-2027-1",
+        courses: [{ id: 101, name: "操作系统", code: "CS3308", term: "2026-2027-1" }],
+        todos: [
+          {
+            id: "canvas:plan:101:1",
+            title: "OS Lab 4 页表实验",
+            dueAt: new Date(Date.now() + 36 * 3600 * 1000).toISOString(),
+            status: "open",
+            statusLabel: "未完成",
+            source: "canvas",
+            groupId: "101",
+            groupLabel: "操作系统",
+          },
+        ],
+        lessons: [
+          {
+            id: 901,
+            semester: "2026-2027-1",
+            courseCode: "CS3308",
+            courseName: "操作系统",
+            weekday: tomorrowDelaWeekday,
+            startPeriod: 1,
+            endPeriod: 2,
+            periodsText: "1-2节",
+            weekNumbers: [1, 2, 3, 4],
+          },
+        ],
+      },
+    }),
+  });
+  assert.equal(planPushRes.status, 200);
+
+  const clsPlanRes = await fetch(`${baseUrl}/api/planner/blocks?uid=nh_planner_cls`);
+  assert.equal(clsPlanRes.status, 200);
+  const clsPlanData = await clsPlanRes.json();
+  const classBlock = clsPlanData.blocks.find((b) => b.kind === "class");
+  const ddlBlock = clsPlanData.blocks.find((b) => b.deadlineId);
+  assert.ok(classBlock && classBlock.startHHmm === "08:00", "Tomorrow's 08:00 class block must be present");
+  assert.ok(ddlBlock, "Open DDL must be matched into a free gap after 08:00–09:40 class");
+  assert.ok(ddlBlock.startHHmm >= "09:55", `DDL block (${ddlBlock.startHHmm}) must not overlap 08:00–09:40 class`);
+  assert.ok(ddlBlock.reasonZh.length > 0 && ddlBlock.reasonEn.length > 0);
+
+  const acceptAllRes = await fetch(`${baseUrl}/api/planner/blocks?uid=nh_planner_cls`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "accept_all" }),
+  });
+  assert.equal(acceptAllRes.status, 200, "POST /api/planner/blocks accept_all should return 200");
+  const acceptAllData = await acceptAllRes.json();
+  assert.equal(acceptAllData.ok, true);
+  assert.ok(acceptAllData.blocks.every((b) => b.accepted === true), "All blocks should be accepted");
+  const syncedDdl = acceptAllData.deadlines.find((d) => d.id === ddlBlock.deadlineId);
+  assert.equal(syncedDdl?.status, "parked", "Accepted planner block must mark DDL parked");
+  assert.equal(
+    syncedDdl?.parkedSlot,
+    `${ddlBlock.date} ${ddlBlock.startHHmm}-${ddlBlock.endHHmm}`,
+    "Accepted planner block must sync parkedSlot back to DeadlineItem",
+  );
+
+  const toggleRes = await fetch(`${baseUrl}/api/planner/blocks?uid=nh_planner_cls`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "toggle_block", blockId: ddlBlock.id }),
+  });
+  assert.equal(toggleRes.status, 200);
+  const toggleData = await toggleRes.json();
+  const toggledDdlBlock = toggleData.blocks.find((b) => b.id === ddlBlock.id);
+  assert.equal(toggledDdlBlock?.accepted, false, "toggle_block should flip accepted to false");
+
+  const regenRes = await fetch(`${baseUrl}/api/planner/blocks?uid=nh_planner_cls`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "regenerate" }),
+  });
+  assert.equal(regenRes.status, 200);
+  const regenData = await regenRes.json();
+  assert.equal(regenData.blocks.find((b) => b.id === ddlBlock.id)?.accepted, false);
+  console.log("✓ 13. Study-Sleep Bridge /api/planner/blocks gap-matching & parkedSlot sync verified");
+
   console.log("\nALL API INTEGRATION CHECKS PASSED!\n");
 }
 

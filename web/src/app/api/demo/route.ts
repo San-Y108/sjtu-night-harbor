@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildDelaStatus, computeTomorrowClassAdvice, getTodayFirstClass } from "@/lib/dela-bridge";
+import { buildTomorrowTimeBlocks } from "@/lib/day-planner";
 import { resolveRequestLocale } from "@/lib/i18n";
 import { recordVisitorHeartbeat } from "@/lib/presence";
 import {
@@ -87,6 +88,7 @@ export async function POST(request: NextRequest) {
     const summary = computePilotMetricsSummary(snapshot);
     const insights = computeInsightsAnalytics(snapshot, now, locale);
     const caffeineLogs = getTodayCaffeineLogs(snapshot, now);
+    const plannerBlocks = buildTomorrowTimeBlocks(snapshot, now, locale);
     const ambientPeersCount = await recordVisitorHeartbeat(visitor.userId, now);
 
     return attachVisitorCookie(
@@ -102,6 +104,7 @@ export async function POST(request: NextRequest) {
         summary,
         insights,
         caffeineLogs,
+        plannerBlocks,
         tomorrowClassAdvice,
         delaStatus,
         ambientPeersCount,

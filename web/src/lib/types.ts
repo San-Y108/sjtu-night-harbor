@@ -402,6 +402,42 @@ export interface InsightsAnalytics {
   cycleOptions: SleepCycleOption[];
 }
 
+export type TimeBlockKind =
+  | "class"
+  | "deep_work"
+  | "light_task"
+  | "nap"
+  | "wind_down";
+
+export interface TimeBlockRecommendation {
+  id: string;
+  deadlineId?: string;
+  kind: TimeBlockKind;
+  title: string;
+  titleEn?: string;
+  courseCode?: string;
+  startHHmm: string;
+  endHHmm: string;
+  date: string; // YYYY-MM-DD in Asia/Shanghai
+  energyZone: EnergyZone;
+  reasonZh: string;
+  reasonEn: string;
+  accepted: boolean;
+}
+
+export interface SoundMixPreset {
+  id: string;
+  nameZh: string;
+  nameEn: string;
+  layers: {
+    brownNoise: number;
+    rain: number;
+    nightLibrary: number;
+    softWind: number;
+  };
+  timerMin: number;
+}
+
 export interface SleepStoreSnapshot {
   profile: UserProfile;
   deadlines: DeadlineItem[];
@@ -410,4 +446,5 @@ export interface SleepStoreSnapshot {
   eveningShutdowns: EveningShutdownLog[];
   morningCheckins: MorningCheckinLog[];
   caffeineLogs?: CaffeineLogEntry[];
+  acceptedPlannerBlocks?: TimeBlockRecommendation[];
 }

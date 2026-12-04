@@ -1,12 +1,21 @@
 "use client";
 
-import { Anchor, ArrowUpRight, Clock, Coffee, MoonStar, Sun } from "lucide-react";
+import {
+  Anchor,
+  ArrowUpRight,
+  CalendarClock,
+  Clock,
+  Coffee,
+  MoonStar,
+  Sun,
+} from "lucide-react";
 import type {
   CaffeineLogEntry,
   DeadlineItem,
   InsightsAnalytics,
   Locale,
   MorningCheckinLog,
+  TimeBlockRecommendation,
   TomorrowClassAdvice,
   UserProfile,
 } from "@/lib/types";
@@ -23,6 +32,7 @@ interface TodayViewProps {
   deadlines: DeadlineItem[];
   insights: InsightsAnalytics;
   caffeineLogs: CaffeineLogEntry[];
+  plannerBlocks: TimeBlockRecommendation[];
   tomorrowClassAdvice: TomorrowClassAdvice | null;
   todayCheckin: MorningCheckinLog | null;
   ambientPeersCount: number;
@@ -37,6 +47,7 @@ interface TodayViewProps {
   onOpenMorningSheet: () => void;
   onOpenRecoverySheet: () => void;
   onOpenCaffeineSheet: () => void;
+  onOpenPlannerSheet: () => void;
 }
 
 export function TodayView({
@@ -44,6 +55,7 @@ export function TodayView({
   deadlines,
   insights,
   caffeineLogs,
+  plannerBlocks,
   tomorrowClassAdvice,
   todayCheckin,
   ambientPeersCount,
@@ -58,6 +70,7 @@ export function TodayView({
   onOpenMorningSheet,
   onOpenRecoverySheet,
   onOpenCaffeineSheet,
+  onOpenPlannerSheet,
 }: TodayViewProps) {
   const actionableDdls = deadlines.filter(isOpenActionableDeadline);
   const nearestDdl = actionableDdls[0] ?? null;
@@ -90,6 +103,23 @@ export function TodayView({
           locale,
           `午休窗口 ${napPlan.windowStart}–${napPlan.windowEnd} · 建议 ${napPlan.durationMin} 分钟小睡`,
           `Nap ${napPlan.windowStart}–${napPlan.windowEnd} · ${napPlan.durationMin}m`,
+        );
+
+  const matchedDdlBlocks = plannerBlocks.filter(
+    (b) => b.kind === "deep_work" || b.kind === "light_task" || Boolean(b.deadlineId),
+  );
+  const acceptedDdlCount = matchedDdlBlocks.filter((b) => b.accepted).length;
+  const plannerSubtext =
+    matchedDdlBlocks.length > 0
+      ? t(
+          locale,
+          `已匹配 ${matchedDdlBlocks.length} 个作业黄金时段${acceptedDdlCount > 0 ? ` · 已采纳 ${acceptedDdlCount} 项` : ""}`,
+          `Matched ${matchedDdlBlocks.length} DDL focus block(s)${acceptedDdlCount > 0 ? ` · ${acceptedDdlCount} applied` : ""}`,
+        )
+      : t(
+          locale,
+          `明日 ${plannerBlocks.length} 段课程与泊岸节奏已就绪`,
+          `${plannerBlocks.length} circadian block(s) ready for tomorrow`,
         );
 
   return (
@@ -186,6 +216,34 @@ export function TodayView({
             </div>
           </div>
         </div>
+
+        {/* Tomorrow Energy-Matched Day Planner Launcher */}
+        <button
+          type="button"
+          onClick={onOpenPlannerSheet}
+          style={{ boxShadow: "var(--card-shadow)" }}
+          className="group flex w-full items-center justify-between gap-3 overflow-hidden rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3 text-left transition-colors hover:bg-[var(--bg-surface-elevated)]"
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent-amber-soft)] text-[var(--accent-amber)]">
+              <CalendarClock className="h-4 w-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
+                <span>{t(locale, "明日精力排期", "Tomorrow's Energy Plan")}</span>
+                {acceptedDdlCount > 0 && (
+                  <span className="rounded-full bg-[var(--accent-sage-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--accent-sage)]">
+                    {t(locale, "已采纳", "Applied")}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 truncate text-[11px] text-[var(--text-secondary)]">
+                {plannerSubtext}
+              </p>
+            </div>
+          </div>
+          <ArrowUpRight className="h-4 w-4 shrink-0 text-[var(--text-muted)] transition-colors group-hover:text-[var(--accent-amber)]" />
+        </button>
       </div>
 
       {/* Right 5 Cols: 4 Crisp Read-First Action Cards */}

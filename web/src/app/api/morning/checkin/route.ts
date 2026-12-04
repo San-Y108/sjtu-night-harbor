@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getTodayFirstClass } from "@/lib/dela-bridge";
+import { buildTomorrowTimeBlocks } from "@/lib/day-planner";
 import { resolveRequestLocale } from "@/lib/i18n";
 import { recordVisitorHeartbeat } from "@/lib/presence";
 import {
@@ -78,6 +79,7 @@ export async function GET(request: NextRequest) {
   const ambientPeersCount = await recordVisitorHeartbeat(visitor.userId, now);
   const insights = computeInsightsAnalytics(snapshot, now, locale);
   const caffeineLogs = getTodayCaffeineLogs(snapshot, now);
+  const plannerBlocks = buildTomorrowTimeBlocks(snapshot, now, locale);
 
   return attachVisitorCookie(
     NextResponse.json({
@@ -89,6 +91,7 @@ export async function GET(request: NextRequest) {
       summary: computePilotMetricsSummary(snapshot),
       insights,
       caffeineLogs,
+      plannerBlocks,
       ambientPeersCount,
     }),
     visitor,
@@ -206,6 +209,7 @@ export async function POST(request: NextRequest) {
     const snapshot = localizeSnapshotForLocale(rawSnapshot, locale, now);
     const insights = computeInsightsAnalytics(snapshot, now, locale);
     const caffeineLogs = getTodayCaffeineLogs(snapshot, now);
+    const plannerBlocks = buildTomorrowTimeBlocks(snapshot, now, locale);
 
     return attachVisitorCookie(
       NextResponse.json(
@@ -214,6 +218,7 @@ export async function POST(request: NextRequest) {
           summary: computePilotMetricsSummary(snapshot),
           insights,
           caffeineLogs,
+          plannerBlocks,
         },
         { status: 201 },
       ),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { BarChart3, Compass, Moon, SlidersHorizontal, Sparkles, Sun } from "lucide-react";
 import type {
@@ -15,6 +15,7 @@ import type {
   NormalizedSleepSession,
   PilotMetricsSummary,
   ThemeMode,
+  TimeBlockRecommendation,
   UserProfile,
 } from "@/lib/types";
 import {
@@ -29,6 +30,7 @@ import { InsightsView } from "./InsightsView";
 import { RitualSheet } from "./RitualSheet";
 import { SanctuaryBackdrop } from "./SanctuaryBackdrop";
 import { TodayView } from "./TodayView";
+import { TomorrowPlannerSheet } from "./TomorrowPlannerSheet";
 import { MorningPrefill, V4Tab, t } from "./types-ui";
 
 export interface NightHarborAppProps {
@@ -42,6 +44,7 @@ export interface NightHarborAppProps {
   initialInsights: InsightsAnalytics;
   initialDelaStatus: DelaStatusResponse;
   initialCaffeineLogs?: CaffeineLogEntry[];
+  initialPlannerBlocks?: TimeBlockRecommendation[];
   serverNowIso: string;
   isCloudDeploy: boolean;
   ambientPeersCount: number;
@@ -65,6 +68,7 @@ export function NightHarborApp({
   initialInsights,
   initialDelaStatus,
   initialCaffeineLogs,
+  initialPlannerBlocks,
   serverNowIso,
   isCloudDeploy,
   ambientPeersCount: initialPeersCount,
@@ -80,6 +84,9 @@ export function NightHarborApp({
   const [deadlines, setDeadlines] = useState<DeadlineItem[]>(initialDeadlines);
   const [caffeineLogs, setCaffeineLogs] = useState<CaffeineLogEntry[]>(
     initialCaffeineLogs ?? [],
+  );
+  const [plannerBlocks, setPlannerBlocks] = useState<TimeBlockRecommendation[]>(
+    initialPlannerBlocks ?? [],
   );
   const [latestSession, setLatestSession] =
     useState<NormalizedSleepSession | null>(initialLatestSession);
@@ -106,6 +113,8 @@ export function NightHarborApp({
   const [morningSheetOpen, setMorningSheetOpen] = useState(false);
   const [recoverySheetOpen, setRecoverySheetOpen] = useState(false);
   const [caffeineSheetOpen, setCaffeineSheetOpen] = useState(false);
+  const [plannerSheetOpen, setPlannerSheetOpen] = useState(false);
+  const [plannerBusy, setPlannerBusy] = useState(false);
 
   const [manualPilotControls, setManualPilotControls] = useState(false);
   const pilotFromQuery = useSyncExternalStore(
@@ -128,8 +137,6 @@ export function NightHarborApp({
   const [breakpointBookmark, setBreakpointBookmark] = useState(
     initialLatestShutdown?.breakpointBookmark || "",
   );
-  const [audioOn, setAudioOn] = useState(false);
-  const audioCtxRef = useRef<AudioContext | null>(null);
 
   const serverNowMs = Date.parse(serverNowIso) || 0;
 
@@ -155,14 +162,6 @@ export function NightHarborApp({
     return () => window.clearInterval(id);
   }, [timerRunning]);
 
-  useEffect(() => {
-    return () => {
-      if (audioCtxRef.current) {
-        audioCtxRef.current.close().catch(() => undefined);
-      }
-    };
-  }, []);
-
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
     window.setTimeout(() => {
@@ -173,11 +172,12 @@ export function NightHarborApp({
   const refreshState = useCallback(async (overrideLocale?: Locale) => {
     const locQuery = overrideLocale ? `?locale=${overrideLocale}` : "";
     try {
-      const [morningRes, delaRes, profileRes, cafRes] = await Promise.all([
+      const [morningRes, delaRes, profileRes, cafRes, plannerRes] = await Promise.all([
         fetch(`/api/morning/checkin${locQuery}`, { cache: "no-store" }),
         fetch(`/api/dela/status${locQuery}`, { cache: "no-store" }),
         fetch(`/api/profile${locQuery}`, { cache: "no-store" }),
         fetch(`/api/caffeine${locQuery}`, { cache: "no-store" }),
+        fetch(`/api/planner/blocks${locQuery}`, { cache: "no-store" }),
       ]);
       if (morningRes.ok) {
         const data = await morningRes.json();
@@ -188,6 +188,7 @@ export function NightHarborApp({
         if (data.summary) setSummary(data.summary);
         if (data.insights) setInsights(data.insights);
         if (Array.isArray(data.caffeineLogs)) setCaffeineLogs(data.caffeineLogs);
+        if (Array.isArray(data.plannerBlocks)) setPlannerBlocks(data.plannerBlocks);
         if (typeof data.ambientPeersCount === "number") {
           setAmbientPeersCount(data.ambientPeersCount);
         }
@@ -201,6 +202,7 @@ export function NightHarborApp({
         if (pData.profile) setProfile(pData.profile);
         if (pData.insights) setInsights(pData.insights);
         if (Array.isArray(pData.caffeineLogs)) setCaffeineLogs(pData.caffeineLogs);
+        if (Array.isArray(pData.plannerBlocks)) setPlannerBlocks(pData.plannerBlocks);
         if (typeof pData.ambientPeersCount === "number") {
           setAmbientPeersCount(pData.ambientPeersCount);
         }
@@ -209,6 +211,11 @@ export function NightHarborApp({
         const cData = await cafRes.json();
         if (Array.isArray(cData.todayLogs)) setCaffeineLogs(cData.todayLogs);
         if (cData.insights) setInsights(cData.insights);
+      }
+      if (plannerRes.ok) {
+        const plData = await plannerRes.json();
+        if (Array.isArray(plData.blocks)) setPlannerBlocks(plData.blocks);
+        if (plData.insights) setInsights(plData.insights);
       }
     } catch {
       // silent offline fallback
@@ -252,6 +259,50 @@ export function NightHarborApp({
     }
   };
 
+  const handlePlannerAction = async (
+    action: "accept_all" | "toggle_block" | "regenerate",
+    blockId?: string,
+  ) => {
+    setPlannerBusy(true);
+    try {
+      const res = await fetch("/api/planner/blocks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          blockId,
+          blocks: action === "accept_all" ? plannerBlocks : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        if (Array.isArray(data.blocks)) setPlannerBlocks(data.blocks);
+        if (Array.isArray(data.deadlines)) setDeadlines(data.deadlines);
+        if (data.insights) setInsights(data.insights);
+        if (action === "accept_all") {
+          setPlannerSheetOpen(false);
+          showToast(
+            t(
+              locale,
+              "已采纳明日精力排期，并同步停靠对应 DDL 时段",
+              "Applied tomorrow's plan & synced DDL parking slots",
+            ),
+          );
+        } else if (action === "regenerate") {
+          showToast(
+            t(
+              locale,
+              "已按明日课表与精力波峰重新匹配",
+              "Regenerated tomorrow's energy-matched blocks",
+            ),
+          );
+        }
+      }
+    } finally {
+      setPlannerBusy(false);
+    }
+  };
+
   const handleToggleTheme = async () => {
     const nextTheme: ThemeMode = theme === "dark" ? "warm-light" : "dark";
     setTheme(nextTheme);
@@ -289,6 +340,7 @@ export function NightHarborApp({
         if (data.insights) setInsights(data.insights);
         if (data.delaStatus) setDelaStatus(data.delaStatus);
         if (Array.isArray(data.caffeineLogs)) setCaffeineLogs(data.caffeineLogs);
+        if (Array.isArray(data.plannerBlocks)) setPlannerBlocks(data.plannerBlocks);
       }
       await refreshState(nextLocale);
     } catch {
@@ -309,6 +361,7 @@ export function NightHarborApp({
       if (data.profile) setProfile(data.profile);
       if (data.deadlines) setDeadlines(data.deadlines);
       if (Array.isArray(data.caffeineLogs)) setCaffeineLogs(data.caffeineLogs);
+      if (Array.isArray(data.plannerBlocks)) setPlannerBlocks(data.plannerBlocks);
       if (data.todayCheckin !== undefined) setTodayCheckin(data.todayCheckin);
       if (data.latestSession !== undefined) setLatestSession(data.latestSession);
       if (data.latestShutdown !== undefined) setLatestShutdown(data.latestShutdown);
@@ -328,54 +381,6 @@ export function NightHarborApp({
       showToast(t(locale, "切换示例状态失败，请稍后重试", "Could not switch demo state"));
     } finally {
       setClearingDemo(false);
-    }
-  };
-
-  const handleToggleAudio = () => {
-    if (audioOn) {
-      if (audioCtxRef.current) {
-        audioCtxRef.current.close().catch(() => undefined);
-        audioCtxRef.current = null;
-      }
-      setAudioOn(false);
-      return;
-    }
-    try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext })
-          .webkitAudioContext;
-      const ctx = new AudioCtx();
-      const bufferSize = ctx.sampleRate * 2;
-      const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-      const output = noiseBuffer.getChannelData(0);
-      let lastOut = 0;
-      for (let i = 0; i < bufferSize; i++) {
-        const white = Math.random() * 2 - 1;
-        output[i] = (lastOut + 0.02 * white) / 1.02;
-        lastOut = output[i];
-        output[i] *= 0.12;
-      }
-      const source = ctx.createBufferSource();
-      source.buffer = noiseBuffer;
-      source.loop = true;
-
-      const filter = ctx.createBiquadFilter();
-      filter.type = "lowpass";
-      filter.frequency.value = 320;
-
-      const gain = ctx.createGain();
-      gain.gain.value = 0.25;
-
-      source.connect(filter);
-      filter.connect(gain);
-      gain.connect(ctx.destination);
-      source.start();
-
-      audioCtxRef.current = ctx;
-      setAudioOn(true);
-    } catch {
-      showToast(t(locale, "当前浏览器不支持本地声景合成", "Audio synthesis unavailable in this browser"));
     }
   };
 
@@ -514,6 +519,7 @@ export function NightHarborApp({
                   deadlines={deadlines}
                   insights={insights}
                   caffeineLogs={caffeineLogs}
+                  plannerBlocks={plannerBlocks}
                   tomorrowClassAdvice={delaStatus.tomorrowClassAdvice}
                   todayCheckin={todayCheckin}
                   ambientPeersCount={ambientPeersCount}
@@ -528,6 +534,7 @@ export function NightHarborApp({
                   onOpenMorningSheet={() => setMorningSheetOpen(true)}
                   onOpenRecoverySheet={() => setRecoverySheetOpen(true)}
                   onOpenCaffeineSheet={() => setCaffeineSheetOpen(true)}
+                  onOpenPlannerSheet={() => setPlannerSheetOpen(true)}
                 />
               )}
 
@@ -642,7 +649,6 @@ export function NightHarborApp({
         secondsLeft={secondsLeft}
         timerRunning={timerRunning}
         meTimeCompleted={meTimeCompleted}
-        audioOn={audioOn}
         breakpointBookmark={breakpointBookmark}
         onChangeBookmark={setBreakpointBookmark}
         onToggleRun={handleToggleMeTimeRun}
@@ -655,7 +661,6 @@ export function NightHarborApp({
           setMeTimeCompleted(false);
           setSecondsLeft((profile.meTimeMinutes || 15) * 60);
         }}
-        onToggleAudio={handleToggleAudio}
       />
 
       <RitualSheet
@@ -731,6 +736,17 @@ export function NightHarborApp({
         caffeineImpact={insights.caffeineImpact}
         onAddCaffeine={handleAddCaffeine}
         onDeleteCaffeine={handleDeleteCaffeine}
+      />
+
+      <TomorrowPlannerSheet
+        open={plannerSheetOpen}
+        onClose={() => setPlannerSheetOpen(false)}
+        locale={locale}
+        blocks={plannerBlocks}
+        busyAction={plannerBusy}
+        onToggleBlock={(blockId) => handlePlannerAction("toggle_block", blockId)}
+        onRegenerate={() => handlePlannerAction("regenerate")}
+        onApplyAll={() => handlePlannerAction("accept_all")}
       />
     </div>
   );

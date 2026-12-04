@@ -28,3 +28,4 @@ Science-backed sleep, circadian energy, and DDL decompression companion built fo
 | `v0.4.0` | UI v4 Data-Rich & Calm Baseline | 24h Circadian Energy Curve, 7-day SJTU showcase & insights, 3-tab floating dock, focused action sheets, read-only Dela & `?uid=` Shortcut isolation. |
 | `v0.5.0` | Bilingual ZH/EN & Dual Theme | Full Chinese/English toggle + Night Obsidian & Claude Warm Paper Light (`#FAF9F5`) theme with cookie-backed SSR persistence. |
 | `v0.6.0` | Borbély What-If & Caffeine Engine | 5h caffeine half-life decay curve, interactive Bedtime & Caffeine What-If simulator, class-gap Smart Nap plan, and 90-min recovery cycles. |
+| `v0.7.0` | Study-Sleep Planner & Soundscape | Energy-matched tomorrow DDL time-blocker, 4-channel procedural WebAudio sound mixer, Cyclic Sigh (2-1-6), and 32-card Mind Shuffle. |

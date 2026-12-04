@@ -12,6 +12,7 @@ import type {
   NormalizedSleepSession,
   SleepStoreSnapshot,
   ThemeMode,
+  TimeBlockRecommendation,
   TimetableLesson,
   UserProfile,
 } from "./types";
@@ -52,6 +53,17 @@ export interface SleepRepository {
   listCaffeineLogs(dateStr?: string): Promise<CaffeineLogEntry[]>;
   addCaffeineLog(entry: CaffeineLogEntry): Promise<CaffeineLogEntry>;
   deleteCaffeineLog(id: string): Promise<boolean>;
+  savePlannerBlocks(
+    dateStr: string,
+    blocks: TimeBlockRecommendation[],
+    deadlinePatches?: Array<{
+      id: string;
+      status?: "active" | "parked" | "done";
+      parkedSlot?: string;
+      sealedAt?: string;
+    }>,
+  ): Promise<SleepStoreSnapshot>;
+  clearPlannerBlocks(dateStr: string): Promise<SleepStoreSnapshot>;
 }
 
 interface SnapshotPersistenceAdapter {
@@ -106,18 +118,27 @@ export function createInitialSnapshot(
     eveningShutdowns: showcase.eveningShutdowns,
     morningCheckins: showcase.morningCheckins,
     caffeineLogs: showcase.caffeineLogs,
+    acceptedPlannerBlocks: [],
   };
 }
 
 function stripDemoRecords(snap: SleepStoreSnapshot): SleepStoreSnapshot {
+  const remainingLessons = snap.timetableLessons.filter((l) => !l.id.startsWith("demo_lesson_"));
+  const hasRealLessons = remainingLessons.length > 0;
   return {
     ...snap,
     deadlines: snap.deadlines.filter((d) => d.source !== "canvas_demo"),
-    timetableLessons: snap.timetableLessons.filter((l) => !l.id.startsWith("demo_lesson_")),
+    timetableLessons: remainingLessons,
     sleepSessions: snap.sleepSessions.filter((s) => !s.id.startsWith("demo_slp_")),
     eveningShutdowns: snap.eveningShutdowns.filter((s) => !s.id.startsWith("demo_shd_")),
     morningCheckins: snap.morningCheckins.filter((c) => !c.id.startsWith("demo_chk_")),
     caffeineLogs: (snap.caffeineLogs ?? []).filter((c) => !c.id.startsWith("demo_")),
+    acceptedPlannerBlocks: (snap.acceptedPlannerBlocks ?? []).filter(
+      (b) =>
+        !b.id.startsWith("demo_") &&
+        !b.deadlineId?.startsWith("demo_") &&
+        (hasRealLessons || b.kind !== "class"),
+    ),
   };
 }
 
@@ -199,6 +220,7 @@ function mergeShowcaseIntoSnapshot(
     eveningShutdowns: mergedShutdowns,
     morningCheckins: mergedCheckins,
     caffeineLogs: mergedCaffeine,
+    acceptedPlannerBlocks: baseSnap.acceptedPlannerBlocks ?? [],
   };
 }
 
@@ -232,6 +254,7 @@ function normalizeLoadedSnapshot(
     eveningShutdowns: parsed.eveningShutdowns ?? [],
     morningCheckins: parsed.morningCheckins ?? [],
     caffeineLogs: parsed.caffeineLogs ?? [],
+    acceptedPlannerBlocks: parsed.acceptedPlannerBlocks ?? [],
   };
 }
 
@@ -631,6 +654,57 @@ class AdapterSleepRepository implements SleepRepository {
         next: { ...snap, caffeineLogs: nextLogs },
         result: true,
       };
+    });
+  }
+
+  async savePlannerBlocks(
+    dateStr: string,
+    blocks: TimeBlockRecommendation[],
+    deadlinePatches: Array<{
+      id: string;
+      status?: "active" | "parked" | "done";
+      parkedSlot?: string;
+      sealedAt?: string;
+    }> = [],
+  ): Promise<SleepStoreSnapshot> {
+    return this.runSerialized(async (snap) => {
+      const otherDates = (snap.acceptedPlannerBlocks ?? []).filter((b) => b.date !== dateStr);
+      const nextBlocks = [...otherDates, ...blocks];
+
+      const patchMap = new Map(deadlinePatches.map((p) => [p.id, p]));
+      const nowIso = new Date().toISOString();
+      const nextDeadlines =
+        patchMap.size === 0
+          ? snap.deadlines
+          : snap.deadlines.map((d) => {
+              const p = patchMap.get(d.id);
+              if (!p) return d;
+              return {
+                ...d,
+                status: p.status ?? d.status,
+                parkedSlot: p.parkedSlot !== undefined ? p.parkedSlot : d.parkedSlot,
+                sealedAt: p.sealedAt ?? d.sealedAt,
+                updatedAt: nowIso,
+              };
+            });
+
+      const nextSnap: SleepStoreSnapshot = {
+        ...snap,
+        acceptedPlannerBlocks: nextBlocks,
+        deadlines: nextDeadlines,
+      };
+      return { next: nextSnap, result: nextSnap };
+    });
+  }
+
+  async clearPlannerBlocks(dateStr: string): Promise<SleepStoreSnapshot> {
+    return this.runSerialized(async (snap) => {
+      const nextBlocks = (snap.acceptedPlannerBlocks ?? []).filter((b) => b.date !== dateStr);
+      const nextSnap: SleepStoreSnapshot = {
+        ...snap,
+        acceptedPlannerBlocks: nextBlocks,
+      };
+      return { next: nextSnap, result: nextSnap };
     });
   }
 }

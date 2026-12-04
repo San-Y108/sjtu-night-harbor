@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { buildDelaStatus, computeTomorrowClassAdvice } from "@/lib/dela-bridge";
+import { buildTomorrowTimeBlocks } from "@/lib/day-planner";
 import {
   attachPreferenceCookies,
   isValidLocale,
@@ -46,6 +47,7 @@ export async function GET(request: NextRequest) {
   const now = new Date();
   const insights = computeInsightsAnalytics(snapshot, now, locale);
   const caffeineLogs = getTodayCaffeineLogs(snapshot, now);
+  const plannerBlocks = buildTomorrowTimeBlocks(snapshot, now, locale);
 
   return attachVisitorCookie(
     NextResponse.json({
@@ -53,6 +55,7 @@ export async function GET(request: NextRequest) {
       summary,
       insights,
       caffeineLogs,
+      plannerBlocks,
       tomorrowClassAdvice,
       delaStatus,
       ambientPeersCount,
@@ -122,6 +125,7 @@ export async function POST(request: NextRequest) {
     const now = new Date();
     const insights = computeInsightsAnalytics(localizedSnapshot, now, effectiveLocale);
     const caffeineLogs = getTodayCaffeineLogs(localizedSnapshot, now);
+    const plannerBlocks = buildTomorrowTimeBlocks(localizedSnapshot, now, effectiveLocale);
     const delaStatus = buildDelaStatus(localizedSnapshot, now, effectiveLocale);
     const tomorrowClassAdvice =
       localizedSnapshot.timetableLessons.length > 0
@@ -138,6 +142,7 @@ export async function POST(request: NextRequest) {
       deadlines: localizedSnapshot.deadlines,
       insights,
       caffeineLogs,
+      plannerBlocks,
       delaStatus,
       tomorrowClassAdvice,
     });

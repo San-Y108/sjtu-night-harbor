@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NightHarborApp } from "@/components/NightHarborApp";
 import { buildDelaStatus, getTodayFirstClass } from "@/lib/dela-bridge";
+import { buildTomorrowTimeBlocks } from "@/lib/day-planner";
 import {
   LOCALE_COOKIE_NAME,
   THEME_COOKIE_NAME,
@@ -112,6 +113,7 @@ export default async function HomePage() {
   const summary = computePilotMetricsSummary(snapshot);
   const insights = computeInsightsAnalytics(snapshot, now, locale);
   const todayCaffeineLogs = getTodayCaffeineLogs(snapshot, now);
+  const tomorrowBlocks = buildTomorrowTimeBlocks(snapshot, now, locale);
   const ambientPeersCount = await getAmbientPeersCount(now);
 
   return (
@@ -126,6 +128,7 @@ export default async function HomePage() {
         initialSummary={summary}
         initialInsights={insights}
         initialCaffeineLogs={todayCaffeineLogs}
+        initialPlannerBlocks={tomorrowBlocks}
         initialDelaStatus={delaStatus}
         serverNowIso={now.toISOString()}
         isCloudDeploy={isVercelRuntime()}

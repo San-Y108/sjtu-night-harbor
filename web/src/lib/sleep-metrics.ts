@@ -291,7 +291,7 @@ export function computePilotMetricsSummary(store: SleepStoreSnapshot): PilotMetr
   };
 }
 
-function parseHHmmHours(hhmm: string, fallbackHours: number): number {
+export function parseHHmmHours(hhmm: string, fallbackHours: number): number {
   const [hStr, mStr] = (hhmm || "").split(":");
   const h = Number(hStr);
   const m = Number(mStr);
@@ -299,7 +299,7 @@ function parseHHmmHours(hhmm: string, fallbackHours: number): number {
   return h + m / 60;
 }
 
-function parseHHmmMinutes(hhmm: string): number | null {
+export function parseHHmmMinutes(hhmm: string): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec((hhmm || "").trim());
   if (!match) return null;
   const h = Number(match[1]);
@@ -310,7 +310,7 @@ function parseHHmmMinutes(hhmm: string): number | null {
   return h * 60 + m;
 }
 
-function formatMinToHHmm(totalMinutes: number): string {
+export function formatMinToHHmm(totalMinutes: number): string {
   const wrapped = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
   const h = Math.floor(wrapped / 60);
   const m = wrapped % 60;
@@ -633,7 +633,7 @@ function resolveCauseTip(dominant: RootCauseTag | null, locale: Locale): string 
   );
 }
 
-function resolveZoneForHour(
+export function resolveZoneForHour(
   hour: number,
   wakeH: number,
   bedH: number,
