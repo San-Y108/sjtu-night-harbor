@@ -131,7 +131,7 @@ export function InsightsView({
             {t(locale, "当前睡眠债", "Sleep Debt")}
           </div>
           <div className="mt-1 text-xl font-medium tabular-nums text-[var(--accent-amber)]">
-            {insights.sleepDebtHours}h
+            {summary.totalDaysLogged > 0 ? `${insights.sleepDebtHours}h` : "--"}
           </div>
         </div>
       </div>

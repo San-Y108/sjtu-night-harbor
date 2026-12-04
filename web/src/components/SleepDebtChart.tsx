@@ -21,20 +21,87 @@ export function SleepDebtChart({
     Math.max(0, dailySeries.length - 1),
   );
 
-  if (dailySeries.length === 0) {
+  const hasAnyLogs =
+    dailySeries.length > 0 && dailySeries.some((d) => d.sleepHours > 0);
+  const targetHours = dailySeries[0]?.targetHours ?? 7.5;
+
+  if (!hasAnyLogs) {
+    const emptyTargetY = 62;
+    const placeholders = [0, 1, 2, 3, 4, 5, 6];
     return (
       <section
         style={{ boxShadow: "var(--card-shadow)" }}
         className="min-w-0 overflow-hidden rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
       >
-        <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-          {t(locale, "近 7 日睡眠时长与睡眠债", "7-Day Sleep Duration & Debt")}
-        </h2>
-        <p className="mt-2 text-xs text-[var(--text-secondary)]">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              {t(locale, "近 7 日睡眠时长与目标线", "7-Day Sleep vs Target")}
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+              {debtRecoveryTip}
+            </p>
+          </div>
+          <span className="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]">
+            {t(locale, "等待首次记录", "Awaiting 1st log")}
+          </span>
+        </div>
+
+        <div className="mt-4">
+          <svg
+            viewBox="0 0 360 116"
+            className="h-auto w-full overflow-visible"
+            role="img"
+            aria-label={t(locale, "近 7 天睡眠目标基线", "7-day sleep target baseline")}
+          >
+            <line
+              x1="54"
+              y1={emptyTargetY}
+              x2="348"
+              y2={emptyTargetY}
+              stroke="var(--accent-sage)"
+              strokeOpacity="0.6"
+              strokeDasharray="4 4"
+              strokeWidth="1.2"
+            />
+            <text
+              x="4"
+              y={emptyTargetY + 3}
+              textAnchor="start"
+              fill="var(--accent-sage)"
+              fontSize="9.5"
+              className="tabular-nums"
+            >
+              {t(locale, "目标", "Target")} {targetHours}h
+            </text>
+
+            {placeholders.map((idx) => {
+              const slotW = 294 / 7;
+              const barW = 22;
+              const cx = 54 + slotW * idx + slotW / 2;
+              return (
+                <rect
+                  key={idx}
+                  x={cx - barW / 2}
+                  y={emptyTargetY + 14}
+                  width={barW}
+                  height={22}
+                  rx={8}
+                  fill="var(--bg-subtle)"
+                  stroke="var(--border-hairline)"
+                  strokeDasharray="3 3"
+                  strokeWidth="1"
+                />
+              );
+            })}
+          </svg>
+        </div>
+
+        <p className="mt-2 rounded-2xl bg-[var(--bg-subtle)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--text-secondary)]">
           {t(
             locale,
-            "记下今早的睡眠后，这里会慢慢长出你的 7 天睡够曲线。",
-            "Log your first morning check-in and your 7-day sleep rhythm will appear here.",
+            "还没有个人记录——明早花 10 秒点一次晨间校准，趋势图就会自动长出来。",
+            "No personal logs yet—one 10s Morning Check-In tomorrow brings this chart to life.",
           )}
         </p>
       </section>
@@ -47,7 +114,6 @@ export function SleepDebtChart({
     9.5,
     ...dailySeries.map((d) => Math.max(d.sleepHours, d.targetHours) + 0.5),
   );
-  const targetHours = dailySeries[0]?.targetHours ?? 7.5;
   const targetY = 120 - (targetHours / maxHours) * 96;
 
   return (

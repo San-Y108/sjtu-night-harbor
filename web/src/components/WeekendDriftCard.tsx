@@ -11,20 +11,25 @@ interface WeekendDriftCardProps {
 
 export function WeekendDriftCard({ socialJetlag, locale }: WeekendDriftCardProps) {
   const badge =
-    socialJetlag.status === "steady"
+    socialJetlag.jetlagMin === null
       ? {
-          text: t(locale, "节奏稳定", "Steady"),
-          cls: "bg-[var(--accent-sage-soft)] text-[var(--accent-sage)]",
+          text: t(locale, "等待周末数据", "Pending"),
+          cls: "bg-[var(--bg-subtle)] text-[var(--text-secondary)]",
         }
-      : socialJetlag.status === "mild_drift"
+      : socialJetlag.status === "steady"
         ? {
-            text: t(locale, "轻度漂移", "Mild Drift"),
-            cls: "bg-[var(--accent-amber-soft)] text-[var(--accent-amber)]",
+            text: t(locale, "节奏稳定", "Steady"),
+            cls: "bg-[var(--accent-sage-soft)] text-[var(--accent-sage)]",
           }
-        : {
-            text: t(locale, "周末漂移较大", "Weekend Drift"),
-            cls: "bg-[var(--accent-dusk-soft)] text-[var(--accent-dusk)]",
-          };
+        : socialJetlag.status === "mild_drift"
+          ? {
+              text: t(locale, "轻度漂移", "Mild Drift"),
+              cls: "bg-[var(--accent-amber-soft)] text-[var(--accent-amber)]",
+            }
+          : {
+              text: t(locale, "周末漂移较大", "Weekend Drift"),
+              cls: "bg-[var(--accent-dusk-soft)] text-[var(--accent-dusk)]",
+            };
 
   const driftLabel =
     socialJetlag.jetlagMin !== null

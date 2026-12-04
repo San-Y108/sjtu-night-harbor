@@ -113,19 +113,21 @@ export function WeeklyStoryCard({ weeklyStory, locale }: WeeklyStoryCardProps) {
   }, [modalOpen]);
 
   const shiftBadge =
-    weeklyStory.bedtimeShiftMin < 0
-      ? t(
-          locale,
-          `比前半周早睡 ${Math.abs(weeklyStory.bedtimeShiftMin)} 分钟`,
-          `${Math.abs(weeklyStory.bedtimeShiftMin)}m earlier`,
-        )
-      : weeklyStory.bedtimeShiftMin > 0
+    weeklyStory.daysLogged === 0
+      ? t(locale, "等待首次校准", "Awaiting 1st log")
+      : weeklyStory.bedtimeShiftMin < 0
         ? t(
             locale,
-            `比前半周晚 ${weeklyStory.bedtimeShiftMin} 分钟 · 慢慢调整就好`,
-            `${weeklyStory.bedtimeShiftMin}m later · adjust gently`,
+            `比前半周早睡 ${Math.abs(weeklyStory.bedtimeShiftMin)} 分钟`,
+            `${Math.abs(weeklyStory.bedtimeShiftMin)}m earlier`,
           )
-        : t(locale, "入睡时间稳定", "Steady bedtime");
+        : weeklyStory.bedtimeShiftMin > 0
+          ? t(
+              locale,
+              `比前半周晚 ${weeklyStory.bedtimeShiftMin} 分钟 · 慢慢调整就好`,
+              `${weeklyStory.bedtimeShiftMin}m later · adjust gently`,
+            )
+          : t(locale, "入睡时间稳定", "Steady bedtime");
 
   const handleDownloadSvg = () => {
     const svg = buildPosterSvgString(weeklyStory, locale);
@@ -206,6 +208,16 @@ export function WeeklyStoryCard({ weeklyStory, locale }: WeeklyStoryCardProps) {
           </button>
         </div>
 
+        {weeklyStory.daysLogged === 0 && (
+          <p className="mt-3 rounded-2xl bg-[var(--bg-subtle)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--text-secondary)]">
+            {t(
+              locale,
+              "还没有个人记录——明早花 10 秒点一次晨间校准，趋势图就会自动长出来。",
+              "No personal logs yet—one 10s Morning Check-In tomorrow brings this chart to life.",
+            )}
+          </p>
+        )}
+
         {/* Summary Strip */}
         <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           <div className="rounded-2xl bg-[var(--bg-subtle)] px-3.5 py-3">
@@ -213,7 +225,7 @@ export function WeeklyStoryCard({ weeklyStory, locale }: WeeklyStoryCardProps) {
               {t(locale, "护住睡眠时长", "Rest Protected")}
             </div>
             <div className="mt-1 text-lg font-semibold tabular-nums text-[var(--accent-amber)]">
-              {weeklyStory.totalProtectedHours}h
+              {weeklyStory.daysLogged > 0 ? `${weeklyStory.totalProtectedHours}h` : "--"}
             </div>
           </div>
 

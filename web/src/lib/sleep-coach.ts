@@ -141,12 +141,22 @@ export function answerCoachQuestion(input: {
       intent,
       answerTitleZh: hasEarly
         ? `明早 ${tomorrowClassAdvice?.firstClass?.startTime ?? "08:00"} 有早课，先把下一步停泊下来`
-        : `共 ${openDeadlines.length} 件待办，别用熬夜硬扛完它`,
+        : openDeadlines.length === 0
+          ? "目前没有未停靠的 DDL，今晚可以更从容"
+          : `共 ${openDeadlines.length} 件待办，别用熬夜硬扛完它`,
       answerTitleEn: hasEarly
         ? `Early ${tomorrowClassAdvice?.firstClass?.startTime ?? "08:00"} class tomorrow—park your first step now`
-        : `${openDeadlines.length} open task(s)—protect tonight's sleep instead of grinding late`,
-      answerBodyZh: `明天首节安排为 ${classTitle}，当前还有 ${openDeadlines.length} 件未完成 DDL（最优先：${ddlTitle}）。与其熬到凌晨两三点效率下滑，不如花 30 秒把明天上午的第一步写进停泊卡、封存收工，把整段工作交给明天精力高峰窗口。若确实要晚睡，尽量保住 ${cycle4?.wakeHHmm ?? "07:30"}（6.0h）或 ${cycle3?.wakeHHmm ?? "06:30"}（4.5h）完整周期醒来。`,
-      answerBodyEn: `Tomorrow starts around ${classTitle}, and you have ${openDeadlines.length} open task(s) (top: ${topDdl?.title || "current work"}). Instead of grinding past midnight with fading focus, take 30s to park tomorrow's concrete first step and move the heavy block to tomorrow's peak window. If tonight runs late, aim for a full cycle wake at ${cycle4?.wakeHHmm ?? "07:30"} (6.0h) or ${cycle3?.wakeHHmm ?? "06:30"} (4.5h).`,
+        : openDeadlines.length === 0
+          ? "No pending deadlines right now—enjoy an unhurried wind-down"
+          : `${openDeadlines.length} open task(s)—protect tonight's sleep instead of grinding late`,
+      answerBodyZh:
+        openDeadlines.length === 0 && !hasEarly
+          ? `当前暂未导入未完成 DDL（可随时在「连接」同步 SJTU Canvas 作业或课表）；今晚只管顺着睡前 3 步流程放松，保住 ${cycle4?.wakeHHmm ?? "07:30"}（6.0h）或完整夜睡。`
+          : `明天首节安排为 ${classTitle}，当前还有 ${openDeadlines.length} 件未完成 DDL（最优先：${ddlTitle}）。与其熬到凌晨两三点效率下滑，不如花 30 秒把明天上午的第一步写进停泊卡、封存收工，把整段工作交给明天精力高峰窗口。若确实要晚睡，尽量保住 ${cycle4?.wakeHHmm ?? "07:30"}（6.0h）或 ${cycle3?.wakeHHmm ?? "06:30"}（4.5h）完整周期醒来。`,
+      answerBodyEn:
+        openDeadlines.length === 0 && !hasEarly
+          ? `No open deadlines logged right now (you can sync SJTU Canvas or your timetable anytime in Connect). Enjoy your 3-step wind-down and aim for full rest toward ${cycle4?.wakeHHmm ?? "07:30"}.`
+          : `Tomorrow starts around ${classTitle}, and you have ${openDeadlines.length} open task(s) (top: ${topDdl?.title || "current work"}). Instead of grinding past midnight with fading focus, take 30s to park tomorrow's concrete first step and move the heavy block to tomorrow's peak window. If tonight runs late, aim for a full cycle wake at ${cycle4?.wakeHHmm ?? "07:30"} (6.0h) or ${cycle3?.wakeHHmm ?? "06:30"} (4.5h).`,
       dataPointsUsed: [
         `openDeadlines: ${openDeadlines.length}`,
         `hasEarlyClassTomorrow: ${hasEarly}`,
@@ -165,16 +175,21 @@ export function answerCoachQuestion(input: {
     const jetlagMin = insights.socialJetlag.jetlagMin;
     const weekdayMid = insights.socialJetlag.weekdayMidSleepHHmm ?? "03:30";
     const weekendMid = insights.socialJetlag.weekendMidSleepHHmm ?? "05:30";
+    const hasLogs = snapshot.morningCheckins.length > 0;
 
     return {
       intent,
       answerTitleZh: "可以补觉，但别一口气睡到中午 12 点",
       answerTitleEn: "Catch up gently—just don't sleep straight to noon",
-      answerBodyZh: `你近 7 天累计少睡 ${insights.sleepDebtHours} 小时${jetlagMin !== null ? `，工作日与周末睡眠中点相差约 ${jetlagMin} 分钟（${weekdayMid} vs ${weekendMid}）` : ""}。一次睡到 12:00 会把周日晚上的困意推迟 2 小时，容易导致周日失眠。最稳的做法是：周末最晚 09:00 起床晒 10 分钟自然光，下午 13:30 再补一个 90 分钟完整周期小睡。`,
-      answerBodyEn: `You have ${insights.sleepDebtHours}h of 7-day sleep debt${jetlagMin !== null ? ` and a ${jetlagMin} min weekday/weekend sleep midpoint shift (${weekdayMid} vs ${weekendMid})` : ""}. Sleeping until 12:00 pushes Sunday night's natural sleepiness back. Wake by 09:00 for 10 min of daylight, then take a 90-min recovery nap at 13:30.`,
+      answerBodyZh: hasLogs
+        ? `你近 7 天累计少睡 ${insights.sleepDebtHours} 小时${jetlagMin !== null ? `，工作日与周末睡眠中点相差约 ${jetlagMin} 分钟（${weekdayMid} vs ${weekendMid}）` : ""}。一次睡到 12:00 会把周日晚上的困意推迟 2 小时，容易导致周日失眠。最稳的做法是：周末最晚 09:00 起床晒 10 分钟自然光，下午 13:30 再补一个 90 分钟完整周期小睡。`
+        : "周末想多睡一会儿很正常——完成几次晨间轻记录后，这里会帮你算出工作日与周末的节律漂移。周末最稳的做法是：最晚 09:00 起床晒 10 分钟自然光，下午 13:30 再补一个 90 分钟完整周期小睡，周日晚照样好入睡。",
+      answerBodyEn: hasLogs
+        ? `You have ${insights.sleepDebtHours}h of 7-day sleep debt${jetlagMin !== null ? ` and a ${jetlagMin} min weekday/weekend sleep midpoint shift (${weekdayMid} vs ${weekendMid})` : ""}. Sleeping until 12:00 pushes Sunday night's natural sleepiness back. Wake by 09:00 for 10 min of daylight, then take a 90-min recovery nap at 13:30.`
+        : "Weekend catch-up is normal—once you log a few mornings, your weekday/weekend drift appears here. Aim to wake by 09:00 for 10 min of daylight, then take a 90-min nap at 13:30 so Sunday night stays effortless.",
       dataPointsUsed: [
         `sleepDebtHours: ${insights.sleepDebtHours}h`,
-        `jetlagMin: ${jetlagMin ?? "N/A"} min`,
+        `jetlagMin: ${jetlagMin !== null ? `${jetlagMin} min` : "pending"}`,
         `weekendAnchor: 09:00 + 13:30 90m nap`,
       ],
       suggestedAction: {
@@ -233,7 +248,8 @@ export function answerCoachQuestion(input: {
   }
 
   // tired_despite_sleep (also default general coaching overview)
-  const latestSleepH = snapshot.morningCheckins[0]
+  const hasMorningLogs = snapshot.morningCheckins.length > 0;
+  const latestSleepH = hasMorningLogs
     ? (snapshot.morningCheckins[0].totalSleepMin / 60).toFixed(1)
     : "7.0";
   const hrv = insights.wearableInsights.hrvSdnnMs;
@@ -242,18 +258,24 @@ export function answerCoachQuestion(input: {
 
   return {
     intent: "tired_despite_sleep",
-    answerTitleZh:
-      insights.symptomRadar.level === "gentle_rest"
+    answerTitleZh: !hasMorningLogs
+      ? "刚开启夜泊？先记一次晨间状态，再看昼夜节奏"
+      : insights.symptomRadar.level === "gentle_rest"
         ? "昨晚睡了但今天仍累？身体正在慢慢还前几天的账"
         : "为什么睡够了还是犯困？看看近 7 天节律与恢复",
-    answerTitleEn:
-      insights.symptomRadar.level === "gentle_rest"
+    answerTitleEn: !hasMorningLogs
+      ? "Just getting started? Log one morning check-in to personalize recovery"
+      : insights.symptomRadar.level === "gentle_rest"
         ? "Still tired after sleeping? Your body is clearing multi-day strain"
         : "Why you still feel tired today—7-day debt & recovery view",
-    answerBodyZh: `昨晚记录睡眠约 ${latestSleepH} 小时，但近 7 天累计少睡 ${insights.sleepDebtHours} 小时${hrv !== null ? `，夜间恢复指标为 ${hrv} ms${hrvDelta !== null ? `（较前夜 ${hrvDelta >= 0 ? "+" : ""}${hrvDelta} ms）` : ""}` : ""}，加上睡前残留约 ${insights.caffeineImpact.bedtimeResidualMg} mg 咖啡因可能让深睡变浅。今天不必强行拉满状态，${nap.durationMin > 0 ? `在 ${nap.windowStart}–${nap.windowEnd} 安排一个 ${nap.durationMin} 分钟小睡` : "今晚提前 20 分钟开始减速"}会恢复得更快。`,
-    answerBodyEn: `Last night logged ~${latestSleepH}h, yet your 7-day sleep debt sits at ${insights.sleepDebtHours}h${hrv !== null ? ` with overnight recovery at ${hrv} ms${hrvDelta !== null ? ` (${hrvDelta >= 0 ? "+" : ""}${hrvDelta} ms vs prior night)` : ""}` : ""}, and ~${insights.caffeineImpact.bedtimeResidualMg} mg bedtime caffeine can lighten deep rest. Don't force full speed today—${nap.durationMin > 0 ? `fit in a ${nap.durationMin}-min nap at ${nap.windowStart}–${nap.windowEnd}` : "start winding down 20 min earlier tonight"}.`,
+    answerBodyZh: !hasMorningLogs
+      ? `暂未记录晨间睡眠（目前按 ${latestSleepH} 小时温和基线估算），可以先花 10 秒记一次今早醒来状态，${nap.durationMin > 0 ? `或在 ${nap.windowStart}–${nap.windowEnd} 安排一个 ${nap.durationMin} 分钟小睡` : "并在白天多晒 10 分钟自然光"}，帮你更快找回清醒感。`
+      : `昨晚记录睡眠约 ${latestSleepH} 小时，但近 7 天累计少睡 ${insights.sleepDebtHours} 小时${hrv !== null ? `，夜间恢复指标为 ${hrv} ms${hrvDelta !== null ? `（较前夜 ${hrvDelta >= 0 ? "+" : ""}${hrvDelta} ms）` : ""}` : ""}，加上睡前残留约 ${insights.caffeineImpact.bedtimeResidualMg} mg 咖啡因可能让深睡变浅。今天不必强行拉满状态，${nap.durationMin > 0 ? `在 ${nap.windowStart}–${nap.windowEnd} 安排一个 ${nap.durationMin} 分钟小睡` : "今晚提前 20 分钟开始减速"}会恢复得更快。`,
+    answerBodyEn: !hasMorningLogs
+      ? `No morning check-in logged yet (currently using a gentle ${latestSleepH}h baseline). Log a quick 10-sec check-in, and ${nap.durationMin > 0 ? `fit in a ${nap.durationMin}-min nap at ${nap.windowStart}–${nap.windowEnd}` : "step outside for 10m of morning daylight"} to lift daytime energy.`
+      : `Last night logged ~${latestSleepH}h, yet your 7-day sleep debt sits at ${insights.sleepDebtHours}h${hrv !== null ? ` with overnight recovery at ${hrv} ms${hrvDelta !== null ? ` (${hrvDelta >= 0 ? "+" : ""}${hrvDelta} ms vs prior night)` : ""}` : ""}, and ~${insights.caffeineImpact.bedtimeResidualMg} mg bedtime caffeine can lighten deep rest. Don't force full speed today—${nap.durationMin > 0 ? `fit in a ${nap.durationMin}-min nap at ${nap.windowStart}–${nap.windowEnd}` : "start winding down 20 min earlier tonight"}.`,
     dataPointsUsed: [
-      `latestSleepHours: ${latestSleepH}h`,
+      hasMorningLogs ? `latestSleepHours: ${latestSleepH}h` : `morningLogs: 0 (baseline ${latestSleepH}h)`,
       `sleepDebtHours: ${insights.sleepDebtHours}h`,
       `symptomRadar: ${insights.symptomRadar.level}`,
       `bedtimeResidualMg: ${insights.caffeineImpact.bedtimeResidualMg} mg`,

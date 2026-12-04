@@ -136,3 +136,11 @@
   - Built `WelcomeGuideSheet.tsx` (3-step interactive onboarding tour with quick jump actions, strictly user-triggered from `ToolkitSheet.tsx` & `ConnectView.tsx` so initial SSR stays zero-interruption) and wired `Copy Markdown` + `Download .md` inside `WeeklyStoryCard.tsx`.
   - Bumped `GET /api/health` to `version: "2.1.0"`.
 - **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (25 routes / 23 static pages, exit 0), `node scripts/verify-api.mjs` (**26/26** suites passed including Suite 26), `VERCEL=1` checks, and live Playwright QA (`noAutoDialog: true`, `hasGuideContent: true`, `hasMarkdownExport: true`, **0** console errors, **0** overflow).
+
+## `v2.2.0` — Brand-New Real-User Empty-State Hardening, `@media print` & WCAG AA Contrast (`2026-12-05 04:08 +08:00`)
+- **Summary:**
+  - Hardened zero-log code paths after `POST /api/demo { action: "clear" }` across `sleep-coach.ts` (explicit zero-log baseline framing for `early_class_ddl_unfinished`, `weekend_sleep_in`, `tired_despite_sleep`), `SleepDebtChart.tsx` (dashed sage target SVG baseline + inviting callout), `TodayView.tsx`, `InsightsView.tsx`, `WeeklyStoryCard.tsx`, `CauseBreakdownCard.tsx`, and `WeekendDriftCard.tsx`.
+  - Added `@media print` Warm Paper print styles in `web/src/app/globals.css` (hides fixed nav/backdrop glow, clean `break-inside: avoid` cards).
+  - Verified WCAG AA/AAA text contrast ratios across both Dark Obsidian (`16.86:1` primary, `8.21:1` secondary) and Warm Paper Light (`15.96:1` primary, `6.80:1` secondary).
+  - Bumped `GET /api/health` to `version: "2.2.0"`.
+- **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (25 routes / 23 static pages, exit 0), `node scripts/verify-api.mjs` (**27/27** suites passed including Suite 27 Clear-Demo invariants), `VERCEL=1` checks, and live Playwright Clear-Demo walkthrough (`errs: []`, `badTokens: []`, `0px` overflow).

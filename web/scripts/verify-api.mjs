@@ -1931,7 +1931,7 @@ async function runTests(baseUrl, testContext = {}) {
   const healthData = await healthRes.json();
   assert.equal(healthData.ok, true);
   assert.equal(healthData.service, "night-harbor");
-  assert.equal(healthData.version, "2.1.0");
+  assert.equal(healthData.version, "2.2.0");
   assert.ok(healthData.runtime === "local" || healthData.runtime === "vercel");
   assert.ok(
     ["upstash_redis", "tmp_ephemeral", "local_json"].includes(healthData.persistence),
@@ -1982,7 +1982,78 @@ async function runTests(baseUrl, testContext = {}) {
     /Concurrent Memory Allocator|并发内存分配器|shortcutToken|nh_tok_|DLMO|SQS|SRI|SOL|SDI|N-of-1|Tier A|Tier B|Scullin|If-Then|基线观察期|rMEQ|MCTQ|BPS-9|WSPS-6|ISI-3/;
   assert.equal(bannedPattern.test(mdZh), false, "ZH weekly markdown leaked banned jargon or private task/token");
   assert.equal(bannedPattern.test(mdEn), false, "EN weekly markdown leaked banned jargon or private task/token");
-  console.log("✓ 26. Weekly Markdown Journal Export (ZH/EN + Privacy Guard) & Health v2.1.0 verified");
+  console.log("✓ 26. Weekly Markdown Journal Export (ZH/EN + Privacy Guard) & Health v2.2.0 verified");
+
+  // 27. v2.2.0: Brand-New Real-User Empty-State Hardening (POST /api/demo { action: "clear" })
+  const emptyUid = "nh_empty_v22";
+  const clearRes27 = await fetch(`${baseUrl}/api/demo?uid=${emptyUid}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "clear" }),
+  });
+  assert.equal(clearRes27.status, 200);
+
+  const assertNoNanOrUndefined = (label, payloadText) => {
+    assert.equal(/\bNaN\b|\bInfinity\b|\bundefined\b/i.test(payloadText), false, `${label} contained NaN/Infinity/undefined`);
+  };
+
+  const emptyProfileRes = await fetch(`${baseUrl}/api/profile?uid=${emptyUid}`);
+  assert.equal(emptyProfileRes.status, 200);
+  const emptyProfileText = await emptyProfileRes.text();
+  assertNoNanOrUndefined("GET /api/profile (empty)", emptyProfileText);
+  const emptyProfileJson = JSON.parse(emptyProfileText);
+  assert.equal(emptyProfileJson.insights.energyCurve.length, 24);
+  assert.equal(emptyProfileJson.insights.sleepDebtHours, 0);
+  assert.equal(emptyProfileJson.insights.fourteenDayHeatmap.length, 14);
+  assert.equal(emptyProfileJson.insights.progressDelta7d.hasEnoughData, false);
+  assert.equal(emptyProfileJson.insights.progressDelta14d.hasEnoughData, false);
+  assert.equal(emptyProfileJson.insights.wearableInsights.hasWearableData, false);
+  assert.equal(emptyProfileJson.insights.todayNapLogged, null);
+
+  for (const [epLabel, epPath] of [
+    ["GET /api/planner/blocks", `/api/planner/blocks?uid=${emptyUid}`],
+    ["GET /api/experiments", `/api/experiments?uid=${emptyUid}`],
+    ["GET /api/nap/complete", `/api/nap/complete?uid=${emptyUid}`],
+    ["GET /api/export/weekly-markdown (zh)", `/api/export/weekly-markdown?uid=${emptyUid}&locale=zh`],
+    ["GET /api/export/weekly-markdown (en)", `/api/export/weekly-markdown?uid=${emptyUid}&locale=en`],
+  ]) {
+    const r = await fetch(`${baseUrl}${epPath}`);
+    assert.equal(r.status, 200, `${epLabel} must return 200 on brand-new cleared user`);
+    const txt = await r.text();
+    assertNoNanOrUndefined(epLabel, txt);
+  }
+
+  const coachQuestions = [
+    ["can_i_drink_coffee", "现在能喝咖啡吗？"],
+    ["early_class_ddl_unfinished", "明早八点有课但 DDL 没写完怎么办？"],
+    ["weekend_sleep_in", "周末想补觉睡到 12 点可以吗？"],
+    ["tired_despite_sleep", "睡够了为什么还是累？"],
+    ["cant_fall_asleep_now", "今晚睡不着怎么办？"],
+    ["finals_damage_control", "期末周熬夜通宵怎么止损？"],
+  ];
+  for (const [expectedIntent, customText] of coachQuestions) {
+    const cRes = await fetch(`${baseUrl}/api/coach/ask?uid=${emptyUid}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ customText }),
+    });
+    assert.equal(cRes.status, 200, `Coach failed on empty user for "${customText}"`);
+    const cTxt = await cRes.text();
+    assertNoNanOrUndefined(`POST /api/coach/ask (${expectedIntent})`, cTxt);
+    const cJson = JSON.parse(cTxt);
+    assert.equal(cJson.intent, expectedIntent, `Expected intent ${expectedIntent}, got ${cJson.intent}`);
+    assert.ok(cJson.answerTitleZh && cJson.answerBodyZh);
+    assert.ok(cJson.answerTitleEn && cJson.answerBodyEn);
+  }
+
+  // Restore showcase cleanly at end of Suite 27
+  const restoreDemo27 = await fetch(`${baseUrl}/api/demo?uid=${emptyUid}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "load", preset: "ddl_sprinter" }),
+  });
+  assert.equal(restoreDemo27.status, 200);
+  console.log("✓ 27. Brand-New Real-User Empty-State Hardening (zero NaN/undefined across all endpoints & 6 coach intents) verified");
 
   console.log("\nALL API INTEGRATION CHECKS PASSED!\n");
 }

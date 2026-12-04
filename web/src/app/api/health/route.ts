@@ -19,7 +19,7 @@ export async function GET() {
     {
       ok: true,
       service: "night-harbor",
-      version: "2.1.0",
+      version: "2.2.0",
       runtime: vercel ? "vercel" : "local",
       persistence,
       nowIso: new Date().toISOString(),

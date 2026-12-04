@@ -43,3 +43,4 @@ Science-backed sleep, circadian energy, and DDL decompression companion built fo
 | `v1.9.0` | Calm Closure Card & Safe PWA | Privacy-safe `"Tonight Docked"` SVG/PNG closure poster, cookie-safe `sw.js` v2, `/api/health`, and `ios-kit/doctor.sh`. |
 | `v2.0.0` | Capstone 3-Tier IA & Visual QA | Airy Tier-1 `Today`, Tier-2 `Campus Toolkit` drawer, Tier-3 `Bedtime Zen` (`<= 3` controls), `390px` visual polish, 25/25 API suites. |
 | `v2.1.0` | Onboarding Tour & Markdown Export | Replayable 30s Campus Guide (`WelcomeGuideSheet`), Obsidian/Notion Weekly Markdown export (`/api/export/weekly-markdown`), 26/26 API suites. |
+| `v2.2.0` | Empty-State, Print & WCAG Audit | Hardened zero-log brand-new user flow, `@media print` report styles, WCAG AA/AAA contrast audit (`>= 6.8:1`), 27/27 API suites. |

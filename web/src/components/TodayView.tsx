@@ -407,12 +407,14 @@ export function TodayView({
               {t(locale, "当前睡眠债", "Sleep Debt")}
             </div>
             <div className="mt-1 text-lg font-medium tabular-nums text-[var(--accent-amber)]">
-              {insights.sleepDebtHours}h
+              {insights.dailySeries.length > 0 ? `${insights.sleepDebtHours}h` : "--"}
             </div>
             <div className="mt-1 line-clamp-1 text-[10px] text-[var(--text-muted)]">
-              {insights.sleepDebtHours <= 1
-                ? t(locale, "恢复充沛", "Well rested")
-                : t(locale, "今晚补回一觉", "Catch up tonight")}
+              {insights.dailySeries.length === 0
+                ? t(locale, "明早首次校准", "Log 1st morning")
+                : insights.sleepDebtHours <= 1
+                  ? t(locale, "恢复充沛", "Well rested")
+                  : t(locale, "今晚补回一觉", "Catch up tonight")}
             </div>
           </div>
 
