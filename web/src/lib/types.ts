@@ -36,6 +36,7 @@ export type FrictionHelperId =
 export type DeadlineStatus = "active" | "parked" | "done";
 
 export type DeadlineSource =
+  | "canvas_api"
   | "canvas_ics"
   | "canvas_demo"
   | "manual"
@@ -57,6 +58,8 @@ export interface UserProfile {
   canvasIcsUrl?: string;
   canvasLastSyncedAt?: string;
   canvasEtag?: string;
+  canvasCoursesCount?: number;
+  canvasSyncMode?: "canvas_api" | "ics" | "demo";
   delaLastSyncedAt?: string;
   delaSemester?: string;
   isDemoMode?: boolean;

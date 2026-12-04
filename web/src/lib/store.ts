@@ -28,6 +28,14 @@ export interface DelaReplaceInput {
   syncedAt: string;
 }
 
+export interface CanvasApiReplaceInput {
+  items: DeadlineItem[];
+  lessons: TimetableLesson[];
+  coursesCount: number;
+  morning8amDays: number[];
+  syncedAt: string;
+}
+
 export interface SleepRepository {
   getSnapshot(): Promise<SleepStoreSnapshot>;
   getProfile(): Promise<UserProfile>;
@@ -37,6 +45,11 @@ export interface SleepRepository {
     source: "canvas_ics" | "canvas_demo",
     items: DeadlineItem[],
   ): Promise<DeadlineItem[]>;
+  replaceCanvasApiData(input: CanvasApiReplaceInput): Promise<{
+    deadlines: DeadlineItem[];
+    lessons: TimetableLesson[];
+    profile: UserProfile;
+  }>;
   replaceDelaData(input: DelaReplaceInput): Promise<{
     deadlines: DeadlineItem[];
     lessons: TimetableLesson[];
@@ -480,12 +493,101 @@ class AdapterSleepRepository implements SleepRepository {
       const nextDeadlines = [...preservedOthers, ...mergedCanvas].sort(compareDeadlines);
       const nextProfile: UserProfile =
         source === "canvas_ics"
-          ? { ...snap.profile, isDemoMode: false, updatedAt: new Date().toISOString() }
-          : snap.profile;
+          ? {
+              ...snap.profile,
+              isDemoMode: false,
+              canvasSyncMode: "ics",
+              updatedAt: new Date().toISOString(),
+            }
+          : {
+              ...snap.profile,
+              canvasSyncMode: "demo",
+              updatedAt: new Date().toISOString(),
+            };
 
       return {
         next: { ...snap, profile: nextProfile, deadlines: nextDeadlines },
         result: nextDeadlines,
+      };
+    });
+  }
+
+  async replaceCanvasApiData(input: CanvasApiReplaceInput): Promise<{
+    deadlines: DeadlineItem[];
+    lessons: TimetableLesson[];
+    profile: UserProfile;
+  }> {
+    return this.runSerialized(async (rawSnap) => {
+      const snap = rawSnap.profile.isDemoMode ? stripDemoRecords(rawSnap) : rawSnap;
+      const existingById = new Map<string, DeadlineItem>();
+      const existingByUid = new Map<string, DeadlineItem>();
+      for (const d of snap.deadlines) {
+        existingById.set(d.id, d);
+        if (d.uid) existingByUid.set(d.uid, d);
+      }
+
+      const preservedOthers = snap.deadlines.filter(
+        (d) => d.source === "manual" || d.source === "dela_canvas" || d.source === "dela_todo",
+      );
+
+      const mergedCanvas = input.items.map((item) => {
+        const prev = existingById.get(item.id) ?? (item.uid ? existingByUid.get(item.uid) : undefined);
+        if (!prev) return item;
+        const resolvedStatus = item.status === "done" ? "done" : prev.status;
+        return {
+          ...item,
+          id: prev.id,
+          status: resolvedStatus,
+          concreteNextStep: prev.concreteNextStep,
+          parkedSlot: prev.parkedSlot,
+          sealedAt: prev.sealedAt,
+          completedAt:
+            resolvedStatus === "done"
+              ? item.completedAt || prev.completedAt || input.syncedAt
+              : undefined,
+          createdAt: prev.createdAt,
+        };
+      });
+
+      const nextDeadlines = [...preservedOthers, ...mergedCanvas].sort(compareDeadlines);
+      const preservedLessons = snap.timetableLessons.filter(
+        (l) => !l.id.startsWith("canvas_lesson_"),
+      );
+      const nextLessons = [...preservedLessons, ...input.lessons];
+      const mergedMorning8amDays =
+        input.morning8amDays.length > 0
+          ? Array.from(
+              new Set([
+                ...(preservedLessons.length > 0 ? snap.profile.morning8amDays : []),
+                ...input.morning8amDays,
+              ]),
+            ).sort((a, b) => a - b)
+          : snap.profile.morning8amDays;
+
+      const nextProfile: UserProfile = {
+        ...snap.profile,
+        morning8amDays: mergedMorning8amDays,
+        canvasLastSyncedAt: input.syncedAt,
+        canvasCoursesCount: input.coursesCount,
+        canvasSyncMode: "canvas_api",
+        isDemoMode: false,
+        updatedAt: input.syncedAt,
+      };
+
+      const nextSnap: SleepStoreSnapshot = {
+        ...snap,
+        profile: nextProfile,
+        deadlines: nextDeadlines,
+        timetableLessons: nextLessons,
+      };
+
+      return {
+        next: nextSnap,
+        result: {
+          deadlines: nextDeadlines,
+          lessons: nextLessons,
+          profile: nextProfile,
+        },
       };
     });
   }
@@ -503,7 +605,7 @@ class AdapterSleepRepository implements SleepRepository {
       }
 
       const preserved = snap.deadlines.filter(
-        (d) => d.source === "manual" || d.source === "canvas_ics",
+        (d) => d.source === "manual" || d.source === "canvas_ics" || d.source === "canvas_api",
       );
 
       const mergedDela = input.deadlines.map((item) => {

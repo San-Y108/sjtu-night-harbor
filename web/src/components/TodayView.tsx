@@ -330,6 +330,11 @@ export function TodayView({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
                 <span>{t(locale, "明日精力排期", "Tomorrow's Energy Plan")}</span>
+                {profile.canvasSyncMode === "canvas_api" && (
+                  <span className="rounded-full bg-[var(--accent-lavender-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--accent-lavender)]">
+                    {t(locale, "Canvas 已联动", "Canvas Synced")}
+                  </span>
+                )}
                 {acceptedDdlCount > 0 && (
                   <span className="rounded-full bg-[var(--accent-sage-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--accent-sage)]">
                     {t(locale, "已采纳", "Applied")}
@@ -395,8 +400,13 @@ export function TodayView({
               <Anchor className="h-5 w-5" />
             </span>
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-semibold text-[var(--text-primary)]">
-                {t(locale, "停靠今晚 DDL", "Park Tonight's DDL")}
+              <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
+                <span>{t(locale, "停靠今晚 DDL", "Park Tonight's DDL")}</span>
+                {profile.canvasSyncMode === "canvas_api" && (
+                  <span className="rounded-full bg-[var(--accent-lavender-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--accent-lavender)]">
+                    {t(locale, "Canvas 已联动", "Canvas Synced")}
+                  </span>
+                )}
               </div>
               <p className="mt-1 truncate text-xs text-[var(--text-secondary)]">
                 {nearestDdl

@@ -707,6 +707,18 @@ export function NightHarborApp({
                     setDeadlines(items);
                     refreshState();
                   }}
+                  onCanvasSynced={({
+                    deadlines: nextDeadlines,
+                    profile: nextProfile,
+                    insights: nextInsights,
+                    plannerBlocks: nextBlocks,
+                  }) => {
+                    setDeadlines(nextDeadlines);
+                    if (nextProfile) setProfile(nextProfile);
+                    if (nextInsights) setInsights(nextInsights);
+                    if (Array.isArray(nextBlocks)) setPlannerBlocks(nextBlocks);
+                    refreshState();
+                  }}
                   onDeadlineUpdated={(updated) => {
                     setDeadlines((prev) =>
                       prev.map((item) => (item.id === updated.id ? updated : item)),

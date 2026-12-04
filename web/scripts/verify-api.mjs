@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import http from "node:http";
 import { spawn } from "node:child_process";
 import os from "node:os";
@@ -84,7 +84,156 @@ async function startMockIcsServer() {
   };
 }
 
-async function runTests(baseUrl) {
+async function startMockCanvasServer() {
+  const port = await getFreePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const validToken = "valid-sjtu-test-token";
+  const tomorrowSh = new Date(Date.now() + 24 * 3600 * 1000 + 8 * 3600 * 1000);
+  const y = tomorrowSh.getUTCFullYear();
+  const m = String(tomorrowSh.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(tomorrowSh.getUTCDate()).padStart(2, "0");
+  const classStartIso = `${y}-${m}-${d}T08:00:00+08:00`;
+  const classEndIso = `${y}-${m}-${d}T09:40:00+08:00`;
+  const plusHoursIso = (h) => new Date(Date.now() + h * 3600 * 1000).toISOString();
+
+  const seenPerPage = [];
+
+  const server = http.createServer((req, res) => {
+    const auth = req.headers.authorization || "";
+    if (auth === "Bearer unreachable-token") {
+      req.socket.destroy();
+      return;
+    }
+    if (auth !== `Bearer ${validToken}`) {
+      res.writeHead(401, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ errors: [{ message: "Invalid access token." }] }));
+      return;
+    }
+
+    const reqUrl = new URL(req.url || "/", baseUrl);
+    if (reqUrl.searchParams.has("per_page")) {
+      seenPerPage.push(reqUrl.searchParams.get("per_page"));
+    }
+
+    if (reqUrl.pathname === "/api/v1/courses") {
+      const page = reqUrl.searchParams.get("page") || "1";
+      if (page === "1") {
+        res.writeHead(200, {
+          "Content-Type": "application/json",
+          Link: `<${baseUrl}/api/v1/courses?enrollment_state=active&page=2&per_page=50>; rel="next"`,
+        });
+        res.end(
+          JSON.stringify([
+            { id: 1001, name: "操作系统 (CS3308)", course_code: "CS3308" },
+            { id: 1002, name: "计算机网络", course_code: "CS3312" },
+          ]),
+        );
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify([{ id: 9999, name: "Archived Seminar", course_code: "ARC100" }]));
+      return;
+    }
+
+    if (reqUrl.pathname === "/api/v1/users/self/todo") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify([
+          {
+            type: "submitting",
+            course_id: 1001,
+            assignment: {
+              id: 7001,
+              name: "OS Lab 5 文件系统实现",
+              due_at: plusHoursIso(28),
+              course_id: 1001,
+              html_url: `${baseUrl}/courses/1001/assignments/7001`,
+            },
+          },
+        ]),
+      );
+      return;
+    }
+
+    if (reqUrl.pathname === "/api/v1/planner/items") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify([
+          {
+            plannable_type: "assignment",
+            plannable_id: 7002,
+            course_id: 1002,
+            html_url: `${baseUrl}/courses/1002/assignments/7002`,
+            plannable: {
+              id: 7002,
+              title: "TCP 拥塞控制仿真（已提交）",
+              due_at: plusHoursIso(12),
+            },
+            submissions: { submitted: true, graded: false },
+          },
+          {
+            plannable_type: "assignment",
+            plannable_id: 7003,
+            course_id: 1002,
+            html_url: `${baseUrl}/courses/1002/assignments/7003`,
+            plannable: {
+              id: 7003,
+              title: "Router 实验预习测验",
+              due_at: plusHoursIso(50),
+            },
+            submissions: false,
+          },
+        ]),
+      );
+      return;
+    }
+
+    if (reqUrl.pathname === "/api/v1/users/self/upcoming_events") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify([
+          {
+            id: 8001,
+            title: "操作系统早八理论课",
+            start_at: classStartIso,
+            end_at: classEndIso,
+            context_code: "course_1001",
+            location_name: "东中院 1-101",
+          },
+        ]),
+      );
+      return;
+    }
+
+    if (reqUrl.pathname === "/api/v1/calendar_events") {
+      const ctx = reqUrl.searchParams.get("context_codes[]") || "";
+      if (ctx === "course_9999") {
+        res.writeHead(401, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ errors: [{ message: "Course archived/unauthorized" }] }));
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify([]));
+      return;
+    }
+
+    res.writeHead(404, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: "Not found" }));
+  });
+
+  return new Promise((resolve) => {
+    server.listen(port, "127.0.0.1", () => {
+      resolve({
+        baseUrl,
+        validToken,
+        seenPerPage,
+        close: () => new Promise((r) => server.close(() => r())),
+      });
+    });
+  });
+}
+
+async function runTests(baseUrl, testContext = {}) {
   console.log(`\nRunning SJTU Sleep Harbor API verification against ${baseUrl} ...\n`);
 
   // 1. Initial 7-Day Showcase Mode + Insights + POST /api/demo clear + Profile GET/POST
@@ -1072,6 +1221,90 @@ async function runTests(baseUrl) {
   assert.notEqual(steadyStory.nextWeekFocusZh, sprinterStory.nextWeekFocusZh);
   console.log("✓ 15. Dual-Density persistence (nh_density cookie + profile) & Weekly Sleep Story verified");
 
+  // 16. Milestone 6: Stateless SJTU Canvas API Token Sync (Bearer proxy + 401/502 + Zero-Token Audit)
+  if (testContext.mockCanvas) {
+    const { validToken, seenPerPage } = testContext.mockCanvas;
+
+    const badTokenRes = await fetch(`${baseUrl}/api/canvas/sync?uid=nh_canvas_api`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-canvas-token": "invalid-token" },
+      body: JSON.stringify({}),
+    });
+    assert.equal(badTokenRes.status, 401, "Invalid Canvas token must return 401");
+    const badTokenData = await badTokenRes.json();
+    assert.equal(badTokenData.code, "INVALID_TOKEN");
+
+    const unreachableRes = await fetch(`${baseUrl}/api/canvas/sync?uid=nh_canvas_api`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-canvas-token": "unreachable-token" },
+      body: JSON.stringify({}),
+    });
+    assert.equal(unreachableRes.status, 502, "Unreachable Canvas upstream must return 502");
+    const unreachableData = await unreachableRes.json();
+    assert.equal(unreachableData.code, "UPSTREAM_UNREACHABLE");
+    assert.equal(unreachableData.fallbackSuggested, "ics");
+
+    const apiSyncRes = await fetch(`${baseUrl}/api/canvas/sync?uid=nh_canvas_api`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-canvas-token": validToken },
+      body: JSON.stringify({}),
+    });
+    assert.equal(apiSyncRes.status, 200, "Valid Canvas token sync must return 200");
+    const apiSyncData = await apiSyncRes.json();
+    assert.equal(apiSyncData.mode, "canvas_api");
+    assert.equal(apiSyncData.coursesCount, 3, "Link pagination should merge page 1 + page 2 courses (3 total)");
+    assert.ok(apiSyncData.skippedArchivedCourses >= 1, "401 on course 9999 must be skipped without failing");
+    assert.ok(apiSyncData.lessonsCount >= 1, "Timed 08:00 course event must normalize into lessons");
+    assert.ok(seenPerPage.every((v) => v === "50"), "All paginated Canvas requests must pass per_page=50");
+
+    const todoDdl = apiSyncData.deadlines.find((d) => d.id === "canvas_assignment_7001");
+    const doneDdl = apiSyncData.deadlines.find((d) => d.id === "canvas_assignment_7002");
+    assert.ok(todoDdl && todoDdl.source === "canvas_api" && todoDdl.status === "active");
+    assert.ok(doneDdl && doneDdl.status === "done", "Submitted planner item must map to status: 'done'");
+
+    const canvasClassBlock = apiSyncData.plannerBlocks.find((b) => b.kind === "class");
+    const canvasDdlBlock = apiSyncData.plannerBlocks.find((b) => b.deadlineId === "canvas_assignment_7001");
+    assert.ok(canvasClassBlock && canvasClassBlock.startHHmm === "08:00");
+    assert.ok(canvasDdlBlock && canvasDdlBlock.startHHmm >= "09:55", "Canvas DDL must slot after 08:00–09:40 class");
+
+    // Locally park 7001, re-sync -> parked status & next step must survive
+    await fetch(`${baseUrl}/api/canvas/deadlines/${todoDdl.id}?uid=nh_canvas_api`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "parked", concreteNextStep: "先跑通 inode 测试" }),
+    });
+    const reSyncRes = await fetch(`${baseUrl}/api/canvas/sync?uid=nh_canvas_api`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-canvas-token": validToken },
+      body: JSON.stringify({}),
+    });
+    const reSyncData = await reSyncRes.json();
+    const preservedDdl = reSyncData.deadlines.find((d) => d.id === "canvas_assignment_7001");
+    assert.equal(preservedDdl?.status, "parked");
+    assert.equal(preservedDdl?.concreteNextStep, "先跑通 inode 测试");
+
+    // Zero-Token-Persistence Audit on disk store
+    if (testContext.storeDir) {
+      const rawStore = await readFile(path.join(testContext.storeDir, "nh_canvas_api.json"), "utf-8");
+      assert.equal(
+        rawStore.includes(validToken),
+        false,
+        "SECURITY VIOLATION: Raw Canvas token must NEVER be persisted to store JSON",
+      );
+      assert.equal(rawStore.includes("canvasToken"), false);
+    }
+
+    // Verify no-token demo fallback still works cleanly
+    const demoFallbackRes = await fetch(`${baseUrl}/api/canvas/sync?uid=nh_canvas_demo_check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ useDemo: true }),
+    });
+    assert.equal(demoFallbackRes.status, 200);
+    assert.equal((await demoFallbackRes.json()).mode, "demo");
+  }
+  console.log("✓ 16. Stateless SJTU Canvas API Token sync, pagination, archive skip, 401/502 & Zero-Token Audit verified");
+
   console.log("\nALL API INTEGRATION CHECKS PASSED!\n");
 }
 
@@ -1146,6 +1379,7 @@ async function main() {
   const storePath = path.join(tmpDir, "store.json");
   const delaFixturePath = path.join(tmpDir, "dela-fixture.db");
   createDelaFixtureDb(delaFixturePath);
+  const mockCanvas = await startMockCanvasServer();
   const port = await getFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
 
@@ -1156,6 +1390,7 @@ async function main() {
       SLEEP_STORE_PATH: storePath,
       SLEEP_SHORTCUT_TOKEN: DEFAULT_TOKEN,
       DELA_DB_PATH: delaFixturePath,
+      CANVAS_API_BASE_URL: mockCanvas.baseUrl,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -1167,12 +1402,13 @@ async function main() {
 
   try {
     await waitForServer(baseUrl, 20000);
-    await runTests(baseUrl);
+    await runTests(baseUrl, { storeDir: tmpDir, mockCanvas });
   } catch (err) {
     console.error("Server stderr:", stderrBuf);
     throw err;
   } finally {
     server.kill("SIGTERM");
+    await mockCanvas.close();
     await new Promise((r) => setTimeout(r, 400));
     await rm(tmpDir, { recursive: true, force: true });
   }

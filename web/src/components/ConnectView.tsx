@@ -9,20 +9,28 @@ import {
   Copy,
   Database,
   Download,
+  ExternalLink,
+  Eye,
+  EyeOff,
   HeartPulse,
+  KeyRound,
   Plus,
   RefreshCw,
   RotateCcw,
+  ShieldCheck,
   SlidersHorizontal,
   Smartphone,
+  Trash2,
 } from "lucide-react";
 import type {
   DeadlineItem,
   DelaStatusResponse,
+  InsightsAnalytics,
   Locale,
   NormalizedSleepSession,
   PilotMetricsSummary,
   PilotPhase,
+  TimeBlockRecommendation,
   UserProfile,
 } from "@/lib/types";
 import {
@@ -50,6 +58,12 @@ interface ConnectViewProps {
   onEnablePilotControls: () => void;
   onProfileUpdated: (profile: UserProfile) => void;
   onDeadlinesReplaced: (deadlines: DeadlineItem[]) => void;
+  onCanvasSynced?: (payload: {
+    deadlines: DeadlineItem[];
+    profile?: UserProfile;
+    insights?: InsightsAnalytics;
+    plannerBlocks?: TimeBlockRecommendation[];
+  }) => void;
   onDeadlineUpdated: (deadline: DeadlineItem) => void;
   onDeadlineCreated: (deadline: DeadlineItem) => void;
   onDelaSynced: (
@@ -59,9 +73,31 @@ interface ConnectViewProps {
   ) => void;
 }
 
+const CANVAS_TOKEN_STORAGE_KEY = "nh_sjtu_canvas_token";
+const CANVAS_TOKEN_EVENT = "nh-canvas-token-change";
+
 const subscribeNoop = () => () => {};
 const getOriginSnapshot = () =>
   typeof window !== "undefined" ? window.location.origin : "";
+
+const subscribeCanvasToken = (callback: () => void) => {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("storage", callback);
+  window.addEventListener(CANVAS_TOKEN_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(CANVAS_TOKEN_EVENT, callback);
+  };
+};
+
+const getStoredCanvasTokenSnapshot = () => {
+  if (typeof window === "undefined") return "";
+  try {
+    return window.localStorage.getItem(CANVAS_TOKEN_STORAGE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+};
 
 export function ConnectView({
   profile,
@@ -76,11 +112,17 @@ export function ConnectView({
   onEnablePilotControls,
   onProfileUpdated,
   onDeadlinesReplaced,
+  onCanvasSynced,
   onDeadlineUpdated,
   onDeadlineCreated,
   onDelaSynced,
 }: ConnectViewProps) {
   const origin = useSyncExternalStore(subscribeNoop, getOriginSnapshot, () => "");
+  const storedCanvasToken = useSyncExternalStore(
+    subscribeCanvasToken,
+    getStoredCanvasTokenSnapshot,
+    () => "",
+  );
 
   const [targetBedtime, setTargetBedtime] = useState(profile.targetBedtime);
   const [wakeTimeTarget, setWakeTimeTarget] = useState(profile.wakeTimeTarget);
@@ -88,9 +130,41 @@ export function ConnectView({
   const [morning8amDays, setMorning8amDays] = useState<number[]>(profile.morning8amDays);
   const [savingProfile, setSavingProfile] = useState(false);
 
+  const [tokenDraft, setTokenDraft] = useState<string | null>(null);
+  const [showToken, setShowToken] = useState(false);
+  const [syncingCanvasApi, setSyncingCanvasApi] = useState(false);
+  const [highlightIcsFallback, setHighlightIcsFallback] = useState(false);
   const [icsUrl, setIcsUrl] = useState(profile.canvasIcsUrl || "");
   const [syncingDela, setSyncingDela] = useState(false);
   const [syncingIcs, setSyncingIcs] = useState(false);
+
+  const canvasToken = tokenDraft ?? storedCanvasToken;
+
+  const handleCanvasTokenChange = (val: string) => {
+    setTokenDraft(val);
+    try {
+      if (val.trim()) {
+        window.localStorage.setItem(CANVAS_TOKEN_STORAGE_KEY, val);
+      } else {
+        window.localStorage.removeItem(CANVAS_TOKEN_STORAGE_KEY);
+      }
+      window.dispatchEvent(new Event(CANVAS_TOKEN_EVENT));
+    } catch {
+      // ignore storage quota/privacy mode
+    }
+  };
+
+  const handleClearLocalToken = () => {
+    setTokenDraft("");
+    setShowToken(false);
+    try {
+      window.localStorage.removeItem(CANVAS_TOKEN_STORAGE_KEY);
+      window.dispatchEvent(new Event(CANVAS_TOKEN_EVENT));
+    } catch {
+      // ignore
+    }
+    setStatusMsg(t(locale, "已清除本机 Canvas 令牌", "Cleared local Canvas token"));
+  };
   const [newTitle, setNewTitle] = useState("");
   const [newCourse, setNewCourse] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -168,6 +242,81 @@ export function ConnectView({
     }
   };
 
+  const handleSyncCanvasApi = async () => {
+    const trimmed = canvasToken.trim();
+    if (!trimmed) {
+      setErrorMsg(
+        t(
+          locale,
+          "请先粘贴 SJTU Canvas 访问令牌（仅保存在本机浏览器）",
+          "Please paste your SJTU Canvas Access Token first (stored in browser only)",
+        ),
+      );
+      return;
+    }
+    setSyncingCanvasApi(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setHighlightIcsFallback(false);
+    try {
+      window.localStorage.setItem(CANVAS_TOKEN_STORAGE_KEY, trimmed);
+      window.dispatchEvent(new Event(CANVAS_TOKEN_EVENT));
+    } catch {
+      // ignore storage failures
+    }
+    try {
+      const res = await fetch("/api/canvas/sync", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-canvas-token": trimmed,
+        },
+        body: JSON.stringify({ mode: "canvas_api" }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (res.status === 502 || data.fallbackSuggested === "ics") {
+          setHighlightIcsFallback(true);
+        }
+        throw new Error(data.error || t(locale, "Canvas API 同步失败", "Canvas API sync failed"));
+      }
+      if (onCanvasSynced) {
+        onCanvasSynced({
+          deadlines: data.deadlines || [],
+          profile: data.profile,
+          insights: data.insights,
+          plannerBlocks: data.plannerBlocks,
+        });
+      } else {
+        onDeadlinesReplaced(data.deadlines || []);
+      }
+      if (data.profile?.morning8amDays) {
+        setMorning8amDays(data.profile.morning8amDays);
+      }
+      const skipNote =
+        data.skippedArchivedCourses > 0
+          ? t(
+              locale,
+              `（已温和跳过 ${data.skippedArchivedCourses} 门归档/未开放课程）`,
+              ` (skipped ${data.skippedArchivedCourses} archived course(s))`,
+            )
+          : "";
+      setStatusMsg(
+        t(
+          locale,
+          `已从 Canvas 同步 ${data.coursesCount ?? 0} 门课程、${data.openCount ?? 0} 项待办与 ${data.lessonsCount ?? 0} 条日程${skipNote}`,
+          `Synced ${data.coursesCount ?? 0} courses, ${data.openCount ?? 0} open tasks & ${data.lessonsCount ?? 0} events${skipNote}`,
+        ),
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : t(locale, "Canvas API 同步失败", "Canvas API sync failed"),
+      );
+    } finally {
+      setSyncingCanvasApi(false);
+    }
+  };
+
   const handleSyncCanvas = async (useDemo: boolean) => {
     setSyncingIcs(true);
     setErrorMsg(null);
@@ -180,7 +329,17 @@ export function ConnectView({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || t(locale, "同步失败", "Sync failed"));
-      onDeadlinesReplaced(data.deadlines || []);
+      if (onCanvasSynced) {
+        onCanvasSynced({
+          deadlines: data.deadlines || [],
+          profile: data.profile,
+          insights: data.insights,
+          plannerBlocks: data.plannerBlocks,
+        });
+      } else {
+        onDeadlinesReplaced(data.deadlines || []);
+      }
+      setHighlightIcsFallback(false);
       setStatusMsg(
         useDemo
           ? t(locale, `已加载 ${data.count} 条示例作业`, `Loaded ${data.count} sample tasks`)
@@ -591,17 +750,17 @@ export function ConnectView({
         </section>
       </div>
 
-      {/* Right 6 Cols: Canvas .ics Import + Clean DDL Task List */}
+      {/* Right 6 Cols: SJTU Canvas API Token Sync + .ics Fallback + Task List */}
       <div className="space-y-5 lg:col-span-6">
         <section
           style={{ boxShadow: "var(--card-shadow)" }}
           className="space-y-3.5 rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
-              <Calendar className="h-4 w-4 text-[var(--accent-amber)]" />
+              <KeyRound className="h-4 w-4 text-[var(--accent-amber)]" />
               <span>
-                {t(locale, "Canvas 日历 (.ics) 与任务清单", "Canvas (.ics) & Tasks")}
+                {t(locale, "SJTU Canvas API 令牌直连", "SJTU Canvas API Token Sync")}
               </span>
             </h2>
             <span className="text-xs tabular-nums text-[var(--text-secondary)]">
@@ -609,31 +768,154 @@ export function ConnectView({
             </span>
           </div>
 
-          <input
-            type="url"
-            value={icsUrl}
-            onChange={(e) => setIcsUrl(e.target.value)}
-            placeholder="https://oc.sjtu.edu.cn/feeds/calendars/user_xxxx.ics"
-            className="w-full rounded-2xl bg-[var(--bg-subtle)] px-3.5 py-2.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
-          />
+          {/* Local-only Privacy Badge & 4-Step Guide */}
+          <div className="space-y-2 rounded-2xl bg-[var(--bg-subtle)] p-3.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-sage-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--accent-sage)]">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>
+                  {t(
+                    locale,
+                    "仅存本机浏览器 localStorage · 绝不落盘服务器",
+                    "Browser-only localStorage · Never saved on server",
+                  )}
+                </span>
+              </span>
+              <a
+                href="https://oc.sjtu.edu.cn/profile/settings"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent-amber)] underline-offset-4 hover:underline"
+              >
+                <span>{t(locale, "打开交大 Canvas 设置", "Open SJTU Canvas Settings")}</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
+            <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+              {t(
+                locale,
+                "4 步获取：登录 oc.sjtu.edu.cn → Account → Settings → Approved Integrations → + New Access Token",
+                "4-step setup: Sign in at oc.sjtu.edu.cn -> Account -> Settings -> Approved Integrations -> + New Access Token",
+              )}
+            </p>
+          </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={syncingIcs}
-              onClick={() => handleSyncCanvas(false)}
-              className="min-h-[42px] rounded-full bg-[var(--accent-amber-soft)] text-xs font-medium text-[var(--accent-amber)] disabled:opacity-60"
-            >
-              {t(locale, "同步 Canvas .ics", "Sync Canvas .ics")}
-            </button>
-            <button
-              type="button"
-              disabled={syncingIcs}
-              onClick={() => handleSyncCanvas(true)}
-              className="min-h-[42px] rounded-full bg-[var(--bg-subtle)] text-xs text-[var(--text-primary)] disabled:opacity-60"
-            >
-              {t(locale, "加载交大示例 DDL", "Load Sample DDLs")}
-            </button>
+          {/* Masked Token Input + Clear Button */}
+          <div className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl bg-[var(--bg-subtle)] px-3.5 py-2.5">
+              <input
+                type={showToken ? "text" : "password"}
+                value={canvasToken}
+                onChange={(e) => handleCanvasTokenChange(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={t(
+                  locale,
+                  "粘贴你的 Canvas Access Token...",
+                  "Paste your Canvas Access Token...",
+                )}
+                className="w-full bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+              />
+              <button
+                type="button"
+                aria-label={
+                  showToken
+                    ? t(locale, "隐藏令牌", "Hide token")
+                    : t(locale, "显示令牌", "Show token")
+                }
+                onClick={() => setShowToken((v) => !v)}
+                className="shrink-0 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                {showToken ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              </button>
+            </div>
+
+            {canvasToken.trim().length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearLocalToken}
+                title={t(locale, "清除本地令牌", "Clear Local Token")}
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-full bg-[var(--bg-subtle)] px-3 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">
+                  {t(locale, "清除本地令牌", "Clear Local Token")}
+                </span>
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            disabled={syncingCanvasApi}
+            onClick={handleSyncCanvasApi}
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[var(--accent-amber)] text-xs font-semibold text-[var(--accent-amber-ink)] transition-opacity hover:opacity-90 disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncingCanvasApi ? "animate-spin" : ""}`} />
+            <span>
+              {syncingCanvasApi
+                ? t(locale, "正在同步 Canvas...", "Syncing Canvas...")
+                : t(locale, "同步 Canvas 作业与日程", "Sync Canvas Tasks & Events")}
+            </span>
+          </button>
+
+          {/* .ics Feed Fallback & Sample Tasks */}
+          <div
+            className={`space-y-2.5 rounded-2xl border p-3.5 transition-colors ${
+              highlightIcsFallback
+                ? "border-[var(--accent-amber)]/45 bg-[var(--accent-amber-soft)]"
+                : "border-[var(--border-hairline)] bg-[var(--bg-subtle)]"
+            }`}
+          >
+            <div className="flex items-center justify-between text-xs">
+              <span className="flex items-center gap-1.5 font-medium text-[var(--text-primary)]">
+                <Calendar className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+                <span>
+                  {t(
+                    locale,
+                    ".ics 日历链接备选 · 早八课表补充",
+                    ".ics Feed Fallback & 8 AM Supplement",
+                  )}
+                </span>
+              </span>
+            </div>
+
+            {highlightIcsFallback && (
+              <p className="text-[11px] leading-relaxed text-[var(--accent-amber)]">
+                {t(
+                  locale,
+                  "云端海外节点暂时连不上 oc.sjtu.edu.cn，可直接粘贴 Canvas `.ics` 日历链接来稳定同步作业。",
+                  "Cloud nodes outside campus may not reach oc.sjtu.edu.cn directly—paste your Canvas `.ics` feed URL below as a reliable fallback.",
+                )}
+              </p>
+            )}
+
+            <input
+              type="url"
+              value={icsUrl}
+              onChange={(e) => setIcsUrl(e.target.value)}
+              placeholder="https://oc.sjtu.edu.cn/feeds/calendars/user_xxxx.ics"
+              className="w-full rounded-xl bg-[var(--bg-surface)] px-3.5 py-2.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+            />
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={syncingIcs}
+                onClick={() => handleSyncCanvas(false)}
+                className="min-h-[40px] rounded-full bg-[var(--accent-amber-soft)] text-xs font-medium text-[var(--accent-amber)] disabled:opacity-60"
+              >
+                {t(locale, "同步 Canvas .ics", "Sync Canvas .ics")}
+              </button>
+              <button
+                type="button"
+                disabled={syncingIcs}
+                onClick={() => handleSyncCanvas(true)}
+                className="min-h-[40px] rounded-full bg-[var(--bg-surface)] text-xs text-[var(--text-primary)] ring-1 ring-[var(--border-hairline)] disabled:opacity-60"
+              >
+                {t(locale, "加载交大示例 DDL", "Load Sample Tasks")}
+              </button>
+            </div>
           </div>
 
           <form onSubmit={handleAddManual} className="grid grid-cols-12 gap-2 pt-1">

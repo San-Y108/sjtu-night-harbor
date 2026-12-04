@@ -1,9 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import {
+  CanvasAuthError,
+  CanvasUpstreamError,
+  syncSjtuCanvasWithToken,
+} from "@/lib/canvas-api";
+import { buildTomorrowTimeBlocks } from "@/lib/day-planner";
 import { buildDemoSjtuDeadlines, fetchAndParseCanvasIcs } from "@/lib/ics-parser";
 import { resolveRequestLocale } from "@/lib/i18n";
 import { computeInsightsAnalytics } from "@/lib/sleep-metrics";
-import { getSleepRepository } from "@/lib/store";
+import { getSleepRepository, localizeSnapshotForLocale } from "@/lib/store";
 import type { DeadlineItem } from "@/lib/types";
 import { attachVisitorCookie, resolveVisitorContext } from "@/lib/visitor";
 
@@ -13,37 +19,86 @@ export async function POST(request: NextRequest) {
     const body = (await request.json().catch(() => ({}))) as {
       icsUrl?: string;
       useDemo?: boolean;
+      canvasToken?: string;
     };
 
     const repo = getSleepRepository(visitor.userId);
     const profile = await repo.getProfile();
+    const now = new Date();
+    const locale = resolveRequestLocale(request, profile);
 
-    if (body.useDemo) {
-      const demoItems = buildDemoSjtuDeadlines();
-      const deadlines = await repo.replaceCanvasDeadlines("canvas_demo", demoItems);
-      const updatedProf = await repo.updateProfile({
-        canvasLastSyncedAt: new Date().toISOString(),
+    // 1. Stateless SJTU Canvas REST API Token Sync (Bearer in memory only; never stored/logged)
+    const rawHeaderToken = request.headers.get("x-canvas-token")?.trim();
+    const rawBodyToken = typeof body.canvasToken === "string" ? body.canvasToken.trim() : "";
+    const canvasToken = rawHeaderToken || rawBodyToken;
+
+    if (canvasToken) {
+      const synced = await syncSjtuCanvasWithToken(canvasToken, now, locale);
+      const syncedAt = now.toISOString();
+      const replaced = await repo.replaceCanvasApiData({
+        items: synced.deadlines,
+        lessons: synced.lessons,
+        coursesCount: synced.coursesCount,
+        morning8amDays: synced.morning8amDays,
+        syncedAt,
       });
-      const snapshot = await repo.getSnapshot();
-      const locale = resolveRequestLocale(request, updatedProf);
+
+      const rawSnapshot = await repo.getSnapshot();
+      const snapshot = localizeSnapshotForLocale(rawSnapshot, locale, now);
+      const insights = computeInsightsAnalytics(snapshot, now, locale);
+      const plannerBlocks = buildTomorrowTimeBlocks(snapshot, now, locale);
+      const openCount = replaced.deadlines.filter((d) => d.status !== "done").length;
+
       return attachVisitorCookie(
         NextResponse.json({
-          mode: "demo",
+          mode: "canvas_api",
           notModified: false,
-          count: demoItems.length,
-          deadlines,
-          profile: updatedProf,
-          insights: computeInsightsAnalytics(snapshot, new Date(), locale),
+          count: synced.deadlines.length,
+          openCount,
+          coursesCount: synced.coursesCount,
+          lessonsCount: synced.lessons.length,
+          skippedArchivedCourses: synced.skippedArchivedCourses,
+          deadlines: replaced.deadlines,
+          lessons: replaced.lessons,
+          profile: replaced.profile,
+          insights,
+          plannerBlocks,
         }),
         visitor,
       );
     }
 
+    // 2. Demo Showcase Fallback
+    if (body.useDemo) {
+      const demoItems = buildDemoSjtuDeadlines();
+      const deadlines = await repo.replaceCanvasDeadlines("canvas_demo", demoItems);
+      const updatedProf = await repo.updateProfile({
+        canvasLastSyncedAt: now.toISOString(),
+        canvasSyncMode: "demo",
+      });
+      const rawSnapshot = await repo.getSnapshot();
+      const snapshot = localizeSnapshotForLocale(rawSnapshot, locale, now);
+      return attachVisitorCookie(
+        NextResponse.json({
+          mode: "demo",
+          notModified: false,
+          count: demoItems.length,
+          openCount: deadlines.filter((d) => d.status !== "done").length,
+          deadlines,
+          profile: updatedProf,
+          insights: computeInsightsAnalytics(snapshot, now, locale),
+          plannerBlocks: buildTomorrowTimeBlocks(snapshot, now, locale),
+        }),
+        visitor,
+      );
+    }
+
+    // 3. Canvas .ics Feed Fallback
     const targetUrl = (body.icsUrl ?? profile.canvasIcsUrl ?? "").trim();
     if (!targetUrl) {
       return attachVisitorCookie(
         NextResponse.json(
-          { error: "请先粘贴 SJTU Canvas 日历订阅 (.ics) 链接，或点击「加载交大演示 DDL」" },
+          { error: "请先粘贴 SJTU Canvas 个人访问令牌、.ics 订阅链接，或点击「加载演示 DDL」" },
           { status: 400 },
         ),
         visitor,
@@ -54,23 +109,30 @@ export async function POST(request: NextRequest) {
     const result = await fetchAndParseCanvasIcs(targetUrl, prevEtag);
 
     if (result.notModified) {
-      await repo.updateProfile({
+      const updatedProf = await repo.updateProfile({
         canvasIcsUrl: targetUrl,
-        canvasLastSyncedAt: new Date().toISOString(),
+        canvasLastSyncedAt: now.toISOString(),
+        canvasSyncMode: "ics",
       });
-      const deadlines = await repo.listDeadlines();
+      const rawSnapshot = await repo.getSnapshot();
+      const snapshot = localizeSnapshotForLocale(rawSnapshot, locale, now);
+      const deadlines = snapshot.deadlines;
       return attachVisitorCookie(
         NextResponse.json({
           mode: "ics",
           notModified: true,
           count: deadlines.filter((d) => d.source === "canvas_ics").length,
+          openCount: deadlines.filter((d) => d.status !== "done").length,
           deadlines,
+          profile: updatedProf,
+          insights: computeInsightsAnalytics(snapshot, now, locale),
+          plannerBlocks: buildTomorrowTimeBlocks(snapshot, now, locale),
         }),
         visitor,
       );
     }
 
-    const nowIso = new Date().toISOString();
+    const nowIso = now.toISOString();
     const items: DeadlineItem[] = result.events.map((ev) => ({
       id: `ics_${randomUUID().slice(0, 8)}`,
       uid: ev.uid,
@@ -91,22 +153,41 @@ export async function POST(request: NextRequest) {
       canvasIcsUrl: targetUrl,
       canvasLastSyncedAt: nowIso,
       canvasEtag: result.etag,
+      canvasSyncMode: "ics",
     });
-    const snapshot = await repo.getSnapshot();
-    const locale = resolveRequestLocale(request, updatedProf);
+    const rawSnapshot = await repo.getSnapshot();
+    const snapshot = localizeSnapshotForLocale(rawSnapshot, locale, now);
 
     return attachVisitorCookie(
       NextResponse.json({
         mode: "ics",
         notModified: false,
         count: items.length,
+        openCount: deadlines.filter((d) => d.status !== "done").length,
         deadlines,
         profile: updatedProf,
-        insights: computeInsightsAnalytics(snapshot, new Date(), locale),
+        insights: computeInsightsAnalytics(snapshot, now, locale),
+        plannerBlocks: buildTomorrowTimeBlocks(snapshot, now, locale),
       }),
       visitor,
     );
   } catch (err) {
+    if (err instanceof CanvasAuthError) {
+      return NextResponse.json(
+        { error: err.message, code: err.code },
+        { status: 401 },
+      );
+    }
+    if (err instanceof CanvasUpstreamError) {
+      return NextResponse.json(
+        {
+          error: err.message,
+          code: err.code,
+          fallbackSuggested: err.fallbackSuggested,
+        },
+        { status: 502 },
+      );
+    }
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Canvas 日历同步失败" },
       { status: 400 },
