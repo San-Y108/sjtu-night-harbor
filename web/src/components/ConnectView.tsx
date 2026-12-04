@@ -6,6 +6,7 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  Clock,
   Copy,
   Database,
   Download,
@@ -61,6 +62,7 @@ interface ConnectViewProps {
   showPilotControls: boolean;
   onEnablePilotControls: () => void;
   onOpenPilotBattery?: () => void;
+  onOpenChronotypeQuiz?: () => void;
   onProfileUpdated: (profile: UserProfile) => void;
   onToggleDormQuietMode?: (next: boolean) => Promise<void>;
   onDeadlinesReplaced: (deadlines: DeadlineItem[]) => void;
@@ -126,6 +128,7 @@ export function ConnectView({
   showPilotControls,
   onEnablePilotControls,
   onOpenPilotBattery,
+  onOpenChronotypeQuiz,
   onProfileUpdated,
   onToggleDormQuietMode,
   onDeadlinesReplaced,
@@ -588,10 +591,22 @@ export function ConnectView({
           style={{ boxShadow: "var(--card-shadow)" }}
           className="space-y-3.5 rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
         >
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
-            <SlidersHorizontal className="h-4 w-4 text-[var(--accent-lavender)]" />
-            <span>{t(locale, "作息锚点与早八日子", "Sleep Anchors & 8 AM Days")}</span>
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
+              <SlidersHorizontal className="h-4 w-4 text-[var(--accent-lavender)]" />
+              <span>{t(locale, "作息锚点与早八日子", "Sleep Anchors & 8 AM Days")}</span>
+            </h2>
+            {onOpenChronotypeQuiz && (
+              <button
+                type="button"
+                onClick={onOpenChronotypeQuiz}
+                className="inline-flex min-h-[30px] items-center gap-1.5 rounded-full bg-[var(--accent-amber-soft)] px-3 text-[11px] font-medium text-[var(--accent-amber)] hover:opacity-85"
+              >
+                <Clock className="h-3 w-3" />
+                <span>{t(locale, "5 题测生物钟", "45s Body Clock Check")}</span>
+              </button>
+            )}
+          </div>
 
           <div className="grid grid-cols-3 gap-2 text-xs">
             <label className="rounded-2xl bg-[var(--bg-subtle)] px-3 py-2.5">

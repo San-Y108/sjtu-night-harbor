@@ -61,6 +61,7 @@ interface TodayViewProps {
   }) => Promise<void>;
   onOpenDormPactSheet?: () => void;
   onOpenCoachSheet?: () => void;
+  onOpenChronotypeQuiz?: () => void;
   onOpenMeTime: () => void;
   onOpenDdlSheet: () => void;
   onOpenMorningSheet: () => void;
@@ -89,6 +90,7 @@ export function TodayView({
   onProfilePatch,
   onOpenDormPactSheet,
   onOpenCoachSheet,
+  onOpenChronotypeQuiz,
   onOpenMeTime,
   onOpenDdlSheet,
   onOpenMorningSheet,
@@ -183,6 +185,8 @@ export function TodayView({
           serverNowIso={serverNowIso}
           locale={locale}
           hasCaffeineLogs={caffeineLogs.length > 0 || insights.caffeineImpact.todayTotalMg > 0}
+          hasChronotypeCalibrated={Boolean(profile.chronotypeQuizAnswers?.length === 5)}
+          onOpenChronotypeQuiz={onOpenChronotypeQuiz}
         />
 
         {/* Gentle Symptom Radar Banner (when recovery/watch flagged) */}

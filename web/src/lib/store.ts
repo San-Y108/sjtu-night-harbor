@@ -459,6 +459,18 @@ function normalizeLoadedSnapshot(
     profile: {
       ...parsed.profile,
       id: parsed.profile.id || userId,
+      chronotype: parsed.profile.chronotype || "intermediate",
+      chronotypeQuizAnswers: Array.isArray(parsed.profile.chronotypeQuizAnswers)
+        ? parsed.profile.chronotypeQuizAnswers
+        : undefined,
+      chronotypeScore:
+        typeof parsed.profile.chronotypeScore === "number"
+          ? parsed.profile.chronotypeScore
+          : undefined,
+      chronotypeShiftMin:
+        typeof parsed.profile.chronotypeShiftMin === "number"
+          ? parsed.profile.chronotypeShiftMin
+          : undefined,
       densityMode: parsed.profile.densityMode ?? "auto",
       finalsMode: parsed.profile.finalsMode ?? false,
       finalsAnchorHours: parsed.profile.finalsAnchorHours === 4.5 ? 4.5 : 6.0,
@@ -1066,6 +1078,11 @@ class AdapterSleepRepository implements SleepRepository {
         targetBedtime: incoming.profile.targetBedtime || snap.profile.targetBedtime,
         wakeTimeTarget: incoming.profile.wakeTimeTarget || snap.profile.wakeTimeTarget,
         chronotype: incoming.profile.chronotype || snap.profile.chronotype,
+        chronotypeQuizAnswers:
+          incoming.profile.chronotypeQuizAnswers ?? snap.profile.chronotypeQuizAnswers,
+        chronotypeScore: incoming.profile.chronotypeScore ?? snap.profile.chronotypeScore,
+        chronotypeShiftMin:
+          incoming.profile.chronotypeShiftMin ?? snap.profile.chronotypeShiftMin,
         morning8amDays: Array.isArray(incoming.profile.morning8amDays)
           ? incoming.profile.morning8amDays
           : snap.profile.morning8amDays,

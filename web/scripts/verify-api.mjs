@@ -1578,6 +1578,54 @@ async function runTests(baseUrl, testContext = {}) {
   assert.ok(pilotExportCsv.includes("day18") && pilotExportCsv.includes("day28"));
   console.log("✓ 19. ?pilot=1 Research Battery (BPS-9 / WSPS-6 / ISI-3) & Export Parity verified");
 
+  // 20. Wave 4 Milestone 1 (v1.4.0): 5-Question Body Clock Quiz & Circadian Meal/Exercise Windows
+  const owlQuizRes = await fetch(`${baseUrl}/api/profile?uid=nh_quiz_v14`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chronotypeQuizAnswers: [1, 1, 1, 1, 0] }),
+  });
+  assert.equal(owlQuizRes.status, 200);
+  const owlQuizData = await owlQuizRes.json();
+  assert.equal(owlQuizData.profile.chronotype, "evening");
+  assert.equal(owlQuizData.profile.chronotypeScore, 4);
+  assert.ok(owlQuizData.profile.chronotypeShiftMin > 0, "Evening owl shiftMin must be positive");
+  assert.ok(/^\d{2}:\d{2}$/.test(owlQuizData.insights.circadianLifestyleWindows.heavyMealCutoff));
+  assert.ok(/^\d{2}:\d{2}$/.test(owlQuizData.insights.circadianLifestyleWindows.lateWorkoutCutoff));
+
+  const larkQuizRes = await fetch(`${baseUrl}/api/profile?uid=nh_quiz_v14`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chronotypeQuizAnswers: [5, 4, 5, 5, 6], syncTargetBedtime: true }),
+  });
+  assert.equal(larkQuizRes.status, 200);
+  const larkQuizData = await larkQuizRes.json();
+  assert.equal(larkQuizData.profile.chronotype, "early");
+  assert.equal(larkQuizData.profile.chronotypeScore, 25);
+  assert.ok(larkQuizData.profile.chronotypeShiftMin < 0, "Morning lark shiftMin must be negative");
+  assert.notEqual(
+    owlQuizData.insights.energyWindows.melatoninWindow,
+    larkQuizData.insights.energyWindows.melatoninWindow,
+    "melatoninWindow must shift between evening owl and morning lark",
+  );
+  assert.notDeepEqual(
+    owlQuizData.insights.energyCurve,
+    larkQuizData.insights.energyCurve,
+    "24h energyCurve must shift dynamically with chronotype quiz",
+  );
+  assert.notEqual(
+    owlQuizData.insights.circadianLifestyleWindows.bestWorkoutWindow,
+    larkQuizData.insights.circadianLifestyleWindows.bestWorkoutWindow,
+  );
+
+  // Reset nh_quiz_v14 cleanly
+  const resetQuizRes = await fetch(`${baseUrl}/api/profile?uid=nh_quiz_v14`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chronotype: "intermediate", targetBedtime: "23:30", wakeTimeTarget: "07:30" }),
+  });
+  assert.equal(resetQuizRes.status, 200);
+  console.log("✓ 20. Body Clock Quiz (chronotypeScore/Shift) & Circadian Meal/Workout Windows verified");
+
   console.log("\nALL API INTEGRATION CHECKS PASSED!\n");
 }
 

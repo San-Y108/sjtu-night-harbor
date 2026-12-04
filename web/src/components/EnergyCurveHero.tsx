@@ -1,7 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Coffee, Eye, GraduationCap, Moon, Sparkles, Sun } from "lucide-react";
+import {
+  Activity,
+  Clock,
+  Coffee,
+  Eye,
+  GraduationCap,
+  Moon,
+  Sparkles,
+  Sun,
+  Utensils,
+} from "lucide-react";
 import type { InsightsAnalytics, Locale, TomorrowClassAdvice } from "@/lib/types";
 import { getShanghaiPartsFromIso, t } from "./types-ui";
 
@@ -12,6 +22,8 @@ interface EnergyCurveHeroProps {
   serverNowIso: string;
   locale: Locale;
   hasCaffeineLogs: boolean;
+  hasChronotypeCalibrated?: boolean;
+  onOpenChronotypeQuiz?: () => void;
 }
 
 type WindowKey = "peak" | "dip" | "melatonin" | "early";
@@ -41,6 +53,8 @@ export function EnergyCurveHero({
   serverNowIso,
   locale,
   hasCaffeineLogs,
+  hasChronotypeCalibrated = false,
+  onOpenChronotypeQuiz,
 }: EnergyCurveHeroProps) {
   const [nowIso, setNowIso] = useState(serverNowIso);
   const [activePill, setActivePill] = useState<WindowKey>("peak");
@@ -189,6 +203,23 @@ export function EnergyCurveHero({
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          {hasChronotypeCalibrated && insights.circadianLifestyleWindows && (
+            <span className="rounded-full bg-[var(--accent-sage-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--accent-sage)]">
+              {locale === "en"
+                ? insights.circadianLifestyleWindows.chronotypeLabelEn
+                : insights.circadianLifestyleWindows.chronotypeLabelZh}
+            </span>
+          )}
+          {onOpenChronotypeQuiz && (
+            <button
+              type="button"
+              onClick={onOpenChronotypeQuiz}
+              className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <Clock className="h-3 w-3 text-[var(--accent-amber)]" />
+              <span>{t(locale, "校准生物钟", "Body Clock Check")}</span>
+            </button>
+          )}
           {hasCaffeineLogs && caffeineImpact && (
             <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-dusk-soft)] px-2.5 py-1 text-[11px] tabular-nums text-[var(--accent-dusk)]">
               <Coffee className="h-3 w-3" />
@@ -400,6 +431,47 @@ export function EnergyCurveHero({
               `Dim at ${insights.zeitgeber.dimLightCueHHmm}`,
             )}
           </span>
+        </div>
+      )}
+
+      {/* Quiet Circadian Workout & Dinner Timing Pills */}
+      {insights.circadianLifestyleWindows && (
+        <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+          <div className="rounded-2xl bg-[var(--bg-subtle)] px-3.5 py-2.5 text-[11px]">
+            <div className="flex items-center justify-between gap-1.5 font-medium text-[var(--text-primary)]">
+              <span className="inline-flex items-center gap-1.5">
+                <Activity className="h-3.5 w-3.5 text-[var(--accent-sage)]" />
+                <span>{t(locale, "最佳运动窗", "Best Workout")}</span>
+              </span>
+              <span className="tabular-nums text-[var(--accent-sage)]">
+                {insights.circadianLifestyleWindows.bestWorkoutWindow}
+              </span>
+            </div>
+            <p className="mt-1 text-[10px] leading-relaxed text-[var(--text-secondary)]">
+              {t(
+                locale,
+                `剧烈运动 ${insights.circadianLifestyleWindows.lateWorkoutCutoff} 前停 · ${insights.circadianLifestyleWindows.workoutTipZh}`,
+                `Cutoff ${insights.circadianLifestyleWindows.lateWorkoutCutoff} · ${insights.circadianLifestyleWindows.workoutTipEn}`,
+              )}
+            </p>
+          </div>
+
+          <div className="rounded-2xl bg-[var(--bg-subtle)] px-3.5 py-2.5 text-[11px]">
+            <div className="flex items-center justify-between gap-1.5 font-medium text-[var(--text-primary)]">
+              <span className="inline-flex items-center gap-1.5">
+                <Utensils className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
+                <span>{t(locale, "正餐截止线", "Heavy Meal Cutoff")}</span>
+              </span>
+              <span className="tabular-nums text-[var(--accent-amber)]">
+                {insights.circadianLifestyleWindows.heavyMealCutoff}
+              </span>
+            </div>
+            <p className="mt-1 text-[10px] leading-relaxed text-[var(--text-secondary)]">
+              {locale === "en"
+                ? insights.circadianLifestyleWindows.mealTipEn
+                : insights.circadianLifestyleWindows.mealTipZh}
+            </p>
+          </div>
         </div>
       )}
 

@@ -30,6 +30,7 @@ import {
 } from "./ActionSheets";
 import { BedtimeZenView } from "./BedtimeZenView";
 import { BrowserGates } from "./BrowserGates";
+import { ChronotypeQuizSheet } from "./ChronotypeQuizSheet";
 import { CoachSheet } from "./CoachSheet";
 import { ConnectView } from "./ConnectView";
 import { DormPactSheet } from "./DormPactSheet";
@@ -138,6 +139,7 @@ export function NightHarborApp({
   const [dormPactSheetOpen, setDormPactSheetOpen] = useState(false);
   const [coachSheetOpen, setCoachSheetOpen] = useState(false);
   const [pilotBatteryOpen, setPilotBatteryOpen] = useState(false);
+  const [chronotypeQuizOpen, setChronotypeQuizOpen] = useState(false);
 
   const [manualPilotControls, setManualPilotControls] = useState(false);
   const pilotFromQuery = useSyncExternalStore(
@@ -397,6 +399,8 @@ export function NightHarborApp({
     finalsAnchorHours?: 4.5 | 6.0;
     dormQuietMode?: boolean;
     toggleMorningDaylightToday?: boolean;
+    chronotypeQuizAnswers?: number[];
+    syncTargetBedtime?: boolean;
   }) => {
     try {
       const res = await fetch("/api/profile", {
@@ -405,32 +409,44 @@ export function NightHarborApp({
         body: JSON.stringify(patch),
       });
       const data = await res.json();
-      if (res.ok) {
-        if (data.profile) setProfile(data.profile);
-        if (data.insights) setInsights(data.insights);
-        if (Array.isArray(data.plannerBlocks)) setPlannerBlocks(data.plannerBlocks);
-        if (patch.toggleMorningDaylightToday) {
-          showToast(
-            data.morningDaylightDoneToday
-              ? t(locale, "已记下今日自然光采光，昼夜节律更稳了", "Logged today's outdoor daylight")
-              : t(locale, "已取消今日自然光标记", "Unchecked today's outdoor daylight"),
-          );
-        } else if (patch.finalsMode !== undefined) {
-          showToast(
-            patch.finalsMode
-              ? t(locale, "已开启期末周底线护航模式", "Finals survival mode enabled")
-              : t(locale, "已切回日常作息节律模式", "Switched back to regular schedule mode"),
-          );
-        } else if (patch.dormQuietMode !== undefined) {
-          showToast(
-            patch.dormQuietMode
-              ? t(locale, "已开启寝室静音护眠模式", "Dorm Quiet Mode enabled")
-              : t(locale, "已关闭寝室静音护眠模式", "Dorm Quiet Mode turned off"),
-          );
-        }
+      if (!res.ok) {
+        throw new Error(data.error || t(locale, "更新失败", "Update failed"));
       }
-    } catch {
-      // ignore offline
+      if (data.profile) setProfile(data.profile);
+      if (data.insights) setInsights(data.insights);
+      if (Array.isArray(data.plannerBlocks)) setPlannerBlocks(data.plannerBlocks);
+      if (patch.chronotypeQuizAnswers) {
+        showToast(
+          t(
+            locale,
+            "已根据 5 题校准你的 24 小时生物钟与建议窗",
+            "Calibrated your 24h body clock & timing windows",
+          ),
+        );
+      } else if (patch.toggleMorningDaylightToday) {
+        showToast(
+          data.morningDaylightDoneToday
+            ? t(locale, "已记下今日自然光采光，昼夜节律更稳了", "Logged today's outdoor daylight")
+            : t(locale, "已取消今日自然光标记", "Unchecked today's outdoor daylight"),
+        );
+      } else if (patch.finalsMode !== undefined) {
+        showToast(
+          patch.finalsMode
+            ? t(locale, "已开启期末周底线护航模式", "Finals survival mode enabled")
+            : t(locale, "已切回日常作息节律模式", "Switched back to regular schedule mode"),
+        );
+      } else if (patch.dormQuietMode !== undefined) {
+        showToast(
+          patch.dormQuietMode
+            ? t(locale, "已开启寝室静音护眠模式", "Dorm Quiet Mode enabled")
+            : t(locale, "已关闭寝室静音护眠模式", "Dorm Quiet Mode turned off"),
+        );
+      }
+    } catch (err) {
+      if (patch.chronotypeQuizAnswers) {
+        throw err;
+      }
+      // ignore offline for quiet toggles
     }
   };
 
@@ -744,6 +760,7 @@ export function NightHarborApp({
                   onProfilePatch={handleProfilePatch}
                   onOpenDormPactSheet={() => setDormPactSheetOpen(true)}
                   onOpenCoachSheet={() => setCoachSheetOpen(true)}
+                  onOpenChronotypeQuiz={() => setChronotypeQuizOpen(true)}
                   onOpenMeTime={() => setMeTimeSheetOpen(true)}
                   onOpenDdlSheet={() => setDdlSheetOpen(true)}
                   onOpenMorningSheet={() => setMorningSheetOpen(true)}
@@ -778,6 +795,7 @@ export function NightHarborApp({
                   showPilotControls={showPilotControls}
                   onEnablePilotControls={() => setManualPilotControls(true)}
                   onOpenPilotBattery={() => setPilotBatteryOpen(true)}
+                  onOpenChronotypeQuiz={() => setChronotypeQuizOpen(true)}
                   onProfileUpdated={handleProfileUpdated}
                   onToggleDormQuietMode={(next) =>
                     handleProfilePatch({ dormQuietMode: next })
@@ -1030,6 +1048,18 @@ export function NightHarborApp({
           locale={locale}
         />
       )}
+
+      <ChronotypeQuizSheet
+        key={`chronotype-quiz-${locale}-${chronotypeQuizOpen ? "open" : "closed"}`}
+        open={chronotypeQuizOpen}
+        onClose={() => setChronotypeQuizOpen(false)}
+        locale={locale}
+        profile={profile}
+        insights={insights}
+        onSubmitQuiz={async (payload) => {
+          await handleProfilePatch(payload);
+        }}
+      />
     </div>
   );
 }

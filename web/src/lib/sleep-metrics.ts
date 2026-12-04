@@ -1,3 +1,4 @@
+import { getChronotypeLabels } from "./chronotype";
 import {
   computeSocialJetlag,
   computeSymptomRadar,
@@ -9,6 +10,7 @@ import type {
   CaffeineImpactSummary,
   CaffeineLogEntry,
   CauseAttributionSummary,
+  CircadianLifestyleWindows,
   DailyInsightPoint,
   EarlyClassComparisonSummary,
   EnergyCurvePoint,
@@ -775,11 +777,15 @@ function buildEnergyCurveAndWindows(
   const wakeH = parseHHmmHours(snapshot.profile.wakeTimeTarget, 7.5);
   const bedH = parseHHmmHours(snapshot.profile.targetBedtime, 23.5);
   const shift =
-    snapshot.profile.chronotype === "early"
-      ? -0.75
-      : snapshot.profile.chronotype === "evening"
-        ? 0.75
-        : 0;
+    typeof snapshot.profile.chronotypeShiftMin === "number"
+      ? snapshot.profile.chronotypeShiftMin / 60
+      : snapshot.profile.chronotype === "early"
+        ? -0.75
+        : snapshot.profile.chronotype === "evening"
+          ? 0.75
+          : 0;
+  const effectiveWakeH = wakeH + shift * 0.35;
+  const effectiveBedH = bedH + shift * 0.5;
 
   const latestSleepHours = snapshot.morningCheckins[0]
     ? snapshot.morningCheckins[0].totalSleepMin / 60
@@ -792,8 +798,8 @@ function buildEnergyCurveAndWindows(
 
   const energyCurve: EnergyCurvePoint[] = [];
   for (let h = 0; h < 24; h++) {
-    const zone = resolveZoneForHour(h, wakeH, bedH, shift);
-    const rel = ((h - wakeH) % 24 + 24) % 24;
+    const zone = resolveZoneForHour(h, effectiveWakeH, effectiveBedH, shift);
+    const rel = ((h - effectiveWakeH) % 24 + 24) % 24;
     let raw = 18;
 
     if (zone === "deep_sleep") {
@@ -801,19 +807,19 @@ function buildEnergyCurveAndWindows(
     } else if (zone === "wake_ramp") {
       raw = 42 + Math.round(rel * 18);
     } else if (zone === "morning_peak") {
-      const peakCenter = wakeH + 3.2 + shift * 0.4;
+      const peakCenter = effectiveWakeH + 3.2 + shift * 0.4;
       const d = Math.abs(h - peakCenter);
       raw = Math.round(88 - d * 4 - sleepPenalty * 0.65);
     } else if (zone === "afternoon_dip") {
-      const dipCenter = wakeH + 6.5 + shift * 0.4;
+      const dipCenter = effectiveWakeH + 6.5 + shift * 0.4;
       const d = Math.abs(h - dipCenter);
       raw = Math.round(52 + d * 4 - sleepPenalty * 0.9);
     } else if (zone === "second_wind") {
-      const windCenter = wakeH + 10.2 + shift * 0.5;
+      const windCenter = effectiveWakeH + 10.2 + shift * 0.5;
       const d = Math.abs(h - windCenter);
       raw = Math.round(78 - d * 4 - sleepPenalty * 0.55);
     } else if (zone === "wind_down") {
-      const dist = ((bedH - h) % 24 + 24) % 24;
+      const dist = ((effectiveBedH - h) % 24 + 24) % 24;
       raw = Math.round(34 + dist * 7 - sleepPenalty * 0.3);
     } else if (zone === "melatonin") {
       raw = 22;
@@ -827,14 +833,14 @@ function buildEnergyCurveAndWindows(
     });
   }
 
-  const morningStart = wakeH + 1.5;
-  const morningEnd = wakeH + 4.5 + shift * 0.4;
+  const morningStart = effectiveWakeH + 1.5;
+  const morningEnd = effectiveWakeH + 4.5 + shift * 0.4;
   const dipStart = morningEnd + 0.5;
   const dipEnd = dipStart + 1.8;
   const secondStart = dipEnd + 1.0;
-  const secondEnd = Math.min(bedH - 2.5, secondStart + 3.0);
-  const melStart = bedH - 1.0;
-  const melEnd = bedH;
+  const secondEnd = Math.min(effectiveBedH - 2.5, secondStart + 3.0);
+  const melStart = effectiveBedH - 1.0;
+  const melEnd = effectiveBedH;
 
   const currentHour = getShanghaiHourMinute(now).hour;
   const currentPoint = energyCurve[currentHour] ?? energyCurve[21];
@@ -1162,8 +1168,12 @@ export function computeInsightsAnalytics(
   const tagDiscoveries = computeTagDiscoveries(snapshot);
   const finalsAnchor = computeFinalsAnchor(snapshot.profile);
   const zeitgeber = computeZeitgeberStatus(snapshot, now);
+  const circadianLifestyleWindows = computeCircadianLifestyleWindows(snapshot.profile);
 
-  const insightsBase: Omit<InsightsAnalytics, "weeklyStory" | "finalsAnchor" | "zeitgeber"> = {
+  const insightsBase: Omit<
+    InsightsAnalytics,
+    "weeklyStory" | "finalsAnchor" | "zeitgeber" | "circadianLifestyleWindows"
+  > = {
     energyCurve,
     energyWindows,
     sleepDebtHours,
@@ -1185,7 +1195,48 @@ export function computeInsightsAnalytics(
     ...insightsBase,
     finalsAnchor,
     zeitgeber,
+    circadianLifestyleWindows,
     weeklyStory: computeWeeklyStory(snapshot, insightsBase),
+  };
+}
+
+export function computeCircadianLifestyleWindows(
+  profile: UserProfile,
+): CircadianLifestyleWindows {
+  const shiftMin =
+    typeof profile.chronotypeShiftMin === "number"
+      ? profile.chronotypeShiftMin
+      : profile.chronotype === "early"
+        ? -45
+        : profile.chronotype === "evening"
+          ? 45
+          : 0;
+  const { labelZh, labelEn } = getChronotypeLabels(profile.chronotype);
+
+  const bedMin = (parseHHmmMinutes(profile.targetBedtime) ?? 23 * 60 + 30) + Math.round(shiftMin * 0.35);
+  const lateWorkoutCutoff = formatMinToHHmm(bedMin - 150);
+  const heavyMealCutoff = formatMinToHHmm(bedMin - 180);
+
+  let bestWorkoutWindow: string;
+  if (profile.chronotype === "early" || shiftMin <= -25) {
+    bestWorkoutWindow = "08:30–10:30";
+  } else if (profile.chronotype === "evening" || shiftMin >= 25) {
+    bestWorkoutWindow = "16:30–19:00";
+  } else {
+    bestWorkoutWindow = "15:30–17:30";
+  }
+
+  return {
+    chronotypeLabelZh: labelZh,
+    chronotypeLabelEn: labelEn,
+    shiftMin,
+    bestWorkoutWindow,
+    lateWorkoutCutoff,
+    heavyMealCutoff,
+    workoutTipZh: `你的${labelZh}节律最适合在 ${bestWorkoutWindow} 运动；高强度训练尽量在 ${lateWorkoutCutoff} 前结束，让体温平稳回落。`,
+    workoutTipEn: `Your ${labelEn} rhythm favors workouts during ${bestWorkoutWindow}; finish intense exercise by ${lateWorkoutCutoff} so core temperature cools before bed.`,
+    mealTipZh: `丰盛正餐或重口味夜宵建议在 ${heavyMealCutoff} 前吃完，睡前 3 小时留给肠胃休息，夜里心率更平稳。`,
+    mealTipEn: `Finish heavy meals by ${heavyMealCutoff}—giving digestion a 3-hour buffer keeps overnight heart rate calmer.`,
   };
 }
 
@@ -1194,7 +1245,10 @@ export function computeInsightsAnalytics(
  */
 export function computeWeeklyStory(
   snapshot: SleepStoreSnapshot,
-  insightsBase: Omit<InsightsAnalytics, "weeklyStory" | "finalsAnchor" | "zeitgeber">,
+  insightsBase: Omit<
+    InsightsAnalytics,
+    "weeklyStory" | "finalsAnchor" | "zeitgeber" | "circadianLifestyleWindows"
+  >,
 ): WeeklyStorySummary {
   const recentCheckins = [...snapshot.morningCheckins]
     .sort((a, b) => a.sleepDate.localeCompare(b.sleepDate))

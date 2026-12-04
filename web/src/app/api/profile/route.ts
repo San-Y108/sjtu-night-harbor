@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { buildDelaStatus, computeTomorrowClassAdvice } from "@/lib/dela-bridge";
+import { scoreChronotypeQuiz } from "@/lib/chronotype";
 import { buildTomorrowTimeBlocks } from "@/lib/day-planner";
 import {
   attachPreferenceCookies,
@@ -75,6 +76,7 @@ export async function POST(request: NextRequest) {
     const body = (await request.json()) as Partial<UserProfile> & {
       regenerateToken?: boolean;
       toggleMorningDaylightToday?: boolean;
+      syncTargetBedtime?: boolean;
     };
     const repo = getSleepRepository(visitor.userId);
     const patch: Partial<UserProfile> = {};
@@ -94,6 +96,19 @@ export async function POST(request: NextRequest) {
       body.chronotype === "evening"
     ) {
       patch.chronotype = body.chronotype;
+      patch.chronotypeShiftMin =
+        body.chronotype === "early" ? -45 : body.chronotype === "evening" ? 45 : 0;
+    }
+    if (Array.isArray(body.chronotypeQuizAnswers)) {
+      const quiz = scoreChronotypeQuiz(body.chronotypeQuizAnswers);
+      patch.chronotypeQuizAnswers = quiz.answers;
+      patch.chronotypeScore = quiz.score;
+      patch.chronotypeShiftMin = quiz.shiftMin;
+      patch.chronotype = quiz.chronotype;
+      if (body.syncTargetBedtime) {
+        patch.targetBedtime = quiz.recommendedBedtime;
+        patch.wakeTimeTarget = quiz.recommendedWakeTime;
+      }
     }
     if (Array.isArray(body.morning8amDays)) {
       patch.morning8amDays = body.morning8amDays

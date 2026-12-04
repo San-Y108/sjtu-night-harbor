@@ -75,3 +75,11 @@
   - Built `PilotBatterySheet.tsx` hidden from default users unless `?pilot=1` or explicit study mode toggle inside `ConnectView.tsx`.
   - Completed full keyboard/dialog accessibility audit: `role="dialog"`, `aria-modal="true"`, `Escape`-to-close across all sheets (`SheetShell`, `RitualSheet`, `WeeklyStoryCard`), and crisp `:focus-visible` amber outlines in `globals.css`.
 - **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (22 routes, exit 0), `node scripts/verify-api.mjs` (**19/19** suites passed), `VERCEL=1` checks, and 4-matrix Playwright QA (`390×844` & `1280×800` × `zh/dark` & `en/warm-light` × `Studio` & `Zen` + `?pilot=1` submit & Escape close, **0** console errors, **0** overflow).
+
+## `v1.4.0` — 45s Body Clock Quiz & Circadian Meal/Exercise Timing Windows (`2026-12-05 03:01 +08:00`)
+- **Research Basis:** `docs/19-deep-exploration-wave4.md` §1 (Adan & Almirall 5-item circadian quiz + Roenneberg midpoint shift + exercise/meal phase-response cutoffs).
+- **Summary:**
+  - Built `web/src/lib/chronotype.ts` (`CHRONOTYPE_QUIZ_ITEMS`, `scoreChronotypeQuiz` producing `score 4..25`, `chronotypeShiftMin -60..+75`) dynamically shifting the 24h Borbély energy curve and `melatoninWindow` inside `sleep-metrics.ts`.
+  - Computed `CircadianLifestyleWindows` (`bestWorkoutWindow`, `lateWorkoutCutoff`, `heavyMealCutoff`, bilingual plain-language tips) and surfaced 2 quiet timing pills right below `EnergyCurveHero.tsx`.
+  - Built `ChronotypeQuizSheet.tsx` (accessible `SheetShell` dialog, optional target-bedtime sync) launched from `EnergyCurveHero` & `ConnectView`.
+- **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (22 routes, exit 0), `node scripts/verify-api.mjs` (**20/20** suites passed including Suite 20), `VERCEL=1` checks, and live Playwright QA (`en/warm-light` `390×844` timing pills + quiz dialog, **0** console errors, **0** overflow).

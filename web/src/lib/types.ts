@@ -66,6 +66,9 @@ export interface UserProfile {
   targetBedtime: string; // HH:mm in Asia/Shanghai, e.g. "23:30"
   wakeTimeTarget: string; // HH:mm in Asia/Shanghai, e.g. "07:30"
   chronotype: "early" | "intermediate" | "evening";
+  chronotypeQuizAnswers?: number[];
+  chronotypeScore?: number;
+  chronotypeShiftMin?: number;
   morning8amDays: number[]; // 0=Sun..6=Sat, e.g. [1, 4, 5]
   chosenHelpers: FrictionHelperId[]; // user-selected 2 autonomy-preserving helpers
   meTimeMinutes: number; // default 15
@@ -523,6 +526,19 @@ export interface ZeitgeberStatus {
   cueTextEn: string;
 }
 
+export interface CircadianLifestyleWindows {
+  chronotypeLabelZh: string;
+  chronotypeLabelEn: string;
+  shiftMin: number;
+  bestWorkoutWindow: string;
+  lateWorkoutCutoff: string;
+  heavyMealCutoff: string;
+  workoutTipZh: string;
+  workoutTipEn: string;
+  mealTipZh: string;
+  mealTipEn: string;
+}
+
 export interface InsightsAnalytics {
   energyCurve: EnergyCurvePoint[];
   energyWindows: EnergyWindowsSummary;
@@ -542,6 +558,7 @@ export interface InsightsAnalytics {
   weeklyStory: WeeklyStorySummary;
   finalsAnchor: FinalsAnchorSummary;
   zeitgeber: ZeitgeberStatus;
+  circadianLifestyleWindows: CircadianLifestyleWindows;
 }
 
 export type TimeBlockKind =

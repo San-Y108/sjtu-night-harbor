@@ -35,3 +35,4 @@ Science-backed sleep, circadian energy, and DDL decompression companion built fo
 | `v1.1.0` | Campus Ecosystem & Resilience | Finals Anchor Sleep + prophylactic naps, 10m Morning Daylight + 90m dim-light zeitgeber cues, Dorm Quiet Mode, and WeChat-ready SJTU Dorm Pact. |
 | `v1.2.0` | Personal Sleep Coach & Portability | Zero-API-key data-cited Sleep Coach (`/api/coach/ask`), schema-validated JSON backup/restore, and `ios-kit` Shortcuts v2 (#3 Zen Launch & #4 2s Caffeine Log). |
 | `v1.3.0` | Pilot Battery & 4-Matrix A11y | Optional `?pilot=1` Day 0/18/28 `BPS-9 / WSPS-6 / ISI-3` survey with CSV parity, Escape-to-close on all dialogs, and `:focus-visible` keyboard polish. |
+| `v1.4.0` | Body Clock Quiz & Timing Windows | 45-sec 5-question Chronotype Quiz dynamically shifting the 24h Energy Curve, plus Workout & Heavy Meal Cutoff windows. |
