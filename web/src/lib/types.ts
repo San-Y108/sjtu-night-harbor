@@ -539,6 +539,31 @@ export interface CircadianLifestyleWindows {
   mealTipEn: string;
 }
 
+export type HeatmapRiskLevel = "calm" | "busy" | "crunch_ahead";
+
+export interface FourteenDayRiskCell {
+  date: string; // YYYY-MM-DD in Asia/Shanghai
+  dayLabelZh: string;
+  dayLabelEn: string;
+  ddlCount: number;
+  has8amClass: boolean;
+  loadScore: number; // 0..100
+  riskLevel: HeatmapRiskLevel;
+  taskTitles: string[];
+}
+
+export interface SleepBankingPlan {
+  active: boolean;
+  upcomingCrunchDate: string | null;
+  upcomingCrunchCount: number;
+  daysUntilCrunch: number | null;
+  recommendedExtraMin: number; // 0 | 30 | 45
+  headlineZh: string;
+  headlineEn: string;
+  detailZh: string;
+  detailEn: string;
+}
+
 export interface InsightsAnalytics {
   energyCurve: EnergyCurvePoint[];
   energyWindows: EnergyWindowsSummary;
@@ -559,6 +584,8 @@ export interface InsightsAnalytics {
   finalsAnchor: FinalsAnchorSummary;
   zeitgeber: ZeitgeberStatus;
   circadianLifestyleWindows: CircadianLifestyleWindows;
+  fourteenDayHeatmap: FourteenDayRiskCell[];
+  sleepBanking: SleepBankingPlan;
 }
 
 export type TimeBlockKind =

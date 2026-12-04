@@ -18,7 +18,7 @@ export function CauseBreakdownCard({ causeAttribution, locale }: CauseBreakdownC
   return (
     <section
       style={{ boxShadow: "var(--card-shadow)" }}
-      className="rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
+      className="min-w-0 overflow-hidden rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
     >
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold text-[var(--text-primary)]">

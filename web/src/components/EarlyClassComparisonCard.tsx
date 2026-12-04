@@ -15,7 +15,7 @@ export function EarlyClassComparisonCard({
   return (
     <section
       style={{ boxShadow: "var(--card-shadow)" }}
-      className="rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
+      className="min-w-0 overflow-hidden rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
     >
       <h2 className="text-sm font-semibold text-[var(--text-primary)]">
         {t(locale, "早八前夜 vs 非早八前夜对比", "Before 8 AM Classes vs Open Mornings")}

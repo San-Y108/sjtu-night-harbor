@@ -779,6 +779,7 @@ export function NightHarborApp({
                   locale={locale}
                   onDemoSwitch={handleDemoSwitch}
                   onExperimentAction={handleExperimentAction}
+                  onOpenPlannerSheet={() => setPlannerSheetOpen(true)}
                 />
               )}
 

@@ -1626,6 +1626,73 @@ async function runTests(baseUrl, testContext = {}) {
   assert.equal(resetQuizRes.status, 200);
   console.log("✓ 20. Body Clock Quiz (chronotypeScore/Shift) & Circadian Meal/Workout Windows verified");
 
+  // 21. Wave 4 Milestone 2 (v1.5.0): 14-Day DDL Sleep Risk Heatmap & Sleep Banking Planner
+  const hmDemoRes = await fetch(`${baseUrl}/api/profile?uid=nh_heatmap_demo`);
+  assert.equal(hmDemoRes.status, 200);
+  const hmDemoData = await hmDemoRes.json();
+  const demoMap = hmDemoData.insights.fourteenDayHeatmap;
+  assert.equal(demoMap.length, 14, "fourteenDayHeatmap must always contain 14 days");
+  for (let i = 1; i < demoMap.length; i++) {
+    assert.ok(demoMap[i].date > demoMap[i - 1].date, "Heatmap cells must be sorted chronologically");
+    assert.ok(["calm", "busy", "crunch_ahead"].includes(demoMap[i].riskLevel));
+  }
+  assert.equal(
+    hmDemoData.insights.sleepBanking.active,
+    true,
+    "ddl_sprinter showcase should activate Sleep Banking for upcoming clustered DDLs",
+  );
+
+  await fetch(`${baseUrl}/api/demo?uid=nh_heatmap_v15`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "clear" }),
+  });
+  const day4Sh = new Date(Date.now() + 4 * 24 * 3600 * 1000 + 8 * 3600 * 1000);
+  const d4Y = day4Sh.getUTCFullYear();
+  const d4M = String(day4Sh.getUTCMonth() + 1).padStart(2, "0");
+  const d4D = String(day4Sh.getUTCDate()).padStart(2, "0");
+  const day4Str = `${d4Y}-${d4M}-${d4D}`;
+  const due1 = `${day4Str}T21:00:00+08:00`;
+  const due2 = `${day4Str}T23:30:00+08:00`;
+
+  const d1Res = await fetch(`${baseUrl}/api/canvas/deadlines?uid=nh_heatmap_v15`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Cluster DDL 1", courseCode: "CS101", dueAt: due1 }),
+  });
+  const d2Res = await fetch(`${baseUrl}/api/canvas/deadlines?uid=nh_heatmap_v15`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Cluster DDL 2", courseCode: "MATH101", dueAt: due2 }),
+  });
+  const d1Id = (await d1Res.json()).deadline.id;
+  const d2Id = (await d2Res.json()).deadline.id;
+
+  const hmClusterRes = await fetch(`${baseUrl}/api/profile?uid=nh_heatmap_v15`);
+  const hmClusterData = await hmClusterRes.json();
+  const targetCell = hmClusterData.insights.fourteenDayHeatmap.find((c) => c.date === day4Str);
+  assert.ok(targetCell, `Must find +4d cell (${day4Str}) in fourteenDayHeatmap`);
+  assert.equal(targetCell.ddlCount, 2);
+  assert.equal(targetCell.riskLevel, "crunch_ahead", "2 DDLs on +4d must trigger crunch_ahead");
+  assert.equal(hmClusterData.insights.sleepBanking.active, true);
+  assert.ok(hmClusterData.insights.sleepBanking.recommendedExtraMin >= 30);
+
+  // Clean up test items
+  await fetch(`${baseUrl}/api/canvas/deadlines/${d1Id}?uid=nh_heatmap_v15`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status: "done" }),
+  });
+  await fetch(`${baseUrl}/api/canvas/deadlines/${d2Id}?uid=nh_heatmap_v15`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status: "done" }),
+  });
+  const hmCleanRes = await fetch(`${baseUrl}/api/profile?uid=nh_heatmap_v15`);
+  const hmCleanData = await hmCleanRes.json();
+  assert.equal(hmCleanData.insights.sleepBanking.active, false);
+  console.log("✓ 21. 14-Day DDL Sleep Risk Heatmap & Sleep Banking Planner verified");
+
   console.log("\nALL API INTEGRATION CHECKS PASSED!\n");
 }
 

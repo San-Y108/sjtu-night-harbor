@@ -25,7 +25,7 @@ export function SleepDebtChart({
     return (
       <section
         style={{ boxShadow: "var(--card-shadow)" }}
-        className="rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
+        className="min-w-0 overflow-hidden rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
       >
         <h2 className="text-sm font-semibold text-[var(--text-primary)]">
           {t(locale, "近 7 日睡眠时长与睡眠债", "7-Day Sleep Duration & Debt")}
@@ -53,7 +53,7 @@ export function SleepDebtChart({
   return (
     <section
       style={{ boxShadow: "var(--card-shadow)" }}
-      className="rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
+      className="min-w-0 overflow-hidden rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>

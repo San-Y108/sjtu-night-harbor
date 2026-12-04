@@ -38,7 +38,7 @@ export function WeekendDriftCard({ socialJetlag, locale }: WeekendDriftCardProps
   return (
     <section
       style={{ boxShadow: "var(--card-shadow)" }}
-      className="rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
+      className="min-w-0 overflow-hidden rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">

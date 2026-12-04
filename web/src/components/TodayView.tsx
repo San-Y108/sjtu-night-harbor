@@ -452,6 +452,20 @@ export function TodayView({
           </div>
         </div>
 
+        {/* Quiet Sleep Banking Nudge (only when upcoming crunch detected) */}
+        {insights.sleepBanking?.active && (
+          <div className="flex items-center justify-between gap-2 rounded-[18px] border border-[var(--accent-amber)]/30 bg-[var(--accent-amber-soft)] px-3.5 py-2 text-[11px] text-[var(--accent-amber)]">
+            <span className="truncate font-medium">
+              {locale === "en"
+                ? insights.sleepBanking.headlineEn
+                : insights.sleepBanking.headlineZh}
+            </span>
+            <span className="shrink-0 rounded-full bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-semibold tabular-nums">
+              +{insights.sleepBanking.recommendedExtraMin}m
+            </span>
+          </div>
+        )}
+
         {/* Tomorrow Energy-Matched Day Planner Launcher */}
         <button
           type="button"

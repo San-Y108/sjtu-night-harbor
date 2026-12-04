@@ -83,3 +83,11 @@
   - Computed `CircadianLifestyleWindows` (`bestWorkoutWindow`, `lateWorkoutCutoff`, `heavyMealCutoff`, bilingual plain-language tips) and surfaced 2 quiet timing pills right below `EnergyCurveHero.tsx`.
   - Built `ChronotypeQuizSheet.tsx` (accessible `SheetShell` dialog, optional target-bedtime sync) launched from `EnergyCurveHero` & `ConnectView`.
 - **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (22 routes, exit 0), `node scripts/verify-api.mjs` (**20/20** suites passed including Suite 20), `VERCEL=1` checks, and live Playwright QA (`en/warm-light` `390×844` timing pills + quiz dialog, **0** console errors, **0** overflow).
+
+## `v1.5.0` — 14-Day DDL Sleep Risk Heatmap & Sleep Banking Planner (`2026-12-05 03:10 +08:00`)
+- **Research Basis:** `docs/19-deep-exploration-wave4.md` §2 (Walter Reed `Rupp et al., 2009` Sleep Banking — pre-loading +30–45m sleep 2–6 days ahead of clustered exam/DDL crunch windows).
+- **Summary:**
+  - Built `web/src/lib/semester-radar.ts` computing `fourteenDayHeatmap` (`14` days `calm`/`busy`/`crunch_ahead` from open DDLs, spillover, and 8 AM density) and triggering `sleepBanking` (`+30m`/`+45m` extra rest nudge).
+  - Built `SemesterHeatmapCard.tsx` (interactive `2×7` mobile-fit tile grid using calm amber/dusk tones, zero `#EF4444`, tapping any day reveals tasks & jumps to Tomorrow Planner) + compact 1-line Sleep Banking nudge in `TodayView.tsx`.
+  - Fixed `390px` horizontal overflow across all Bento `<section>` cards in `InsightsView.tsx` (`min-w-0 overflow-hidden`).
+- **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (22 routes, exit 0), `node scripts/verify-api.mjs` (**21/21** suites passed), `VERCEL=1` checks, and Playwright mobile QA (`zh/dark` & `en/warm-light` `390×844` `Today` + `Insights`, **0** console errors, **0** overflow).

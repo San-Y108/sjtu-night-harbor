@@ -14,6 +14,7 @@ import { CauseBreakdownCard } from "./CauseBreakdownCard";
 import { EarlyClassComparisonCard } from "./EarlyClassComparisonCard";
 import { ExperimentLabCard } from "./ExperimentLabCard";
 import { PersonaSwitcher } from "./PersonaSwitcher";
+import { SemesterHeatmapCard } from "./SemesterHeatmapCard";
 import { SleepDebtChart } from "./SleepDebtChart";
 import { WearableStageCard } from "./WearableStageCard";
 import { WeekendDriftCard } from "./WeekendDriftCard";
@@ -34,6 +35,7 @@ interface InsightsViewProps {
     experimentId?: string;
     adhered?: boolean;
   }) => Promise<void>;
+  onOpenPlannerSheet?: () => void;
 }
 
 export function InsightsView({
@@ -44,6 +46,7 @@ export function InsightsView({
   locale,
   onDemoSwitch,
   onExperimentAction,
+  onOpenPlannerSheet,
 }: InsightsViewProps) {
   const [switching, setSwitching] = useState(false);
 
@@ -65,11 +68,11 @@ export function InsightsView({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
       {profile.isDemoMode && (
         <div
           style={{ boxShadow: "var(--card-shadow)" }}
-          className="flex flex-wrap items-center justify-between gap-2 rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs"
+          className="flex min-w-0 flex-wrap items-center justify-between gap-2 overflow-hidden rounded-[22px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs"
         >
           <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
             <Sparkles className="h-3.5 w-3.5 text-[var(--accent-amber)]" />
@@ -133,8 +136,17 @@ export function InsightsView({
       </div>
 
       {/* 2-Column Bento Charts + Weekly Story + What-If Simulator */}
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-2">
         <WeeklyStoryCard weeklyStory={insights.weeklyStory} locale={locale} />
+
+        {insights.fourteenDayHeatmap && insights.sleepBanking && (
+          <SemesterHeatmapCard
+            heatmap={insights.fourteenDayHeatmap}
+            sleepBanking={insights.sleepBanking}
+            locale={locale}
+            onOpenPlannerSheet={onOpenPlannerSheet}
+          />
+        )}
 
         <WhatIfSimulatorCard profile={profile} locale={locale} />
 
@@ -165,7 +177,7 @@ export function InsightsView({
       {/* 1-Tap Showcase Switcher Card */}
       <section
         style={{ boxShadow: "var(--card-shadow)" }}
-        className="flex flex-wrap items-center justify-between gap-3 rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
+        className="flex min-w-0 flex-wrap items-center justify-between gap-3 overflow-hidden rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
       >
         <div className="flex items-start gap-2.5 text-xs">
           <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-amber)]" />

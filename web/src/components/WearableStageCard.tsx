@@ -14,7 +14,7 @@ export function WearableStageCard({ wearable, locale }: WearableStageCardProps) 
     return (
       <section
         style={{ boxShadow: "var(--card-shadow)" }}
-        className="rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
+        className="min-w-0 overflow-hidden rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
       >
         <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
           <HeartPulse className="h-4 w-4 text-[var(--accent-sage)]" />
@@ -39,7 +39,7 @@ export function WearableStageCard({ wearable, locale }: WearableStageCardProps) 
   return (
     <section
       style={{ boxShadow: "var(--card-shadow)" }}
-      className="rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
+      className="min-w-0 overflow-hidden rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5"
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">

@@ -232,7 +232,7 @@ export function WeeklyStoryCard({ weeklyStory, locale }: WeeklyStoryCardProps) {
     <>
       <section
         style={{ boxShadow: "var(--card-shadow)" }}
-        className="rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 lg:col-span-2"
+        className="min-w-0 overflow-hidden rounded-[26px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 lg:col-span-2"
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">

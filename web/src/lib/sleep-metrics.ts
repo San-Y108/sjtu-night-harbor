@@ -6,6 +6,7 @@ import {
   evaluateActiveExperiment,
 } from "./experiments";
 import { tChoice } from "./i18n";
+import { computeFourteenDayRiskHeatmap } from "./semester-radar";
 import type {
   CaffeineImpactSummary,
   CaffeineLogEntry,
@@ -1169,10 +1170,20 @@ export function computeInsightsAnalytics(
   const finalsAnchor = computeFinalsAnchor(snapshot.profile);
   const zeitgeber = computeZeitgeberStatus(snapshot, now);
   const circadianLifestyleWindows = computeCircadianLifestyleWindows(snapshot.profile);
+  const { fourteenDayHeatmap, sleepBanking } = computeFourteenDayRiskHeatmap(
+    snapshot,
+    now,
+    sleepDebtHours,
+  );
 
   const insightsBase: Omit<
     InsightsAnalytics,
-    "weeklyStory" | "finalsAnchor" | "zeitgeber" | "circadianLifestyleWindows"
+    | "weeklyStory"
+    | "finalsAnchor"
+    | "zeitgeber"
+    | "circadianLifestyleWindows"
+    | "fourteenDayHeatmap"
+    | "sleepBanking"
   > = {
     energyCurve,
     energyWindows,
@@ -1196,6 +1207,8 @@ export function computeInsightsAnalytics(
     finalsAnchor,
     zeitgeber,
     circadianLifestyleWindows,
+    fourteenDayHeatmap,
+    sleepBanking,
     weeklyStory: computeWeeklyStory(snapshot, insightsBase),
   };
 }
@@ -1247,7 +1260,12 @@ export function computeWeeklyStory(
   snapshot: SleepStoreSnapshot,
   insightsBase: Omit<
     InsightsAnalytics,
-    "weeklyStory" | "finalsAnchor" | "zeitgeber" | "circadianLifestyleWindows"
+    | "weeklyStory"
+    | "finalsAnchor"
+    | "zeitgeber"
+    | "circadianLifestyleWindows"
+    | "fourteenDayHeatmap"
+    | "sleepBanking"
   >,
 ): WeeklyStorySummary {
   const recentCheckins = [...snapshot.morningCheckins]
