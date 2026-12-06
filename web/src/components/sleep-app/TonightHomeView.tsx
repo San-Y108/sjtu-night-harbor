@@ -22,6 +22,7 @@ interface TonightHomeViewProps {
   onOpenBedtimeModal: () => void;
   onScheduleUrgentDdl: (ddlId: string) => Promise<void>;
   onGoToDdlPage: () => void;
+  onStartFresh?: () => Promise<void>;
 }
 
 export function TonightHomeView({
@@ -35,6 +36,7 @@ export function TonightHomeView({
   onOpenBedtimeModal,
   onScheduleUrgentDdl,
   onGoToDdlPage,
+  onStartFresh,
 }: TonightHomeViewProps) {
   const [editingPlan, setEditingPlan] = useState(false);
   const [draftReasonId, setDraftReasonId] = useState(tonightPlan.reasonId);
@@ -105,6 +107,16 @@ export function TonightHomeView({
           <p className={`text-xs ${mutedText}`}>
             平时不发弹窗催你；想到要改时，随时点进来换一个选项就好。
           </p>
+          {Boolean(tonightPlan.snoozedUntil && !tonightPlan.completed) && (
+            <div
+              data-testid="home-snooze-pill"
+              className={`mt-1 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium ${
+                isNight ? "bg-[#2C251B] text-[#F5D6B8]" : "bg-[#FDF9EE] text-[#6C542A]"
+              }`}
+            >
+              <span>已为你留出 10 分钟缓冲，按自己的节奏收尾就好</span>
+            </div>
+          )}
         </div>
 
         {editingPlan && (
@@ -302,6 +314,19 @@ export function TonightHomeView({
           </p>
         </div>
       </section>
+
+      {profile.isDemoData && onStartFresh && (
+        <div className="pt-1 text-center">
+          <button
+            type="button"
+            onClick={() => onStartFresh()}
+            data-testid="home-start-fresh-btn"
+            className={`text-xs underline underline-offset-2 ${mutedText}`}
+          >
+            当前为体验示例，点此清空并开始我的第一晚
+          </button>
+        </div>
+      )}
     </div>
   );
 }

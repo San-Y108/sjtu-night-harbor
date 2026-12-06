@@ -170,13 +170,19 @@ export function SleepCalendarView({ theme, calendarDays }: SleepCalendarViewProp
               : "bg-[#FAF9F5] border-[#EBE7DE] text-[#6E6A63]";
 
             if (rec) {
-              cellStyle = rec.isEarlySleep
-                ? isNight
+              if (rec.isEarlySleep) {
+                cellStyle = isNight
                   ? "bg-[#1A3528] border-[#2C5B42] text-[#BBF7D0]"
-                  : "bg-[#DCFCE7] border-[#A7F3D0] text-[#14532D]"
-                : isNight
+                  : "bg-[#DCFCE7] border-[#A7F3D0] text-[#14532D]";
+              } else if (rec.actionCompleted) {
+                cellStyle = isNight
+                  ? "bg-[#362026] border-[#3F7A59] text-[#FECDD3]"
+                  : "bg-[#FFF1F2] border-[#86EFAC] text-[#881337]";
+              } else {
+                cellStyle = isNight
                   ? "bg-[#3C1F24] border-[#613139] text-[#FECACA]"
                   : "bg-[#FEE2E2] border-[#FECACA] text-[#7F1D1D]";
+              }
             }
 
             return (

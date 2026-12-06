@@ -3,16 +3,30 @@ import type {
   AppDdlItem,
   BedtimeCompanionNotification,
   DdlNudgeNotification,
+  ExperienceBlockerId,
   MorningPlanPromptNotification,
   MorningWakeNotification,
   ReasonPreset,
   SleepAppNotificationsBundle,
   SleepAppState,
   SleepDayRecord,
+  StayUpReasonId,
   TonightPlan,
   WakeEventSummary,
   WearableSource,
 } from "./types";
+
+export const BLOCKER_TO_REASON_MAP: Record<ExperienceBlockerId, StayUpReasonId> = {
+  ddl_sudden: "ddl_rush",
+  phone_hook: "busy_phone",
+  dorm_or_mood: "low_mood",
+};
+
+export const BLOCKER_LABELS: Record<ExperienceBlockerId, string> = {
+  ddl_sudden: "突发 DDL 赶工",
+  phone_hook: "手机停不下来",
+  dorm_or_mood: "心情或宿舍影响",
+};
 
 export const WEARABLE_LABELS: Record<WearableSource, string> = {
   apple_watch: "Apple Watch",
@@ -159,12 +173,14 @@ export function buildBedtimeCompanionCopy(
   presets: ReasonPreset[],
   windDownTime: string,
   channelsSummary: string,
+  hasRecentLateNight = true,
 ): BedtimeCompanionNotification {
   const matchedPreset = presets.find((p) => p.id === tonightPlan.reasonId) ?? presets[0];
   const reasonLabel = matchedPreset ? matchedPreset.label : "晚上容易晚睡的情况";
-  const regretLine =
-    matchedPreset?.regretHint ||
-    "之前熬夜后第二天早上都会后悔，现在要不要早点收尾休息？";
+  const regretLine = hasRecentLateNight
+    ? matchedPreset?.regretHint ||
+      "之前熬夜后第二天早上都会后悔，现在要不要早点收尾休息？"
+    : "这几天作息稳住了不少，现在放下手头的事，明天早上会轻松很多。";
 
   return {
     title: "我们一起来完成今晚最后的收尾动作吧",
@@ -198,9 +214,20 @@ export function buildAllDailyNotifications(
 
   const morningWake = buildMorningWakeMessage(morningSourceRecord);
 
+  const recentRecords = state.calendarDays.slice(-5);
+  const latestBlocker = [...recentRecords]
+    .reverse()
+    .find((d) => !d.actionCompleted && d.experienceBlocker)?.experienceBlocker;
+  const adaptedFromBlockerLabel = latestBlocker ? BLOCKER_LABELS[latestBlocker] : null;
+  const hasRecentLateNight =
+    recentRecords.length === 0 || recentRecords.some((d) => !d.isEarlySleep);
+
   const morningPlanPrompt: MorningPlanPromptNotification = {
     title: "早上好，花 5 秒点一下今晚的防熬夜小动作",
-    body: "不用打字，按你最近常遇到的情况点一个选项就行，下午变化了也能随时进 App 改。",
+    body: adaptedFromBlockerLabel
+      ? `根据上次记下的「${adaptedFromBlockerLabel}」，已把对应小动作放在最前面，不用打字直接点一个就行。`
+      : "不用打字，按你最近常遇到的情况点一个选项就行，下午变化了也能随时进 App 改。",
+    adaptedFromBlockerLabel,
     reasons: state.reasonPresets,
   };
 
@@ -220,6 +247,7 @@ export function buildAllDailyNotifications(
     state.reasonPresets,
     state.profile.windDownTime,
     channelsSummary,
+    hasRecentLateNight,
   );
 
   return {

@@ -254,6 +254,7 @@ export function createInitialSleepAppState(userId: string, now = new Date()): Sl
       navScheme: "dots",
       theme: "warm",
       ddlDeleteOnComplete: false,
+      isDemoData: true,
       pushChannels: {
         webPushEnabled: true,
         barkUrl: "",
@@ -270,6 +271,7 @@ export function createInitialSleepAppState(userId: string, now = new Date()): Sl
       completed: false,
       updatedAt: now.toISOString(),
       completedAt: null,
+      snoozedUntil: null,
     },
     calendarDays,
     ddlItems: createSeedDdls(now),
@@ -278,4 +280,68 @@ export function createInitialSleepAppState(userId: string, now = new Date()): Sl
   };
 
   return state;
+}
+
+export function createFreshSleepAppState(
+  userId: string,
+  now = new Date(),
+  preserveFrom?: SleepAppState,
+): SleepAppState {
+  const todayStr = getShanghaiDateStr(now);
+  const presets = preserveFrom?.reasonPresets?.length
+    ? preserveFrom.reasonPresets
+    : createDefaultReasonPresets();
+  const baseProfile = preserveFrom?.profile;
+  const defaultPreset = presets[3] ?? presets[0];
+  const defaultAction = defaultPreset.actions[0];
+
+  return {
+    userId,
+    profile: {
+      displayName: baseProfile?.displayName || "交大同学",
+      windDownTime: baseProfile?.windDownTime || "23:00",
+      targetBedtime: baseProfile?.targetBedtime || "23:30",
+      wakeTimeTarget: baseProfile?.wakeTimeTarget || "07:30",
+      wearableBrand: baseProfile?.wearableBrand || "xiaomi_band",
+      navScheme: baseProfile?.navScheme || "dots",
+      theme: baseProfile?.theme || "warm",
+      ddlDeleteOnComplete: baseProfile?.ddlDeleteOnComplete ?? false,
+      isDemoData: false,
+      pushChannels: {
+        webPushEnabled: baseProfile?.pushChannels?.webPushEnabled ?? true,
+        barkUrl: baseProfile?.pushChannels?.barkUrl || "",
+        ntfyTopic: baseProfile?.pushChannels?.ntfyTopic || "",
+      },
+    },
+    reasonPresets: presets,
+    tonightPlan: {
+      date: todayStr,
+      reasonId: defaultPreset.id,
+      actionId: defaultAction.id,
+      actionLabel: defaultAction.label,
+      actionShortTag: defaultAction.shortTag,
+      completed: false,
+      updatedAt: now.toISOString(),
+      completedAt: null,
+      snoozedUntil: null,
+    },
+    calendarDays: [],
+    ddlItems: [],
+    latestWakeEvent: {
+      date: todayStr,
+      wakeTime: baseProfile?.wakeTimeTarget || "07:30",
+      bedtime: baseProfile?.targetBedtime || "23:30",
+      isEarlySleep: true,
+      sleepQuality: "good",
+      wearableSource: baseProfile?.wearableBrand || "xiaomi_band",
+      sourceDeviceLabel: "准备就绪",
+      yesterdayActionLabel: defaultAction.label,
+      yesterdayActionCompleted: true,
+      headline: "第一晚先做一件轻松小事就够了",
+      supportingCopy:
+        "不用急着填完所有设置，今晚只选好一个你能顺利完成的小动作，明早醒来我会记住你的这一次努力。",
+      achievementTag: "准备开始",
+    },
+    updatedAt: now.toISOString(),
+  };
 }

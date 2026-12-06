@@ -227,6 +227,49 @@ async function run() {
     assert.equal(pushPreview.json.title, "我们一起来完成今晚最后的收尾动作吧");
   });
 
+  await check("6. Retention upgrades: 10m snooze, adaptive experience blocker & clean-start reset", async () => {
+    const snoozeRes = await api("/api/sleep-app/winddown", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "snooze_10m" }),
+    });
+    assert.equal(snoozeRes.status, 200);
+    assert.equal(snoozeRes.json.snoozed, true);
+    assert.ok(snoozeRes.json.state.tonightPlan.snoozedUntil);
+
+    const expRes = await api("/api/sleep-app/winddown", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "experience",
+        simulatedBedtime: "01:05",
+        experienceBlocker: "ddl_sudden",
+      }),
+    });
+    assert.equal(expRes.status, 200);
+    assert.equal(expRes.json.state.reasonPresets[0].id, "ddl_rush");
+    assert.equal(expRes.json.notifications.morningPlanPrompt.adaptedFromBlockerLabel, "突发 DDL 赶工");
+
+    const freshRes = await api("/api/sleep-app/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ startFresh: true }),
+    });
+    assert.equal(freshRes.status, 200);
+    assert.equal(freshRes.json.state.profile.isDemoData, false);
+    assert.equal(freshRes.json.state.calendarDays.length, 0);
+    assert.equal(freshRes.json.state.ddlItems.length, 0);
+
+    const resetRes = await api("/api/sleep-app/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ resetDemo: true }),
+    });
+    assert.equal(resetRes.status, 200);
+    assert.equal(resetRes.json.state.profile.isDemoData, true);
+    assert.ok(resetRes.json.state.calendarDays.length >= 6);
+  });
+
   console.log(`\nALL_SLEEP_APP_SUITES_PASSED: ${passed}/${passed}`);
 }
 

@@ -5,6 +5,8 @@ export type StayUpReasonId =
   | "depleted_revenge"
   | (string & {});
 
+export type ExperienceBlockerId = "ddl_sudden" | "phone_hook" | "dorm_or_mood";
+
 export type WearableSource =
   | "apple_watch"
   | "xiaomi_band"
@@ -43,6 +45,7 @@ export interface SleepDayRecord {
   actionLabel: string;
   actionShortTag: string;
   actionCompleted: boolean;
+  experienceBlocker?: ExperienceBlockerId | null;
   statusNote: string;
 }
 
@@ -68,6 +71,7 @@ export interface TonightPlan {
   completed: boolean;
   updatedAt: string;
   completedAt: string | null;
+  snoozedUntil?: string | null;
 }
 
 export interface PushChannelConfig {
@@ -85,6 +89,7 @@ export interface SleepAppProfile {
   navScheme: NavScheme;
   theme: AppTheme;
   ddlDeleteOnComplete: boolean;
+  isDemoData?: boolean;
   pushChannels: PushChannelConfig;
 }
 
@@ -125,6 +130,7 @@ export interface MorningWakeNotification {
 export interface MorningPlanPromptNotification {
   title: string;
   body: string;
+  adaptedFromBlockerLabel?: string | null;
   reasons: ReasonPreset[];
 }
 

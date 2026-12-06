@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildAllDailyNotifications } from "@/lib/sleep-app/copy-engine";
-import { resetSleepAppState, updateSleepAppState } from "@/lib/sleep-app/store";
+import {
+  resetSleepAppState,
+  startFreshSleepAppState,
+  updateSleepAppState,
+} from "@/lib/sleep-app/store";
 import type {
   AppTheme,
   NavScheme,
@@ -26,6 +30,7 @@ export async function POST(request: NextRequest) {
   const visitor = resolveVisitorContext(request);
   const body = (await request.json().catch(() => ({}))) as {
     resetDemo?: boolean;
+    startFresh?: boolean;
     windDownTime?: string;
     targetBedtime?: string;
     wakeTimeTarget?: string;
@@ -45,6 +50,16 @@ export async function POST(request: NextRequest) {
       ok: true,
       state: fresh,
       notifications: buildAllDailyNotifications(fresh, now),
+    });
+    return attachVisitorCookie(resp, visitor);
+  }
+
+  if (body.startFresh) {
+    const clean = await startFreshSleepAppState(visitor.userId, now);
+    const resp = NextResponse.json({
+      ok: true,
+      state: clean,
+      notifications: buildAllDailyNotifications(clean, now),
     });
     return attachVisitorCookie(resp, visitor);
   }

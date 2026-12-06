@@ -28,6 +28,7 @@ interface SettingsSheetProps {
       ntfyTopic?: string;
     };
     resetDemo?: boolean;
+    startFresh?: boolean;
   }) => Promise<{ ok: boolean; state?: SleepAppState; error?: string }>;
   onAddCustomPresetAction: (reasonId: string, label: string) => Promise<void>;
   onReplaySplash: () => void;
@@ -309,15 +310,33 @@ export function SettingsSheet({
             placeholder="安卓/电脑/平板 ntfy 频道名，如 sjtu-sleep-2026"
             className={`w-full rounded-xl border px-3 py-1.5 text-xs ${inputStyle}`}
           />
-          <div className="flex items-center justify-between pt-1">
-            <button
-              type="button"
-              onClick={handleResetDemo}
-              className={`inline-flex items-center gap-1 text-xs underline underline-offset-2 ${mutedText}`}
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>恢复默认示例数据</span>
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await onSaveSettings({ startFresh: true });
+                  if (res.ok) {
+                    setSavedMsg("已清空示例数据，今晚就是你的第一晚");
+                    setSavedError(false);
+                  }
+                }}
+                data-testid="start-fresh-btn"
+                className={`text-xs underline underline-offset-2 ${
+                  isNight ? "text-[#9AD4AD]" : "text-[#2F5E40]"
+                }`}
+              >
+                清空示例，开始真实记录
+              </button>
+              <button
+                type="button"
+                onClick={handleResetDemo}
+                className={`inline-flex items-center gap-1 text-xs underline underline-offset-2 ${mutedText}`}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>恢复默认示例</span>
+              </button>
+            </div>
             <button
               type="button"
               onClick={handleSaveTimesAndPush}

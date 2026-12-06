@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type {
   AppTheme,
+  ExperienceBlockerId,
   NavScheme,
   SleepAppNotificationsBundle,
   SleepAppState,
@@ -30,6 +31,7 @@ import { TonightHomeView } from "./TonightHomeView";
 interface SleepAppShellProps {
   initialState: SleepAppState;
   initialNotifications: SleepAppNotificationsBundle;
+  initialShowSplash?: boolean;
 }
 
 const PAGE_LABELS = ["今晚", "日历", "待办"] as const;
@@ -37,11 +39,12 @@ const PAGE_LABELS = ["今晚", "日历", "待办"] as const;
 export function SleepAppShell({
   initialState,
   initialNotifications,
+  initialShowSplash = true,
 }: SleepAppShellProps) {
   const [state, setState] = useState<SleepAppState>(initialState);
   const [notifications, setNotifications] =
     useState<SleepAppNotificationsBundle>(initialNotifications);
-  const [showSplash, setShowSplash] = useState(true);
+  const [showSplash, setShowSplash] = useState(initialShowSplash);
   const [activePage, setActivePage] = useState<0 | 1 | 2>(0);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [flowOpen, setFlowOpen] = useState(false);
@@ -55,8 +58,13 @@ export function SleepAppShell({
   const isNight = state.profile.theme === "night";
 
   const handleFinishSplash = useCallback(() => {
+    try {
+      document.cookie = `sleep_app_splash_date=${state.tonightPlan.date}; path=/; max-age=86400; samesite=lax`;
+    } catch {
+      // Ignore cookie write failures
+    }
     setShowSplash(false);
-  }, []);
+  }, [state.tonightPlan.date]);
 
   const flashError = useCallback((msg: string) => {
     setErrorBanner(msg);
@@ -132,8 +140,11 @@ export function SleepAppShell({
     if (data.ok) applyServerPayload(data);
   };
 
-  const handleCompleteWinddown = async (completed: boolean) => {
-    const data = await postJson("/api/sleep-app/winddown", { completed });
+  const handleCompleteWinddown = async (payload: {
+    action: "complete" | "experience" | "snooze_10m";
+    experienceBlocker?: ExperienceBlockerId;
+  }) => {
+    const data = await postJson("/api/sleep-app/winddown", payload);
     if (data.ok) applyServerPayload(data);
     return {
       message:
@@ -199,6 +210,7 @@ export function SleepAppShell({
       ntfyTopic?: string;
     };
     resetDemo?: boolean;
+    startFresh?: boolean;
   }) => {
     const data = await postJson("/api/sleep-app/settings", patch);
     if (data.ok) {
@@ -398,6 +410,9 @@ export function SleepAppShell({
                 handleDdlMutation({ action: "schedule_today", id })
               }
               onGoToDdlPage={() => setActivePage(2)}
+              onStartFresh={async () => {
+                await handleSaveSettings({ startFresh: true });
+              }}
             />
           )}
 

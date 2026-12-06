@@ -88,7 +88,8 @@ export function SplashCalendarGate({
   return (
     <div
       data-testid="splash-calendar"
-      className={`flex min-h-[100dvh] flex-col justify-between px-5 py-7 ${
+      onClick={onFinish}
+      className={`flex min-h-[100dvh] cursor-pointer flex-col justify-between px-5 py-7 ${
         isNight ? "bg-[#131519] text-[#EFECE6]" : "bg-[#FAF9F5] text-[#1C1B18]"
       }`}
     >
@@ -102,7 +103,10 @@ export function SplashCalendarGate({
           </div>
           <button
             type="button"
-            onClick={onFinish}
+            onClick={(e) => {
+              e.stopPropagation();
+              onFinish();
+            }}
             data-testid="skip-splash-btn"
             className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
               isNight
@@ -114,17 +118,18 @@ export function SplashCalendarGate({
           </button>
         </div>
 
-        <div className="mt-4 flex items-center gap-3 text-xs">
+        <div className="mt-4 flex flex-wrap items-center gap-3 text-xs">
           <span className="inline-flex items-center gap-1.5">
             <span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#86EFAC]" />
             <span>早睡整格</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#FCA5A5]" />
-            <span>晚睡整格</span>
+            <span className="inline-block h-2.5 w-2.5 rounded-sm border border-[#4E7A5B] bg-[#FFE4E6]" />
+            <span>晚睡但完成动作</span>
           </span>
-          <span className={isNight ? "text-[#9E9A93]" : "text-[#6E6A63]"}>
-            没完成也会记作一次经验
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#FCA5A5]" />
+            <span>晚睡积累经验</span>
           </span>
         </div>
 
@@ -151,6 +156,10 @@ export function SplashCalendarGate({
                 cellStyle = isNight
                   ? "bg-[#1A3528] border-[#29533E] text-[#BBF7D0]"
                   : "bg-[#DCFCE7] border-[#BBF7D0] text-[#14532D]";
+              } else if (rec.actionCompleted) {
+                cellStyle = isNight
+                  ? "bg-[#362026] border-[#3F7A59] text-[#FECDD3]"
+                  : "bg-[#FFF1F2] border-[#86EFAC] text-[#881337]";
               } else {
                 cellStyle = isNight
                   ? "bg-[#3C1F24] border-[#5D2E36] text-[#FECACA]"

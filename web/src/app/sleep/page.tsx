@@ -23,6 +23,7 @@ export const metadata: Metadata = {
 export default async function SleepAppPage() {
   const cookieStore = await cookies();
   const cookieUid = sanitizeVisitorId(cookieStore.get(VISITOR_COOKIE_NAME)?.value);
+  const splashDateCookie = cookieStore.get("sleep_app_splash_date")?.value || "";
   const now = new Date();
 
   const state =
@@ -31,11 +32,13 @@ export default async function SleepAppPage() {
       : await getSleepAppState(cookieUid || DEFAULT_USER_ID, now);
 
   const notifications = buildAllDailyNotifications(state, now);
+  const initialShowSplash = splashDateCookie !== state.tonightPlan.date;
 
   return (
     <SleepAppShell
       initialState={state}
       initialNotifications={notifications}
+      initialShowSplash={initialShowSplash}
     />
   );
 }

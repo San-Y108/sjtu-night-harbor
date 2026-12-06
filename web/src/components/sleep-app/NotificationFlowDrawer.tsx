@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Bell, Calendar, Check, Download, Moon, Watch, X } from "lucide-react";
 import { formatPushChannelLabel } from "@/lib/sleep-app/copy-engine";
 import type {
   AppTheme,
+  ExperienceBlockerId,
   SleepAppNotificationsBundle,
   SleepAppProfile,
   TonightPlan,
@@ -27,7 +28,10 @@ interface NotificationFlowDrawerProps {
   }) => Promise<void>;
   onSelectTonightPlan: (reasonId: string, actionId: string) => Promise<void>;
   onScheduleDdlToday: (ddlId: string) => Promise<void>;
-  onCompleteWinddown: (completed: boolean) => Promise<{ message?: string }>;
+  onCompleteWinddown: (payload: {
+    action: "complete" | "experience" | "snooze_10m";
+    experienceBlocker?: ExperienceBlockerId;
+  }) => Promise<{ message?: string }>;
   onSendRealPush: (moment: "morning_wake" | "morning_plan" | "ddl_nudge" | "bedtime") => Promise<{
     delivered: Array<{ channel: string; ok: boolean; detail: string }>;
   }>;
@@ -51,7 +55,17 @@ export function NotificationFlowDrawer({
   const [stage, setStage] = useState<1 | 2 | 3 | 4>(initialStage);
   const [selectedReasonId, setSelectedReasonId] = useState(tonightPlan.reasonId);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [showBlockerChips, setShowBlockerChips] = useState(false);
+  const [snoozeSecondsLeft, setSnoozeSecondsLeft] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (snoozeSecondsLeft === null || snoozeSecondsLeft <= 0) return;
+    const timer = window.setInterval(() => {
+      setSnoozeSecondsLeft((prev) => (prev && prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [snoozeSecondsLeft]);
 
   if (!open) return null;
 
@@ -363,44 +377,130 @@ export function NotificationFlowDrawer({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            {snoozeSecondsLeft !== null && snoozeSecondsLeft > 0 && (
+              <div
+                data-testid="snooze-countdown-banner"
+                className={`rounded-xl border px-3 py-2 text-xs font-medium ${
+                  isNight
+                    ? "border-[#393226] bg-[#1E1C18] text-[#EFE5D4]"
+                    : "border-[#E9DFC9] bg-[#FDF9EE] text-[#4C3F27]"
+                }`}
+              >
+                缓冲倒计时 {String(Math.floor(snoozeSecondsLeft / 60)).padStart(2, "0")}:
+                {String(snoozeSecondsLeft % 60).padStart(2, "0")}，慢慢把最后一点事收尾就好。
+              </div>
+            )}
+
+            <div className="grid grid-cols-3 gap-1.5">
               <button
                 type="button"
                 disabled={busy}
                 onClick={async () => {
                   setBusy(true);
+                  setShowBlockerChips(false);
                   try {
-                    const res = await onCompleteWinddown(true);
+                    const res = await onCompleteWinddown({ action: "complete" });
+                    setSnoozeSecondsLeft(null);
                     setStatusNotice(res.message || "今晚收尾已完成");
                   } finally {
                     setBusy(false);
                   }
                 }}
                 data-testid="complete-winddown-yes-btn"
-                className={`rounded-xl px-3 py-2.5 text-xs font-medium text-white ${
+                className={`rounded-xl px-2 py-2.5 text-xs font-medium text-white ${
                   isNight ? "bg-[#3C6E4D]" : "bg-[#2F5E40]"
                 }`}
               >
-                完成了，去睡觉
+                完成了，去睡
               </button>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setShowBlockerChips(false);
+                  try {
+                    const res = await onCompleteWinddown({ action: "snooze_10m" });
+                    setSnoozeSecondsLeft(10 * 60);
+                    setStatusNotice(res.message || "给你留了 10 分钟缓冲");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                data-testid="snooze-winddown-btn"
+                className={`rounded-xl border px-2 py-2.5 text-xs font-medium ${subCard}`}
+              >
+                给我 10 分钟
+              </button>
+
               <button
                 type="button"
                 disabled={busy}
                 onClick={async () => {
                   setBusy(true);
                   try {
-                    const res = await onCompleteWinddown(false);
+                    const res = await onCompleteWinddown({ action: "experience" });
+                    setSnoozeSecondsLeft(null);
+                    setShowBlockerChips(true);
                     setStatusNotice(res.message || "我们又积累了一次经验");
                   } finally {
                     setBusy(false);
                   }
                 }}
                 data-testid="complete-winddown-exp-btn"
-                className={`rounded-xl border px-3 py-2.5 text-xs font-medium ${subCard}`}
+                className={`rounded-xl border px-2 py-2.5 text-xs font-medium ${subCard}`}
               >
-                今晚先积累经验
+                先积累经验
               </button>
             </div>
+
+            {showBlockerChips && (
+              <div
+                data-testid="experience-blocker-picker"
+                className={`space-y-2 rounded-xl border p-3 ${subCard}`}
+              >
+                <p className={`text-xs ${mutedText}`}>
+                  选填一下今晚卡在哪里了？点一下就好，明天会自动把应对动作放在最前面：
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { id: "ddl_sudden", label: "突发 DDL 赶工" },
+                      { id: "phone_hook", label: "手机停不下来" },
+                      { id: "dorm_or_mood", label: "心情或宿舍影响" },
+                    ] as const
+                  ).map((chip) => (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      disabled={busy}
+                      data-testid={`blocker-chip-${chip.id}`}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          const res = await onCompleteWinddown({
+                            action: "experience",
+                            experienceBlocker: chip.id,
+                          });
+                          setShowBlockerChips(false);
+                          setStatusNotice(res.message || "已记下这条经验，明天换个更顺手的动作");
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                      className={`rounded-full border px-2.5 py-1 text-xs transition ${
+                        isNight
+                          ? "border-[#3E4554] bg-[#1B1E24] hover:border-[#6FA480]"
+                          : "border-[#DDD7CB] bg-white hover:border-[#4B7958]"
+                      }`}
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
               <button

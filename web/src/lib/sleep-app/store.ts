@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileS
 import path from "node:path";
 import { getShanghaiDateStr } from "@/lib/sleep-metrics";
 import { DEFAULT_USER_ID, isVercelRuntime } from "@/lib/visitor";
-import { createInitialSleepAppState } from "./seed";
+import { createFreshSleepAppState, createInitialSleepAppState } from "./seed";
 import type { SleepAppState } from "./types";
 
 const globalForSleepApp = globalThis as unknown as {
@@ -15,6 +15,64 @@ function getMemoryMap(): Map<string, SleepAppState> {
     globalForSleepApp.__sleepAppStores = new Map();
   }
   return globalForSleepApp.__sleepAppStores;
+}
+
+function resolveKvConfig(): { url: string; token: string } | null {
+  const url = (process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || "").trim();
+  const token = (
+    process.env.UPSTASH_REDIS_REST_TOKEN ||
+    process.env.KV_REST_API_TOKEN ||
+    ""
+  ).trim();
+  if (url && token) {
+    return { url: url.replace(/\/+$/, ""), token };
+  }
+  return null;
+}
+
+function resolveKvKey(userId: string): string {
+  const safeId = userId.replace(/[^a-zA-Z0-9_-]/g, "_");
+  return `sleep_app:v1:${safeId}`;
+}
+
+async function readFromKv(userId: string): Promise<SleepAppState | null> {
+  const kv = resolveKvConfig();
+  if (!kv) return null;
+  try {
+    const res = await fetch(`${kv.url}/get/${encodeURIComponent(resolveKvKey(userId))}`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${kv.token}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { result?: unknown };
+    if (typeof data.result !== "string" || !data.result) return null;
+    const parsed = JSON.parse(data.result) as SleepAppState;
+    if (!parsed || typeof parsed !== "object" || !parsed.profile) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+async function writeToKv(userId: string, state: SleepAppState): Promise<boolean> {
+  const kv = resolveKvConfig();
+  if (!kv) return false;
+  try {
+    const res = await fetch(`${kv.url}/set/${encodeURIComponent(resolveKvKey(userId))}`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${kv.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(state),
+      signal: AbortSignal.timeout(3000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 function resolveStoreFilePath(userId: string): string {
@@ -39,7 +97,7 @@ function readPersistedState(userId: string): SleepAppState | null {
   }
 }
 
-function writePersistedState(userId: string, state: SleepAppState): void {
+function writePersistedStateLocal(userId: string, state: SleepAppState): void {
   getMemoryMap().set(userId, state);
   if (isVercelRuntime()) {
     return;
@@ -60,6 +118,11 @@ function writePersistedState(userId: string, state: SleepAppState): void {
   }
 }
 
+async function persistState(userId: string, state: SleepAppState): Promise<void> {
+  writePersistedStateLocal(userId, state);
+  await writeToKv(userId, state);
+}
+
 export function rollStateToTodayIfNeeded(state: SleepAppState, now = new Date()): SleepAppState {
   const todayStr = getShanghaiDateStr(now);
   if (state.tonightPlan.date === todayStr) {
@@ -72,6 +135,7 @@ export function rollStateToTodayIfNeeded(state: SleepAppState, now = new Date())
       date: todayStr,
       completed: false,
       completedAt: null,
+      snoozedUntil: null,
       updatedAt: now.toISOString(),
     },
     updatedAt: now.toISOString(),
@@ -79,16 +143,20 @@ export function rollStateToTodayIfNeeded(state: SleepAppState, now = new Date())
 }
 
 export async function getSleepAppState(userId: string, now = new Date()): Promise<SleepAppState> {
-  const existing = readPersistedState(userId);
+  const kvLoaded = await readFromKv(userId);
+  const existing = kvLoaded ?? readPersistedState(userId);
   if (existing) {
     const rolled = rollStateToTodayIfNeeded(existing, now);
+    if (rolled !== existing || kvLoaded) {
+      writePersistedStateLocal(userId, rolled);
+    }
     if (rolled !== existing) {
-      writePersistedState(userId, rolled);
+      await writeToKv(userId, rolled);
     }
     return rolled;
   }
   const fresh = createInitialSleepAppState(userId, now);
-  writePersistedState(userId, fresh);
+  await persistState(userId, fresh);
   return fresh;
 }
 
@@ -100,12 +168,22 @@ export async function updateSleepAppState(
   const current = await getSleepAppState(userId, now);
   const next = updater(current);
   next.updatedAt = now.toISOString();
-  writePersistedState(userId, next);
+  await persistState(userId, next);
   return next;
 }
 
 export async function resetSleepAppState(userId: string, now = new Date()): Promise<SleepAppState> {
   const fresh = createInitialSleepAppState(userId, now);
-  writePersistedState(userId, fresh);
+  await persistState(userId, fresh);
+  return fresh;
+}
+
+export async function startFreshSleepAppState(
+  userId: string,
+  now = new Date(),
+): Promise<SleepAppState> {
+  const current = await getSleepAppState(userId, now);
+  const fresh = createFreshSleepAppState(userId, now, current);
+  await persistState(userId, fresh);
   return fresh;
 }
