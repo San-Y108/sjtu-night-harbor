@@ -1,0 +1,599 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Bell,
+  Calendar,
+  CheckSquare,
+  Menu,
+  Moon,
+  Settings,
+  Sun,
+  X,
+} from "lucide-react";
+import type {
+  AppTheme,
+  NavScheme,
+  SleepAppNotificationsBundle,
+  SleepAppState,
+  WearableSource,
+} from "@/lib/sleep-app/types";
+import { resolveCompanionStage } from "@/lib/sleep-app/validation";
+import { DdlTodoView } from "./DdlTodoView";
+import { ImportDdlModal } from "./ImportDdlModal";
+import { NotificationFlowDrawer } from "./NotificationFlowDrawer";
+import { SettingsSheet } from "./SettingsSheet";
+import { SleepCalendarView } from "./SleepCalendarView";
+import { SplashCalendarGate } from "./SplashCalendarGate";
+import { TonightHomeView } from "./TonightHomeView";
+
+interface SleepAppShellProps {
+  initialState: SleepAppState;
+  initialNotifications: SleepAppNotificationsBundle;
+}
+
+const PAGE_LABELS = ["今晚", "日历", "待办"] as const;
+
+export function SleepAppShell({
+  initialState,
+  initialNotifications,
+}: SleepAppShellProps) {
+  const [state, setState] = useState<SleepAppState>(initialState);
+  const [notifications, setNotifications] =
+    useState<SleepAppNotificationsBundle>(initialNotifications);
+  const [showSplash, setShowSplash] = useState(true);
+  const [activePage, setActivePage] = useState<0 | 1 | 2>(0);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [flowOpen, setFlowOpen] = useState(false);
+  const [flowInitialStage, setFlowInitialStage] = useState<1 | 2 | 3 | 4>(4);
+  const [importOpen, setImportOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+
+  const touchStartX = useRef<number | null>(null);
+
+  const isNight = state.profile.theme === "night";
+
+  const handleFinishSplash = useCallback(() => {
+    setShowSplash(false);
+  }, []);
+
+  const flashError = useCallback((msg: string) => {
+    setErrorBanner(msg);
+    window.setTimeout(() => {
+      setErrorBanner((cur) => (cur === msg ? null : cur));
+    }, 4500);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (flowOpen) setFlowOpen(false);
+      else if (importOpen) setImportOpen(false);
+      else if (settingsOpen) setSettingsOpen(false);
+      else if (sidebarOpen) setSidebarOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [flowOpen, importOpen, settingsOpen, sidebarOpen]);
+
+  const applyServerPayload = (data: {
+    state?: SleepAppState;
+    notifications?: SleepAppNotificationsBundle;
+  }) => {
+    if (data.state) setState(data.state);
+    if (data.notifications) setNotifications(data.notifications);
+  };
+
+  const postJson = async (
+    url: string,
+    payload: unknown,
+    extraHeaders?: Record<string, string>,
+  ): Promise<Record<string, unknown>> => {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(extraHeaders || {}) },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (!res.ok || data.ok === false) {
+        const errMsg =
+          typeof data.error === "string" && data.error
+            ? data.error
+            : "网络或服务暂时不可用，请稍后再试";
+        flashError(errMsg);
+        return { ok: false, error: errMsg };
+      }
+      setErrorBanner(null);
+      return data;
+    } catch {
+      const errMsg = "网络连接失败，当前内容未丢失，请稍后再试";
+      flashError(errMsg);
+      return { ok: false, error: errMsg };
+    }
+  };
+
+  const handleSelectTonightPlan = async (reasonId: string, actionId: string) => {
+    const data = await postJson("/api/sleep-app/plan", {
+      mode: "select",
+      reasonId,
+      actionId,
+    });
+    if (data.ok) applyServerPayload(data);
+  };
+
+  const handleAddCustomPresetAction = async (reasonId: string, label: string) => {
+    const data = await postJson("/api/sleep-app/plan", {
+      mode: "update_preset",
+      reasonId,
+      customActionLabel: label,
+    });
+    if (data.ok) applyServerPayload(data);
+  };
+
+  const handleCompleteWinddown = async (completed: boolean) => {
+    const data = await postJson("/api/sleep-app/winddown", { completed });
+    if (data.ok) applyServerPayload(data);
+    return {
+      message:
+        typeof data.message === "string"
+          ? data.message
+          : typeof data.error === "string"
+            ? data.error
+            : undefined,
+    };
+  };
+
+  const handleSimulateWake = async (payload: {
+    brand: WearableSource;
+    perceivedQuality: "good" | "suboptimal";
+    yesterdayActionCompleted: boolean;
+  }) => {
+    const data = await postJson("/api/sleep-app/wearables/ingest", payload);
+    if (data.ok) applyServerPayload(data);
+  };
+
+  const handleDdlMutation = async (payload: {
+    action: "add" | "toggle" | "delete" | "clear_completed" | "schedule_today";
+    id?: string;
+    title?: string;
+    dueAt?: string;
+    courseOrGroup?: string;
+  }) => {
+    const data = await postJson("/api/sleep-app/ddl", payload);
+    if (data.ok) applyServerPayload(data);
+  };
+
+  const handleImportDdl = async (payload: {
+    source: "canvas_token" | "canvas_ics" | "apple" | "xiaomi" | "huawei";
+    token?: string;
+    icsUrl?: string;
+    rawIcsText?: string;
+    text?: string;
+    dryRun?: boolean;
+  }) => {
+    const extraHeaders = payload.token ? { "x-canvas-token": payload.token } : undefined;
+    const data = await postJson(
+      "/api/sleep-app/ddl/import",
+      { ...payload, token: undefined },
+      extraHeaders,
+    );
+    if (data.ok) {
+      applyServerPayload(data);
+      return { ok: true, message: data.message as string };
+    }
+    return { ok: false, error: (data.error as string) || "导入失败" };
+  };
+
+  const handleSaveSettings = async (patch: {
+    windDownTime?: string;
+    targetBedtime?: string;
+    wearableBrand?: WearableSource;
+    navScheme?: NavScheme;
+    theme?: AppTheme;
+    ddlDeleteOnComplete?: boolean;
+    pushChannels?: {
+      webPushEnabled?: boolean;
+      barkUrl?: string;
+      ntfyTopic?: string;
+    };
+    resetDemo?: boolean;
+  }) => {
+    const data = await postJson("/api/sleep-app/settings", patch);
+    if (data.ok) {
+      applyServerPayload(data);
+      return { ok: true, state: data.state as SleepAppState | undefined };
+    }
+    return { ok: false, error: (data.error as string) || "保存失败" };
+  };
+
+  const handleSendRealPush = async (
+    moment: "morning_wake" | "morning_plan" | "ddl_nudge" | "bedtime",
+  ) => {
+    const data = await postJson("/api/sleep-app/push/test", {
+      moment,
+      sendExternal: true,
+    });
+    return {
+      delivered: Array.isArray(data.delivered)
+        ? (data.delivered as Array<{
+            channel: string;
+            ok: boolean;
+            detail: string;
+          }>)
+        : [
+            {
+              channel: "browser_pwa",
+              ok: false,
+              detail: (data.error as string) || "推送请求未完成",
+            },
+          ],
+    };
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (state.profile.navScheme !== "dots") return;
+    touchStartX.current = e.touches[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (state.profile.navScheme !== "dots" || touchStartX.current === null) return;
+    const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
+    const dx = endX - touchStartX.current;
+    touchStartX.current = null;
+    if (dx < -48 && activePage < 2) {
+      setActivePage((p) => (p + 1) as 0 | 1 | 2);
+    } else if (dx > 48 && activePage > 0) {
+      setActivePage((p) => (p - 1) as 0 | 1 | 2);
+    }
+  };
+
+  if (showSplash) {
+    return (
+      <div
+        className={`min-h-[100dvh] ${
+          isNight ? "bg-[#0D0F13]" : "bg-[#EFECE4]"
+        }`}
+      >
+        <div className="mx-auto max-w-[430px] shadow-sm">
+          <SplashCalendarGate
+            calendarDays={state.calendarDays}
+            theme={state.profile.theme}
+            onFinish={handleFinishSplash}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      data-testid="sleep-app-shell"
+      className={`min-h-[100dvh] transition-colors ${
+        isNight ? "bg-[#0D0F13]" : "bg-[#EFECE4]"
+      }`}
+    >
+      <div
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        className={`relative mx-auto flex min-h-[100dvh] max-w-[430px] flex-col ${
+          isNight ? "bg-[#131519] text-[#EFECE6]" : "bg-[#FAF9F5] text-[#1C1B18]"
+        }`}
+      >
+        {/* Minimalist Top Bar */}
+        <header
+          className={`sticky top-0 z-20 flex items-center justify-between border-b px-4 py-3 backdrop-blur-sm ${
+            isNight
+              ? "border-[#242832] bg-[#131519]/90"
+              : "border-[#EAE6DD] bg-[#FAF9F5]/90"
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {state.profile.navScheme === "sidebar" && (
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                aria-label="打开左侧导航"
+                data-testid="open-sidebar-btn"
+                className={`rounded-xl border p-1.5 transition ${
+                  isNight ? "border-[#2D323C] hover:bg-[#1E222A]" : "border-[#E3DFD6] hover:bg-white"
+                }`}
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+            )}
+            <div>
+              <h1 className="text-sm font-semibold tracking-tight">晚安小记</h1>
+              <p className={`text-[11px] ${isNight ? "text-[#9D9890]" : "text-[#6E6A63]"}`}>
+                {PAGE_LABELS[activePage]}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setFlowInitialStage(resolveCompanionStage(new Date()));
+                setFlowOpen(true);
+              }}
+              data-testid="open-notification-flow-btn"
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition ${
+                isNight
+                  ? "border-[#2D323C] bg-[#1B1E24] text-[#DFDCD4] hover:bg-[#242830]"
+                  : "border-[#E3DFD6] bg-white text-[#4A463F] hover:bg-[#F3EFE6]"
+              }`}
+            >
+              <Bell className="h-3.5 w-3.5" />
+              <span>消息预览</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                handleSaveSettings({
+                  theme: state.profile.theme === "warm" ? "night" : "warm",
+                })
+              }
+              aria-label="切换日夜色调"
+              className={`rounded-full border p-1.5 transition ${
+                isNight ? "border-[#2D323C] bg-[#1B1E24]" : "border-[#E3DFD6] bg-white"
+              }`}
+            >
+              {isNight ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="打开设置"
+              data-testid="open-settings-btn"
+              className={`rounded-full border p-1.5 transition ${
+                isNight ? "border-[#2D323C] bg-[#1B1E24]" : "border-[#E3DFD6] bg-white"
+              }`}
+            >
+              <Settings className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </header>
+
+        {/* Active Core Page Content */}
+        <main className="flex-1 px-4 pt-4 pb-24">
+          {errorBanner && (
+            <div
+              role="alert"
+              data-testid="sleep-app-error-banner"
+              className={`mb-3 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                isNight
+                  ? "border-[#5D2E36] bg-[#3C1F24] text-[#FECACA]"
+                  : "border-[#FECACA] bg-[#FEF2F2] text-[#7F1D1D]"
+              }`}
+            >
+              <span>{errorBanner}</span>
+              <button
+                type="button"
+                onClick={() => setErrorBanner(null)}
+                aria-label="关闭提示"
+                className="p-0.5 opacity-80"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+          {activePage === 0 && (
+            <TonightHomeView
+              theme={state.profile.theme}
+              profile={state.profile}
+              reasonPresets={state.reasonPresets}
+              tonightPlan={state.tonightPlan}
+              latestWakeEvent={state.latestWakeEvent}
+              ddlNudge={notifications.ddlNudge}
+              onSelectTonightPlan={handleSelectTonightPlan}
+              onOpenBedtimeModal={() => {
+                setFlowInitialStage(4);
+                setFlowOpen(true);
+              }}
+              onScheduleUrgentDdl={(id) =>
+                handleDdlMutation({ action: "schedule_today", id })
+              }
+              onGoToDdlPage={() => setActivePage(2)}
+            />
+          )}
+
+          {activePage === 1 && (
+            <SleepCalendarView
+              theme={state.profile.theme}
+              calendarDays={state.calendarDays}
+            />
+          )}
+
+          {activePage === 2 && (
+            <DdlTodoView
+              theme={state.profile.theme}
+              ddlItems={state.ddlItems}
+              deleteOnComplete={state.profile.ddlDeleteOnComplete}
+              onToggleDeleteOnComplete={async (nextVal) => {
+                await handleSaveSettings({ ddlDeleteOnComplete: nextVal });
+              }}
+              onAddDdl={(payload) =>
+                handleDdlMutation({ action: "add", ...payload })
+              }
+              onToggleDdl={(id) => handleDdlMutation({ action: "toggle", id })}
+              onDeleteDdl={(id) => handleDdlMutation({ action: "delete", id })}
+              onClearCompleted={() =>
+                handleDdlMutation({ action: "clear_completed" })
+              }
+              onScheduleToday={(id) =>
+                handleDdlMutation({ action: "schedule_today", id })
+              }
+              onOpenImport={() => setImportOpen(true)}
+            />
+          )}
+        </main>
+
+        {/* Scheme A: Bottom 3 Dots + Swipe Navigation */}
+        {state.profile.navScheme === "dots" && (
+          <nav
+            aria-label="底部三圆点导航"
+            data-testid="nav-scheme-dots"
+            className={`fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-full border px-4 py-2 shadow-sm backdrop-blur-md ${
+              isNight
+                ? "border-[#2D323C] bg-[#1B1E24]/95"
+                : "border-[#E3DFD6] bg-white/95"
+            }`}
+          >
+            {PAGE_LABELS.map((label, idx) => {
+              const pageIdx = idx as 0 | 1 | 2;
+              const isCurrent = activePage === pageIdx;
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => setActivePage(pageIdx)}
+                  aria-label={label}
+                  data-testid={`dot-nav-${pageIdx}`}
+                  className="group flex min-h-[36px] items-center gap-1.5 px-1.5"
+                >
+                  <span
+                    className={`block h-2.5 rounded-full transition-all ${
+                      isCurrent
+                        ? isNight
+                          ? "w-6 bg-[#7EA98C]"
+                          : "w-6 bg-[#2F5E40]"
+                        : isNight
+                          ? "w-2.5 bg-[#464C58] group-hover:bg-[#6A7180]"
+                          : "w-2.5 bg-[#D4CFC5] group-hover:bg-[#AFA89C]"
+                    }`}
+                  />
+                  {isCurrent && (
+                    <span className="text-[11px] font-medium">{label}</span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        )}
+
+        {/* Scheme B: Left Slide-Out Sidebar Drawer */}
+        {state.profile.navScheme === "sidebar" && sidebarOpen && (
+          <div
+            className="fixed inset-0 z-40 flex bg-black/40"
+            data-testid="nav-scheme-sidebar-drawer"
+          >
+            <aside
+              className={`flex h-full w-64 flex-col justify-between border-r p-4 shadow-xl ${
+                isNight
+                  ? "border-[#2A2E38] bg-[#181B21] text-[#EFECE6]"
+                  : "border-[#E5E1D8] bg-[#FAF9F5] text-[#1C1B18]"
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between border-b pb-3 border-current/10">
+                  <span className="text-sm font-semibold">页面切换</span>
+                  <button
+                    type="button"
+                    onClick={() => setSidebarOpen(false)}
+                    aria-label="关闭侧边栏"
+                    className="p-1 opacity-70"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="mt-3 space-y-1.5">
+                  {[
+                    { idx: 0 as const, title: "今晚与昨晚反馈", icon: Moon },
+                    { idx: 1 as const, title: "睡眠习惯日历", icon: Calendar },
+                    { idx: 2 as const, title: "近期 DDL 待办", icon: CheckSquare },
+                  ].map((item) => {
+                    const Icon = item.icon;
+                    const active = activePage === item.idx;
+                    return (
+                      <button
+                        key={item.idx}
+                        type="button"
+                        onClick={() => {
+                          setActivePage(item.idx);
+                          setSidebarOpen(false);
+                        }}
+                        data-testid={`sidebar-nav-${item.idx}`}
+                        className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm transition ${
+                          active
+                            ? isNight
+                              ? "bg-[#1A3528] text-[#BBF7D0] font-medium"
+                              : "bg-[#E8F4EB] text-[#1C472A] font-medium"
+                            : "opacity-80 hover:bg-black/5"
+                        }`}
+                      >
+                        <Icon className="h-4 w-4" />
+                        <span>{item.title}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  await handleSaveSettings({ navScheme: "dots" });
+                  setSidebarOpen(false);
+                }}
+                data-testid="sidebar-switch-to-dots-btn"
+                className={`rounded-xl border px-3 py-2 text-left text-xs ${
+                  isNight ? "border-[#2D323C]" : "border-[#E3DFD6] bg-white"
+                }`}
+              >
+                切回方案 A（底部三圆点左滑）
+              </button>
+            </aside>
+            <div className="flex-1" onClick={() => setSidebarOpen(false)} />
+          </div>
+        )}
+
+        {/* Drawers & Modals */}
+        {flowOpen && (
+          <NotificationFlowDrawer
+            open={flowOpen}
+            initialStage={flowInitialStage}
+            theme={state.profile.theme}
+            profile={state.profile}
+            tonightPlan={state.tonightPlan}
+            latestWakeTime={state.latestWakeEvent.wakeTime}
+            notifications={notifications}
+            onClose={() => setFlowOpen(false)}
+            onSimulateWake={handleSimulateWake}
+            onSelectTonightPlan={handleSelectTonightPlan}
+            onScheduleDdlToday={(id) =>
+              handleDdlMutation({ action: "schedule_today", id })
+            }
+            onCompleteWinddown={handleCompleteWinddown}
+            onSendRealPush={handleSendRealPush}
+          />
+        )}
+
+        {importOpen && (
+          <ImportDdlModal
+            open={importOpen}
+            theme={state.profile.theme}
+            onClose={() => setImportOpen(false)}
+            onImport={handleImportDdl}
+          />
+        )}
+
+        {settingsOpen && (
+          <SettingsSheet
+            open={settingsOpen}
+            profile={state.profile}
+            reasonPresets={state.reasonPresets}
+            onClose={() => setSettingsOpen(false)}
+            onSaveSettings={handleSaveSettings}
+            onAddCustomPresetAction={handleAddCustomPresetAction}
+            onReplaySplash={() => setShowSplash(true)}
+          />
+        )}
+      </div>
+    </div>
+  );
+}

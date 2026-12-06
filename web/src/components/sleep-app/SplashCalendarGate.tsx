@@ -1,0 +1,220 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { buildCalendarCellShortStatus } from "@/lib/sleep-app/copy-engine";
+import { getShanghaiDateStr } from "@/lib/sleep-metrics";
+import type { AppTheme, SleepDayRecord } from "@/lib/sleep-app/types";
+
+interface SplashCalendarGateProps {
+  calendarDays: SleepDayRecord[];
+  theme: AppTheme;
+  durationMs?: number;
+  onFinish: () => void;
+}
+
+const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
+
+export function SplashCalendarGate({
+  calendarDays,
+  theme,
+  durationMs = 5000,
+  onFinish,
+}: SplashCalendarGateProps) {
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const onFinishRef = useRef(onFinish);
+  useEffect(() => {
+    onFinishRef.current = onFinish;
+  }, [onFinish]);
+
+  useEffect(() => {
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+      const next = Date.now() - startedAt;
+      if (next >= durationMs) {
+        window.clearInterval(timer);
+        setElapsedMs(durationMs);
+        onFinishRef.current();
+      } else {
+        setElapsedMs(next);
+      }
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [durationMs]);
+
+  const remainingSec = Math.max(1, Math.ceil((durationMs - elapsedMs) / 1000));
+  const progressPct = Math.min(100, Math.round((elapsedMs / durationMs) * 100));
+
+  const { yearMonthLabel, cells } = useMemo(() => {
+    const latest = calendarDays[calendarDays.length - 1]?.date || getShanghaiDateStr(new Date());
+    const [yearStr, monthStr] = latest.split("-");
+    const year = Number(yearStr) || 2026;
+    const month = Number(monthStr) || 12;
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    // Day of week of 1st of month in Monday=0..Sunday=6
+    const firstDowRaw = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+    const leadingBlanks = (firstDowRaw + 6) % 7;
+
+    const recordMap = new Map<string, SleepDayRecord>();
+    for (const r of calendarDays) {
+      recordMap.set(r.date, r);
+    }
+
+    const built: Array<{
+      key: string;
+      dayNum: number | null;
+      record: SleepDayRecord | null;
+    }> = [];
+
+    for (let i = 0; i < leadingBlanks; i++) {
+      built.push({ key: `blank-${i}`, dayNum: null, record: null });
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dateStr = `${yearStr}-${monthStr}-${String(d).padStart(2, "0")}`;
+      built.push({
+        key: dateStr,
+        dayNum: d,
+        record: recordMap.get(dateStr) ?? null,
+      });
+    }
+
+    return {
+      yearMonthLabel: `${year}年${month}月`,
+      cells: built,
+    };
+  }, [calendarDays]);
+
+  const isNight = theme === "night";
+
+  return (
+    <div
+      data-testid="splash-calendar"
+      className={`flex min-h-[100dvh] flex-col justify-between px-5 py-7 ${
+        isNight ? "bg-[#131519] text-[#EFECE6]" : "bg-[#FAF9F5] text-[#1C1B18]"
+      }`}
+    >
+      <div>
+        <div className="flex items-center justify-between">
+          <div>
+            <p className={`text-xs ${isNight ? "text-[#9E9A93]" : "text-[#6E6A63]"}`}>
+              睡眠习惯记录 - {yearMonthLabel}
+            </p>
+            <h1 className="mt-1 text-xl font-semibold tracking-tight">每天的睡前小记录</h1>
+          </div>
+          <button
+            type="button"
+            onClick={onFinish}
+            data-testid="skip-splash-btn"
+            className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+              isNight
+                ? "border-[#2D313A] bg-[#1B1E24] text-[#D8D4CC] hover:bg-[#242830]"
+                : "border-[#E5E1D8] bg-white text-[#4A463F] hover:bg-[#F3F0E8]"
+            }`}
+          >
+            跳过 {remainingSec}s
+          </button>
+        </div>
+
+        <div className="mt-4 flex items-center gap-3 text-xs">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#86EFAC]" />
+            <span>早睡整格</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#FCA5A5]" />
+            <span>晚睡整格</span>
+          </span>
+          <span className={isNight ? "text-[#9E9A93]" : "text-[#6E6A63]"}>
+            没完成也会记作一次经验
+          </span>
+        </div>
+
+        <div className="mt-5 grid grid-cols-7 gap-1.5 text-center text-[11px] font-medium opacity-70">
+          {WEEKDAYS.map((w) => (
+            <div key={w} className="py-1">
+              {w}
+            </div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-7 gap-1.5">
+          {cells.map((cell) => {
+            if (cell.dayNum === null) {
+              return <div key={cell.key} className="h-14" />;
+            }
+            const rec = cell.record;
+            let cellStyle = isNight
+              ? "bg-[#1B1E24] border-[#262A33] text-[#9D9890]"
+              : "bg-white/80 border-[#EAE6DD] text-[#6E6A63]";
+
+            if (rec) {
+              if (rec.isEarlySleep) {
+                cellStyle = isNight
+                  ? "bg-[#1A3528] border-[#29533E] text-[#BBF7D0]"
+                  : "bg-[#DCFCE7] border-[#BBF7D0] text-[#14532D]";
+              } else {
+                cellStyle = isNight
+                  ? "bg-[#3C1F24] border-[#5D2E36] text-[#FECACA]"
+                  : "bg-[#FEE2E2] border-[#FECACA] text-[#7F1D1D]";
+              }
+            }
+
+            return (
+              <div
+                key={cell.key}
+                className={`flex h-14 flex-col justify-between rounded-lg border p-1 ${cellStyle}`}
+              >
+                <div className="flex items-center justify-between text-[11px] font-semibold leading-none">
+                  <span>{cell.dayNum}</span>
+                  {rec && (
+                    <span className="text-[10px]">
+                      {rec.actionCompleted ? "✓" : "记"}
+                    </span>
+                  )}
+                </div>
+                {rec && (
+                  <div className="space-y-0.5 text-left leading-tight">
+                    <p className="truncate text-[9px] font-medium">{rec.actionShortTag}</p>
+                    <p className="truncate text-[8px] opacity-80">
+                      {buildCalendarCellShortStatus(rec)}
+                    </p>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="mt-6 space-y-3">
+        <div
+          className={`rounded-2xl border p-3.5 text-sm leading-relaxed ${
+            isNight
+              ? "border-[#2A2E37] bg-[#1B1E24] text-[#D8D4CC]"
+              : "border-[#E6E2D8] bg-white text-[#4A463F]"
+          }`}
+        >
+          红格子不是失败，只是提醒我们又积累了一次经验。每晚能多照顾自己一点就很好。
+        </div>
+
+        <div className="space-y-1.5">
+          <div
+            className={`h-1 w-full overflow-hidden rounded-full ${
+              isNight ? "bg-[#262A33]" : "bg-[#E6E2D8]"
+            }`}
+          >
+            <div
+              className="h-full bg-[#4E7A5B] transition-all duration-100"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+          <div className="flex items-center justify-between text-xs opacity-70">
+            <span>开屏无广告，仅展示你的睡眠节奏</span>
+            <button type="button" onClick={onFinish} className="underline underline-offset-2">
+              直接进入主页
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

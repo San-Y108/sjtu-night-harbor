@@ -21,3 +21,6 @@ web/data/*.json
 *.log
 npm-debug.log*
 pnpm-debug.log*
+
+# Local multi-agent-mesh runtime state & signing keys
+explorations/

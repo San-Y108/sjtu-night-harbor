@@ -1,4 +1,5 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { NightHarborApp } from "@/components/NightHarborApp";
 import { buildDelaStatus, getTodayFirstClass } from "@/lib/dela-bridge";
 import { buildTomorrowTimeBlocks } from "@/lib/day-planner";
@@ -41,6 +42,11 @@ export default async function HomePage({
 }: {
   searchParams?: Promise<{ density?: string }>;
 }) {
+  const headerList = await headers();
+  const host = (headerList.get("x-forwarded-host") || headerList.get("host") || "").toLowerCase();
+  if (host.startsWith("sjtu-sleep-app.") || host.startsWith("wanan-sjtu.")) {
+    redirect("/sleep");
+  }
   const cookieStore = await cookies();
   const resolvedSearch = searchParams ? await searchParams : undefined;
   const cookieUid = sanitizeVisitorId(cookieStore.get(VISITOR_COOKIE_NAME)?.value);
