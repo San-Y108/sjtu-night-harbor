@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.ColorDrawable;
@@ -16,6 +17,7 @@ import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -31,6 +33,7 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -38,17 +41,43 @@ import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 import android.widget.Toast;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
 
-    private static final String ALLOWED_HOST = "sjtu-sleep-app.vercel.app";
-    private static final String ENTRY_URL = "https://sjtu-sleep-app.vercel.app/sleep?client=android-apk";
-    private static final String UA_SUFFIX = " WananXiaojiAndroid/1.3.0";
-    private static final String OFFLINE_BASE_URL = "https://offline.wananxiaoji.local/";
-    private static final String OFFLINE_SCHEME = "wanan-offline";
+    private static final String ALLOWED_HOST = "appassets.androidplatform.net";
+    private static final String ENTRY_URL = "https://appassets.androidplatform.net/sleep?client=android-apk";
+    private static final String UA_SUFFIX = " WananXiaojiAndroid/1.5.0";
+
+    private static final String STATE_PREFS_NAME = "wanan-state";
+    private static final String KEY_RECORDS = "records";
     private static final String STATE_LAST_URL = "last_target_url";
     private static final String STATE_NIGHT_THEME = "night_theme";
+
+    private static final String ALLOWED_ICS_FILENAME = "sleep-bedtime-reminder.ics";
+    private static final String MIME_CALENDAR = "text/calendar";
+    private static final String MIME_JSON = "application/json";
+    private static final Pattern RESEARCH_EXPORT_PATTERN =
+            Pattern.compile("^wanan-stage2-anon-[A-Za-z0-9_-]{1,32}\\.json$");
+    private static final int REQ_EXPORT_FILE = 4101;
+    private static final int MAX_EXPORT_CHARS = 1_000_000;
+    private static final int MAX_STATE_CHARS = 4 * 1024 * 1024;
+
     private static final long BACK_EXIT_WINDOW_MS = 1800L;
     private static final long CLOCK_TICK_DEDUP_MS = 45L;
 
@@ -57,22 +86,109 @@ public class MainActivity extends Activity {
     private static final int SAGE_ACCENT_COLOR = 0xFF2F5E40;
     private static final int PROGRESS_TRACK_COLOR = 0xFFE8E4D8;
 
+    private static final Map<String, String> NO_STORE_HEADERS = buildNoStoreHeaders();
+
+    private final Object stateLock = new Object();
+    private final Object exportLock = new Object();
+    private final ExecutorService ioExecutor = Executors.newFixedThreadPool(4);
+
+    private SharedPreferences statePrefs;
+    private SecureStore secureStore;
+    private CloudConnection cloud;
+    private XiaomiConnection xiaomi;
+    private ConnectivityManager connectivityManager;
+    private ConnectivityManager.NetworkCallback networkCallback;
+
     private FrameLayout rootLayout;
     private WebView webView;
     private ProgressBar progressBar;
     private String lastTargetUrl = ENTRY_URL;
-    private boolean showingOfflinePage = false;
-    private boolean pendingMainFrameError = false;
-    private int offlineRetryTapCount = 0;
+    private volatile String currentPageUrl = ENTRY_URL;
     private boolean currentNightTheme = false;
     private boolean systemThemeApplied = false;
     private long lastBackPressAtMs = 0L;
     private long lastClockTickAtMs = 0L;
     private Toast exitToast;
 
+    private String pendingExportContent;
+    private boolean pendingExportIsResearch;
+
+    private static Map<String, String> buildNoStoreHeaders() {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Cache-Control", "no-store");
+        headers.put("X-Content-Type-Options", "nosniff");
+        return Collections.unmodifiableMap(headers);
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        statePrefs = getSharedPreferences(STATE_PREFS_NAME, Context.MODE_PRIVATE);
+        secureStore = new SecureStore(this);
+        cloud = new CloudConnection(
+                this,
+                secureStore,
+                statePrefs,
+                ioExecutor,
+                new CloudConnection.Host() {
+                    @Override
+                    public String readRecords() {
+                        return readStoredRecords();
+                    }
+
+                    @Override
+                    public boolean compareAndSetRecords(String expectedPrev, String nextJson) {
+                        return casStoredRecords(expectedPrev, nextJson);
+                    }
+
+                    @Override
+                    public boolean isNetworkAvailable() {
+                        return MainActivity.this.isNetworkAvailable();
+                    }
+
+                    @Override
+                    public void onRecordsChanged() {
+                        notifyWebRecordsChanged();
+                    }
+
+                    @Override
+                    public void onCloudSummaryChanged() {
+                        notifyWebSummaryChanged();
+                    }
+                });
+        xiaomi = new XiaomiConnection(
+                this,
+                secureStore,
+                statePrefs,
+                ioExecutor,
+                cloud,
+                new XiaomiConnection.Host() {
+                    @Override
+                    public String readRecords() {
+                        return readStoredRecords();
+                    }
+
+                    @Override
+                    public boolean compareAndSetRecords(String expectedPrev, String nextJson) {
+                        return casStoredRecords(expectedPrev, nextJson);
+                    }
+
+                    @Override
+                    public boolean isNetworkAvailable() {
+                        return MainActivity.this.isNetworkAvailable();
+                    }
+
+                    @Override
+                    public void onRecordsChanged() {
+                        notifyWebRecordsChanged();
+                    }
+
+                    @Override
+                    public void onXiaomiSummaryChanged() {
+                        notifyWebSummaryChanged();
+                    }
+                });
 
         if (savedInstanceState != null) {
             String savedUrl = savedInstanceState.getString(STATE_LAST_URL);
@@ -107,8 +223,138 @@ public class MainActivity extends Activity {
         setContentView(rootLayout);
         configureSystemBars();
         configureWebView();
+        registerNetworkObserver();
 
+        currentPageUrl = lastTargetUrl;
         webView.loadUrl(lastTargetUrl);
+    }
+
+    private void registerNetworkObserver() {
+        try {
+            ConnectivityManager cm =
+                    (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) {
+                return;
+            }
+            ConnectivityManager.NetworkCallback callback =
+                    new ConnectivityManager.NetworkCallback() {
+                        @Override
+                        public void onAvailable(Network network) {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+                            if (xiaomi != null) {
+                                xiaomi.sync(false);
+                            }
+                            if (cloud != null) {
+                                cloud.sync(false);
+                            }
+                        }
+                    };
+            cm.registerDefaultNetworkCallback(callback);
+            connectivityManager = cm;
+            networkCallback = callback;
+        } catch (RuntimeException ignored) {
+            // Best-effort network observer; offline app still works completely without it
+        }
+    }
+
+    private void unregisterNetworkObserver() {
+        if (connectivityManager != null && networkCallback != null) {
+            try {
+                connectivityManager.unregisterNetworkCallback(networkCallback);
+            } catch (RuntimeException ignored) {
+                // Ignore if already unregistered
+            }
+        }
+        networkCallback = null;
+        connectivityManager = null;
+    }
+
+    private String readStoredRecords() {
+        synchronized (stateLock) {
+            if (statePrefs == null) {
+                return "";
+            }
+            String stored = statePrefs.getString(KEY_RECORDS, "");
+            return stored != null ? stored : "";
+        }
+    }
+
+    private boolean casStoredRecords(String expectedPrevJson, String nextJson) {
+        if (nextJson == null || nextJson.length() > MAX_STATE_CHARS) {
+            return false;
+        }
+        String expected = expectedPrevJson == null ? "" : expectedPrevJson;
+        synchronized (stateLock) {
+            if (statePrefs == null) {
+                return false;
+            }
+            String current = statePrefs.getString(KEY_RECORDS, "");
+            if (current == null) {
+                current = "";
+            }
+            if (!current.equals(expected)) {
+                return false;
+            }
+            statePrefs.edit().putString(KEY_RECORDS, nextJson).apply();
+            return true;
+        }
+    }
+
+    private void notifyWebRecordsChanged() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (isFinishing() || isDestroyed() || webView == null || !isCurrentPageAllowed()) {
+                    return;
+                }
+                webView.evaluateJavascript(
+                        "(function(){try{if(typeof window.WananRecordsChanged==='function'){"
+                                + "window.WananRecordsChanged();"
+                                + "}else{"
+                                + "window.dispatchEvent(new Event('wanan-records-changed'));"
+                                + "}}catch(e){}})()",
+                        null);
+            }
+        });
+    }
+
+    private void notifyWebSummaryChanged() {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (isFinishing() || isDestroyed() || webView == null || !isCurrentPageAllowed()) {
+                    return;
+                }
+                webView.evaluateJavascript(
+                        "(function(){try{window.dispatchEvent(new Event('wanan-records-changed'));}catch(e){}})()",
+                        null);
+            }
+        });
+    }
+
+    private void dispatchWananResult(final String reqId, final String payloadJson) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (isFinishing() || isDestroyed() || webView == null || !isCurrentPageAllowed()) {
+                    return;
+                }
+                String script = "(function(){try{"
+                        + "if(typeof window.WananResult==='function'){"
+                        + "window.WananResult("
+                        + jsStringLiteral(reqId) + ","
+                        + jsStringLiteral(payloadJson) + ");"
+                        + "}}catch(e){}})()";
+                webView.evaluateJavascript(script, null);
+            }
+        });
+    }
+
+    private static String jsStringLiteral(String value) {
+        String quoted = JSONObject.quote(value == null ? "" : value);
+        return quoted.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
     }
 
     private ProgressBar buildTopProgressBar() {
@@ -190,16 +436,19 @@ public class MainActivity extends Activity {
     }
 
     private boolean isCurrentPageAllowed() {
-        if (webView == null) {
-            return false;
+        String url;
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            if (webView == null) {
+                return false;
+            }
+            url = webView.getUrl();
+            if (url == null) {
+                url = currentPageUrl;
+            }
+        } else {
+            url = currentPageUrl;
         }
-        String curUrl = webView.getUrl();
-        if (showingOfflinePage) {
-            return curUrl == null
-                    || curUrl.startsWith(OFFLINE_BASE_URL)
-                    || isAllowedAppUri(Uri.parse(curUrl));
-        }
-        return curUrl != null && isAllowedAppUri(Uri.parse(curUrl));
+        return url != null && isAllowedAppUri(Uri.parse(url));
     }
 
     private int resolveHapticConstant(String kind) {
@@ -229,10 +478,13 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void hapticTick(final String kind) {
+            if (!isCurrentPageAllowed()) {
+                return;
+            }
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    if (isFinishing() || isDestroyed() || !isCurrentPageAllowed()) {
+                    if (isFinishing() || isDestroyed() || webView == null || !isCurrentPageAllowed()) {
                         return;
                     }
                     int hapticConstant = resolveHapticConstant(kind);
@@ -250,6 +502,9 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void setTheme(final boolean isNight) {
+            if (!isCurrentPageAllowed()) {
+                return;
+            }
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
@@ -259,6 +514,251 @@ public class MainActivity extends Activity {
                     applySystemTheme(isNight);
                 }
             });
+        }
+
+        @JavascriptInterface
+        public String loadState() {
+            if (!isCurrentPageAllowed()) {
+                return "";
+            }
+            return readStoredRecords();
+        }
+
+        @JavascriptInterface
+        public boolean saveState(final String nextJson, final String expectedPrevJson) {
+            if (!isCurrentPageAllowed()) {
+                return false;
+            }
+            boolean saved = casStoredRecords(expectedPrevJson, nextJson);
+            if (saved && cloud != null) {
+                cloud.queue();
+            }
+            return saved;
+        }
+
+        @JavascriptInterface
+        public void request(
+                final String reqId,
+                final String url,
+                final String method,
+                final String headersJson,
+                final String body) {
+            if (reqId == null || reqId.isEmpty() || !isCurrentPageAllowed()) {
+                return;
+            }
+            try {
+                ioExecutor.execute(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing() || isDestroyed() || !isCurrentPageAllowed()) {
+                            return;
+                        }
+                        try {
+                            String stateSnapshot = readStoredRecords();
+                            JSONObject response = NativeHttp.perform(
+                                    stateSnapshot,
+                                    url,
+                                    method,
+                                    headersJson,
+                                    body);
+                            dispatchWananResult(reqId, response.toString());
+                        } catch (IOException | JSONException | RuntimeException e) {
+                            dispatchWananResult(reqId, buildErrorPayload(e.getMessage()));
+                        }
+                    }
+                });
+            } catch (RejectedExecutionException e) {
+                dispatchWananResult(reqId, buildErrorPayload("应用正在关闭"));
+            }
+        }
+
+        @JavascriptInterface
+        public boolean exportFile(
+                final String filename,
+                final String mimeType,
+                final String content) {
+            if (!isCurrentPageAllowed()
+                    || filename == null
+                    || mimeType == null
+                    || content == null
+                    || content.length() > MAX_EXPORT_CHARS) {
+                return false;
+            }
+            final String trimmedName = filename.trim();
+            final String baseMime = extractBaseMime(mimeType);
+            final boolean isIcs = ALLOWED_ICS_FILENAME.equals(trimmedName)
+                    && MIME_CALENDAR.equals(baseMime);
+            final boolean isResearchJson = RESEARCH_EXPORT_PATTERN.matcher(trimmedName).matches()
+                    && MIME_JSON.equals(baseMime);
+            if (!isIcs && !isResearchJson) {
+                return false;
+            }
+            final String canonicalMime = isIcs ? MIME_CALENDAR : MIME_JSON;
+
+            synchronized (exportLock) {
+                pendingExportContent = content;
+                pendingExportIsResearch = isResearchJson;
+            }
+
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (isFinishing() || isDestroyed() || !isCurrentPageAllowed()) {
+                        clearPendingExport();
+                        return;
+                    }
+                    launchCreateDocument(trimmedName, canonicalMime);
+                }
+            });
+            return true;
+        }
+
+        @JavascriptInterface
+        public void openCloud() {
+            if (!isCurrentPageAllowed()) {
+                return;
+            }
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (isFinishing() || isDestroyed() || !isCurrentPageAllowed() || cloud == null) {
+                        return;
+                    }
+                    cloud.openDialog();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String cloudSummary() {
+            if (!isCurrentPageAllowed() || cloud == null) {
+                return "";
+            }
+            return cloud.summary();
+        }
+
+        @JavascriptInterface
+        public void openXiaomi() {
+            if (!isCurrentPageAllowed()) {
+                return;
+            }
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (isFinishing() || isDestroyed() || !isCurrentPageAllowed() || xiaomi == null) {
+                        return;
+                    }
+                    xiaomi.openDialog();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String xiaomiSummary() {
+            if (!isCurrentPageAllowed() || xiaomi == null) {
+                return "";
+            }
+            return xiaomi.summary();
+        }
+    }
+
+    private static String extractBaseMime(String mimeType) {
+        int semi = mimeType.indexOf(';');
+        String raw = semi >= 0 ? mimeType.substring(0, semi) : mimeType;
+        return raw.trim().toLowerCase(Locale.US);
+    }
+
+    private static String buildErrorPayload(String message) {
+        try {
+            JSONObject err = new JSONObject();
+            err.put("ok", false);
+            err.put("status", 0);
+            err.put("error", (message != null && !message.trim().isEmpty())
+                    ? message.trim()
+                    : "网络请求未成功，请稍后重试");
+            return err.toString();
+        } catch (JSONException e) {
+            return "{\"ok\":false,\"status\":0,\"error\":\"Request failed\"}";
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void launchCreateDocument(String filename, String mimeType) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType(mimeType);
+            intent.putExtra(Intent.EXTRA_TITLE, filename);
+            startActivityForResult(intent, REQ_EXPORT_FILE);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            clearPendingExport();
+            Toast.makeText(this, "当前设备未找到可用的系统文件保存器", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void clearPendingExport() {
+        synchronized (exportLock) {
+            pendingExportContent = null;
+            pendingExportIsResearch = false;
+        }
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_EXPORT_FILE) {
+            return;
+        }
+        final String contentToWrite;
+        final boolean isResearch;
+        synchronized (exportLock) {
+            contentToWrite = pendingExportContent;
+            isResearch = pendingExportIsResearch;
+            pendingExportContent = null;
+            pendingExportIsResearch = false;
+        }
+        if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null
+                || contentToWrite == null) {
+            return;
+        }
+        final Uri targetUri = data.getData();
+        try {
+            ioExecutor.execute(new Runnable() {
+                @Override
+                public void run() {
+                    boolean ok = false;
+                    try (OutputStream out = getContentResolver().openOutputStream(targetUri)) {
+                        if (out != null) {
+                            out.write(contentToWrite.getBytes(StandardCharsets.UTF_8));
+                            out.flush();
+                            ok = true;
+                        }
+                    } catch (IOException | RuntimeException e) {
+                        ok = false;
+                    }
+                    final boolean success = ok;
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
+                            String msg;
+                            if (!success) {
+                                msg = "保存文件失败，请重试";
+                            } else if (isResearch) {
+                                msg = "已保存匿名科研试用数据包 (JSON)";
+                            } else {
+                                msg = "已保存每日闹钟日历文件 (.ics)，可导入系统日历";
+                            }
+                            Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
+            });
+        } catch (RejectedExecutionException ignored) {
+            // Activity shutting down
         }
     }
 
@@ -277,7 +777,7 @@ public class MainActivity extends Activity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
-        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
         settings.setSupportZoom(false);
@@ -292,17 +792,13 @@ public class MainActivity extends Activity {
 
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
-        cookieManager.setAcceptThirdPartyCookies(webView, true);
+        cookieManager.setAcceptThirdPartyCookies(webView, false);
 
         webView.addJavascriptInterface(new WananNativeBridge(), "WananNative");
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onProgressChanged(WebView view, int newProgress) {
-                if (showingOfflinePage) {
-                    progressBar.setVisibility(View.GONE);
-                    return;
-                }
                 if (newProgress >= 100) {
                     progressBar.setProgress(100);
                     progressBar.setVisibility(View.GONE);
@@ -317,23 +813,29 @@ public class MainActivity extends Activity {
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
+            public WebResourceResponse shouldInterceptRequest(
+                    WebView view,
+                    WebResourceRequest request) {
+                if (request == null || request.getUrl() == null) {
+                    return emptyResponse(403, "Forbidden");
+                }
+                return serveOfflineAsset(request.getUrl());
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (request == null || request.getUrl() == null) {
-                    return false;
+                    return true;
                 }
                 return handleUriNavigation(request.getUrl());
             }
 
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
-                if (url != null && (url.startsWith(OFFLINE_BASE_URL) || "about:blank".equals(url))) {
-                    progressBar.setVisibility(View.GONE);
-                    return;
-                }
-                pendingMainFrameError = false;
+                currentPageUrl = url != null ? url : "";
                 if (url != null) {
                     Uri parsed = Uri.parse(url);
-                    if (isAllowedAppUri(parsed) && !isIcsDownloadUri(parsed)) {
+                    if (isAllowedAppUri(parsed)) {
                         lastTargetUrl = url;
                     }
                 }
@@ -342,18 +844,19 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
+                currentPageUrl = url != null ? url : "";
                 progressBar.setVisibility(View.GONE);
-                if (url != null && (url.startsWith(OFFLINE_BASE_URL) || "about:blank".equals(url))) {
-                    if (pendingMainFrameError) {
-                        showingOfflinePage = true;
-                        pendingMainFrameError = false;
+                CookieManager.getInstance().flush();
+            }
+
+            @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                super.doUpdateVisitedHistory(view, url, isReload);
+                if (url != null) {
+                    currentPageUrl = url;
+                    if (isAllowedAppUri(Uri.parse(url))) {
+                        lastTargetUrl = url;
                     }
-                    return;
-                }
-                if (url != null && !pendingMainFrameError) {
-                    showingOfflinePage = false;
-                    offlineRetryTapCount = 0;
-                    CookieManager.getInstance().flush();
                 }
             }
 
@@ -362,26 +865,11 @@ public class MainActivity extends Activity {
                     WebView view,
                     WebResourceRequest request,
                     WebResourceError error) {
-                if (request == null || !request.isForMainFrame()) {
-                    return;
+                // Offline-first shell: never kick the user to an offline error page
+                // when airplane mode or weak campus Wi-Fi blocks subresources.
+                if (request != null && request.isForMainFrame()) {
+                    progressBar.setVisibility(View.GONE);
                 }
-                Uri failedUri = request.getUrl();
-                if (failedUri != null) {
-                    String failedUrl = failedUri.toString();
-                    if (failedUrl.startsWith(OFFLINE_BASE_URL) || "about:blank".equals(failedUrl)) {
-                        return;
-                    }
-                    if (isAllowedAppUri(failedUri) && !isIcsDownloadUri(failedUri)) {
-                        lastTargetUrl = failedUrl;
-                    }
-                }
-                if (error != null && error.getDescription() != null) {
-                    String desc = error.getDescription().toString();
-                    if (desc.contains("ERR_ABORTED")) {
-                        return;
-                    }
-                }
-                showOfflinePage();
             }
         });
 
@@ -401,19 +889,59 @@ public class MainActivity extends Activity {
         });
     }
 
+    private WebResourceResponse serveOfflineAsset(Uri uri) {
+        if (!isAllowedAppUri(uri)) {
+            return emptyResponse(403, "Forbidden");
+        }
+        String path = uri.getPath();
+        if (path == null || path.isEmpty()) {
+            path = "/";
+        }
+        String assetName;
+        String mimeType;
+        if ("/".equals(path) || "/sleep".equals(path) || "/sleep/".equals(path)) {
+            assetName = "app/index.html";
+            mimeType = "text/html";
+        } else if ("/app.js".equals(path)) {
+            assetName = "app/app.js";
+            mimeType = "application/javascript";
+        } else if ("/app.css".equals(path)) {
+            assetName = "app/app.css";
+            mimeType = "text/css";
+        } else {
+            return emptyResponse(404, "Not Found");
+        }
+
+        try {
+            InputStream stream = getAssets().open(assetName);
+            return new WebResourceResponse(
+                    mimeType,
+                    "UTF-8",
+                    200,
+                    "OK",
+                    NO_STORE_HEADERS,
+                    stream);
+        } catch (IOException e) {
+            return emptyResponse(404, "Not Found");
+        }
+    }
+
+    private static WebResourceResponse emptyResponse(int statusCode, String reasonPhrase) {
+        return new WebResourceResponse(
+                "text/plain",
+                "UTF-8",
+                statusCode,
+                reasonPhrase,
+                NO_STORE_HEADERS,
+                new ByteArrayInputStream(new byte[0]));
+    }
+
     private boolean handleUriNavigation(Uri uri) {
         String scheme = uri.getScheme();
         if (scheme == null) {
-            return false;
-        }
-        String lowerScheme = scheme.toLowerCase(Locale.US);
-
-        if (OFFLINE_SCHEME.equals(lowerScheme)) {
-            if ("retry".equalsIgnoreCase(uri.getHost())) {
-                retryLastPage();
-            }
             return true;
         }
+        String lowerScheme = scheme.toLowerCase(Locale.US);
 
         if ("bark".equals(lowerScheme)
                 || "ntfy".equals(lowerScheme)
@@ -425,13 +953,7 @@ public class MainActivity extends Activity {
         }
 
         if ("http".equals(lowerScheme) || "https".equals(lowerScheme)) {
-            if (isIcsDownloadUri(uri)) {
-                openExternalUri(uri);
-                return true;
-            }
             if (isAllowedAppUri(uri)) {
-                showingOfflinePage = false;
-                offlineRetryTapCount = 0;
                 lastTargetUrl = uri.toString();
                 return false;
             }
@@ -457,22 +979,11 @@ public class MainActivity extends Activity {
         }
         String scheme = uri.getScheme();
         String host = uri.getHost();
+        int port = uri.getPort();
         return "https".equalsIgnoreCase(scheme)
-                && ALLOWED_HOST.equalsIgnoreCase(host);
-    }
-
-    private boolean isIcsDownloadUri(Uri uri) {
-        if (uri == null) {
-            return false;
-        }
-        String path = uri.getPath();
-        if (path == null) {
-            return false;
-        }
-        String lowerPath = path.toLowerCase(Locale.US);
-        return lowerPath.endsWith(".ics")
-                || lowerPath.contains("/api/sleep-app/push/alarm.ics")
-                || lowerPath.contains("/api/calendar/winddown.ics");
+                && ALLOWED_HOST.equalsIgnoreCase(host)
+                && uri.getEncodedUserInfo() == null
+                && (port == -1 || port == 443);
     }
 
     private void openExternalUri(Uri uri) {
@@ -481,10 +992,11 @@ public class MainActivity extends Activity {
         }
         String lowerScheme = uri.getScheme().toLowerCase(Locale.US);
         if ("blob".equals(lowerScheme)) {
-            Toast.makeText(this, "此类本地导出文件请用系统浏览器打开网页版保存", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "请直接点击页面内导出按钮保存到手机文件", Toast.LENGTH_SHORT).show();
             return;
         }
         if ("file".equals(lowerScheme)
+                || "content".equals(lowerScheme)
                 || "javascript".equals(lowerScheme)
                 || "data".equals(lowerScheme)) {
             return;
@@ -510,27 +1022,12 @@ public class MainActivity extends Activity {
         return "未找到可打开此链接的系统应用";
     }
 
-    private void retryLastPage() {
-        if (webView == null) {
-            return;
-        }
-        webView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, 0);
-        if (!isNetworkAvailable() && offlineRetryTapCount == 0) {
-            offlineRetryTapCount++;
-            webView.evaluateJavascript("window.showRetryNotice && window.showRetryNotice();", null);
-            return;
-        }
-        offlineRetryTapCount = 0;
-        showingOfflinePage = false;
-        progressBar.setVisibility(View.VISIBLE);
-        webView.loadUrl(lastTargetUrl != null ? lastTargetUrl : ENTRY_URL);
-    }
-
     private boolean isNetworkAvailable() {
         try {
-            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            ConnectivityManager cm =
+                    (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
             if (cm == null) {
-                return true;
+                return false;
             }
             Network active = cm.getActiveNetwork();
             if (active == null) {
@@ -539,23 +1036,8 @@ public class MainActivity extends Activity {
             NetworkCapabilities caps = cm.getNetworkCapabilities(active);
             return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
         } catch (RuntimeException e) {
-            return true;
+            return false;
         }
-    }
-
-    private void showOfflinePage() {
-        pendingMainFrameError = true;
-        showingOfflinePage = true;
-        offlineRetryTapCount = 0;
-        applySystemTheme(false);
-        progressBar.setVisibility(View.GONE);
-        webView.stopLoading();
-        webView.loadDataWithBaseURL(
-                OFFLINE_BASE_URL,
-                OFFLINE_HTML,
-                "text/html",
-                "UTF-8",
-                OFFLINE_BASE_URL);
     }
 
     @Override
@@ -563,6 +1045,14 @@ public class MainActivity extends Activity {
         super.onResume();
         if (webView != null) {
             webView.onResume();
+        }
+        if (isNetworkAvailable()) {
+            if (xiaomi != null) {
+                xiaomi.sync(false);
+            }
+            if (cloud != null) {
+                cloud.sync(false);
+            }
         }
     }
 
@@ -594,7 +1084,7 @@ public class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (!showingOfflinePage && webView != null) {
+        if (webView != null) {
             try {
                 webView.evaluateJavascript(
                         "(function(){try{return !!(window.__wananHandleBack&&window.__wananHandleBack());}catch(e){return false;}})()",
@@ -608,9 +1098,11 @@ public class MainActivity extends Activity {
                                     lastBackPressAtMs = 0L;
                                     if (webView != null) {
                                         long now = SystemClock.elapsedRealtime();
-                                        if (lastClockTickAtMs == 0L || (now - lastClockTickAtMs) >= CLOCK_TICK_DEDUP_MS) {
+                                        if (lastClockTickAtMs == 0L
+                                                || (now - lastClockTickAtMs) >= CLOCK_TICK_DEDUP_MS) {
                                             lastClockTickAtMs = now;
-                                            webView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, 0);
+                                            webView.performHapticFeedback(
+                                                    HapticFeedbackConstants.CLOCK_TICK, 0);
                                         }
                                     }
                                     return;
@@ -628,7 +1120,7 @@ public class MainActivity extends Activity {
     }
 
     private void handleFallbackBackNavigation() {
-        if (webView != null && !showingOfflinePage && webView.canGoBack()) {
+        if (webView != null && webView.canGoBack()) {
             lastBackPressAtMs = 0L;
             webView.goBack();
             return;
@@ -653,6 +1145,17 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        unregisterNetworkObserver();
+        clearPendingExport();
+        if (xiaomi != null) {
+            xiaomi.destroy();
+            xiaomi = null;
+        }
+        if (cloud != null) {
+            cloud.destroy();
+            cloud = null;
+        }
+        ioExecutor.shutdownNow();
         if (exitToast != null) {
             exitToast.cancel();
             exitToast = null;
@@ -671,324 +1174,4 @@ public class MainActivity extends Activity {
         }
         super.onDestroy();
     }
-
-    private static final String OFFLINE_HTML = """
-            <!doctype html>
-            <html lang="zh-CN">
-            <head>
-              <meta charset="utf-8" />
-              <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-              <title>晚安小记 离线安抚</title>
-              <style>
-                * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-                html, body {
-                  margin: 0;
-                  padding: 0;
-                  min-height: 100%;
-                  background: #FAF9F5;
-                  color: #242925;
-                  font-family: -apple-system, BlinkMacSystemFont, "Noto Sans SC", "PingFang SC", sans-serif;
-                }
-                body {
-                  display: flex;
-                  align-items: center;
-                  justify-content: center;
-                  padding: 24px 18px 32px;
-                }
-                .card {
-                  width: 100%;
-                  max-width: 390px;
-                  background: #FFFFFF;
-                  border: 1px solid #E7E3D7;
-                  border-radius: 26px;
-                  padding: 28px 22px 24px;
-                  box-shadow: 0 10px 30px rgba(47, 94, 64, 0.06);
-                  text-align: center;
-                }
-                .badge {
-                  display: inline-block;
-                  padding: 5px 12px;
-                  border-radius: 999px;
-                  background: #EEF3EF;
-                  color: #2F5E40;
-                  font-size: 12px;
-                  font-weight: 600;
-                  letter-spacing: 0.04em;
-                }
-                h1 {
-                  margin: 14px 0 8px;
-                  font-size: 21px;
-                  line-height: 1.35;
-                  font-weight: 700;
-                  color: #1F2621;
-                }
-                .subtitle {
-                  margin: 0;
-                  font-size: 14px;
-                  line-height: 1.65;
-                  color: #5C675F;
-                }
-                .stage {
-                  margin: 26px auto 14px;
-                  width: 196px;
-                  height: 196px;
-                  display: flex;
-                  align-items: center;
-                  justify-content: center;
-                  position: relative;
-                }
-                .ring-outer {
-                  position: absolute;
-                  width: 184px;
-                  height: 184px;
-                  border-radius: 50%;
-                  background: #E7EFE9;
-                  opacity: 0.72;
-                  transform: scale(0.76);
-                  will-change: transform, opacity;
-                }
-                .ring-inner {
-                  position: relative;
-                  width: 136px;
-                  height: 136px;
-                  border-radius: 50%;
-                  background: #2F5E40;
-                  color: #FAF9F5;
-                  display: flex;
-                  flex-direction: column;
-                  align-items: center;
-                  justify-content: center;
-                  transform: scale(0.84);
-                  will-change: transform;
-                  box-shadow: 0 8px 22px rgba(47, 94, 64, 0.22);
-                }
-                .phase {
-                  font-size: 16px;
-                  font-weight: 600;
-                  letter-spacing: 0.05em;
-                }
-                .count {
-                  margin-top: 4px;
-                  font-size: 28px;
-                  font-weight: 700;
-                  font-variant-numeric: tabular-nums;
-                }
-                .rhythm {
-                  margin: 4px 0 0;
-                  font-size: 13px;
-                  color: #46574C;
-                }
-                .bar-wrap {
-                  margin: 14px auto 8px;
-                  width: 100%;
-                  height: 6px;
-                  border-radius: 999px;
-                  background: #EFECE3;
-                  overflow: hidden;
-                }
-                .bar-fill {
-                  height: 100%;
-                  width: 0%;
-                  border-radius: 999px;
-                  background: #2F5E40;
-                }
-                .meta {
-                  font-size: 12px;
-                  color: #6B756E;
-                  min-height: 18px;
-                }
-                .note {
-                  margin: 16px 0 18px;
-                  padding: 11px 13px;
-                  border-radius: 14px;
-                  background: #F6F4EC;
-                  color: #4B554E;
-                  font-size: 13px;
-                  line-height: 1.55;
-                }
-                .notice {
-                  display: none;
-                  margin: 0 0 12px;
-                  padding: 9px 12px;
-                  border-radius: 12px;
-                  background: #EEF3EF;
-                  color: #2F5E40;
-                  font-size: 12.5px;
-                  line-height: 1.5;
-                }
-                .actions {
-                  display: flex;
-                  gap: 10px;
-                }
-                .btn {
-                  flex: 1;
-                  display: inline-flex;
-                  align-items: center;
-                  justify-content: center;
-                  min-height: 46px;
-                  border-radius: 14px;
-                  font-size: 15px;
-                  font-weight: 600;
-                  text-decoration: none;
-                  border: 0;
-                  cursor: pointer;
-                  user-select: none;
-                  -webkit-user-select: none;
-                  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease, background-color 0.14s ease;
-                  will-change: transform;
-                }
-                .btn:active {
-                  transform: scale(0.97);
-                  opacity: 0.92;
-                }
-                .btn-primary {
-                  background: #2F5E40;
-                  color: #FAF9F5;
-                }
-                .btn-secondary {
-                  background: #EEF3EF;
-                  color: #2F5E40;
-                  max-width: 120px;
-                }
-              </style>
-            </head>
-            <body>
-              <main class="card">
-                <span class="badge">晚安小记 离线模式</span>
-                <h1>暂时没有连上网络</h1>
-                <p class="subtitle">你的记录不会丢失。先跟着做一轮 15 秒 4-4-7 慢呼吸，网络恢复后随时回到主页面。</p>
-
-                <div class="stage" aria-live="polite">
-                  <div class="ring-outer" id="ringOuter"></div>
-                  <div class="ring-inner" id="ringInner">
-                    <div class="phase" id="phaseText">慢慢吸气</div>
-                    <div class="count" id="countText">4s</div>
-                  </div>
-                </div>
-
-                <p class="rhythm" id="hintText">用鼻子轻柔吸气 4 秒 (4-4-7 共 15 秒)</p>
-                <div class="bar-wrap"><div class="bar-fill" id="barFill"></div></div>
-                <div class="meta" id="roundMeta">第 1 轮进行中，随时可暂停或重连</div>
-
-                <div class="note">如果今晚没完成睡前小动作，我们又积累了一次经验。先让身体慢下来就好。</div>
-                <div class="notice" id="retryNotice">目前还没检测到 Wi-Fi 或流量连接，呼吸节拍为你保留着；再点一次可强制尝试连接。</div>
-
-                <div class="actions">
-                  <button class="btn btn-secondary" type="button" id="toggleBtn">暂停</button>
-                  <a class="btn btn-primary" href="wanan-offline://retry">重新连接</a>
-                </div>
-              </main>
-
-              <script>
-                (function () {
-                  var CYCLE_MS = 15000;
-                  var INHALE_MS = 4000;
-                  var HOLD_MS = 4000;
-                  var EXHALE_MS = 7000;
-
-                  var ringOuter = document.getElementById("ringOuter");
-                  var ringInner = document.getElementById("ringInner");
-                  var phaseText = document.getElementById("phaseText");
-                  var countText = document.getElementById("countText");
-                  var hintText = document.getElementById("hintText");
-                  var barFill = document.getElementById("barFill");
-                  var roundMeta = document.getElementById("roundMeta");
-                  var toggleBtn = document.getElementById("toggleBtn");
-                  var retryNotice = document.getElementById("retryNotice");
-
-                  function triggerHaptic(kind) {
-                    try {
-                      if (window.WananNative && typeof window.WananNative.hapticTick === "function") {
-                        window.WananNative.hapticTick(kind);
-                      }
-                    } catch (e) {
-                    }
-                  }
-
-                  var running = true;
-                  var totalElapsed = 0;
-                  var lastTick = Date.now();
-
-                  function easeInOut(t) {
-                    return 0.5 - 0.5 * Math.cos(Math.PI * t);
-                  }
-
-                  function render(ms) {
-                    var completed = Math.floor(ms / CYCLE_MS);
-                    var pos = ms % CYCLE_MS;
-                    var progressPct = (pos / CYCLE_MS) * 100;
-                    barFill.style.width = progressPct.toFixed(1) + "%";
-
-                    var scaleInner = 0.84;
-                    var scaleOuter = 0.76;
-                    var outerOpacity = 0.58;
-
-                    if (pos < INHALE_MS) {
-                      var tIn = easeInOut(pos / INHALE_MS);
-                      var remIn = Math.ceil((INHALE_MS - pos) / 1000);
-                      phaseText.textContent = "慢慢吸气";
-                      countText.textContent = remIn + "s";
-                      hintText.textContent = "用鼻子轻柔吸气 4 秒 (4-4-7 共 15 秒)";
-                      scaleInner = 0.84 + 0.20 * tIn;
-                      scaleOuter = 0.76 + 0.28 * tIn;
-                      outerOpacity = 0.58 + 0.30 * tIn;
-                    } else if (pos < INHALE_MS + HOLD_MS) {
-                      var remHold = Math.ceil((INHALE_MS + HOLD_MS - pos) / 1000);
-                      phaseText.textContent = "轻柔停住";
-                      countText.textContent = remHold + "s";
-                      hintText.textContent = "放松肩膀与下巴，轻停 4 秒";
-                      scaleInner = 1.04;
-                      scaleOuter = 1.04;
-                      outerOpacity = 0.88;
-                    } else {
-                      var exPos = pos - INHALE_MS - HOLD_MS;
-                      var tEx = easeInOut(exPos / EXHALE_MS);
-                      var remEx = Math.ceil((EXHALE_MS - exPos) / 1000);
-                      phaseText.textContent = "缓缓呼气";
-                      countText.textContent = remEx + "s";
-                      hintText.textContent = "像吹凉热茶一样慢慢呼气 7 秒";
-                      scaleInner = 1.04 - 0.20 * tEx;
-                      scaleOuter = 1.04 - 0.28 * tEx;
-                      outerOpacity = 0.88 - 0.30 * tEx;
-                    }
-
-                    ringInner.style.transform = "scale(" + scaleInner.toFixed(3) + ")";
-                    ringOuter.style.transform = "scale(" + scaleOuter.toFixed(3) + ")";
-                    ringOuter.style.opacity = outerOpacity.toFixed(3);
-
-                    if (!running) {
-                      roundMeta.textContent = "已暂停 (已完成 " + completed + " 轮)";
-                    } else if (completed > 0) {
-                      roundMeta.textContent = "已完成 " + completed + " 轮 15 秒慢呼吸，继续第 " + (completed + 1) + " 轮";
-                    } else {
-                      roundMeta.textContent = "第 1 轮进行中，随时可暂停或重连";
-                    }
-                  }
-
-                  toggleBtn.addEventListener("click", function () {
-                    triggerHaptic("light");
-                    running = !running;
-                    lastTick = Date.now();
-                    toggleBtn.textContent = running ? "暂停" : "继续";
-                    render(totalElapsed);
-                  });
-
-                  window.showRetryNotice = function () {
-                    retryNotice.style.display = "block";
-                  };
-
-                  render(0);
-                  setInterval(function () {
-                    var now = Date.now();
-                    if (running) {
-                      totalElapsed += Math.max(0, Math.min(250, now - lastTick));
-                      render(totalElapsed);
-                    }
-                    lastTick = now;
-                  }, 50);
-                })();
-              </script>
-            </body>
-            </html>
-            """;
 }

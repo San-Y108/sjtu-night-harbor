@@ -26,6 +26,31 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.5.2
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Build offline web bundle for Android assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm --dir web install --frozen-lockfile
+          pnpm --dir web build
+          pnpm --dir web build:android-bundle
+          for asset in index.html app.css app.js; do
+            target="android-app/app/src/main/assets/app/${asset}"
+            test -s "$target" || { echo "Error: Missing or empty Android asset: $target" >&2; exit 1; }
+          done
+          ls -lh android-app/app/src/main/assets/app/
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -129,6 +154,21 @@ jobs:
 
           "$BUILD_TOOLS/apksigner" verify --verbose "$OUTPUT_APK"
 
+          APK_LIST="$(unzip -l "$OUTPUT_APK")"
+          for required_entry in \
+            "assets/app/index.html" \
+            "assets/app/app.css" \
+            "assets/app/app.js" \
+            "assets/THIRD_PARTY_NOTICES.txt" \
+            "assets/licenses/mifit-MIT.txt" \
+            "assets/licenses/mifit-THIRD-PARTY.txt"; do
+            if ! printf '%s\n' "$APK_LIST" | awk -v target="$required_entry" '$NF == target { found=1 } END { exit !found }'; then
+              echo "Error: Required entry missing from APK: ${required_entry}" >&2
+              exit 1
+            fi
+          done
+          echo "Verified offline bundle and third-party notices inside $OUTPUT_APK"
+
           rm -f "$KEYSTORE_PATH" "$ALIGNED_APK"
 
           APK_BYTES=$(stat -c%s "$OUTPUT_APK")
@@ -156,20 +196,27 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest
-          name: "晚安小记 Android 试用安装包 (最新版)"
+          name: "晚安小记 Android 试用安装包 (v1.5.0)"
           files: wanan-xiaoji.apk
           make_latest: true
           body: |
             ## 晚安小记 Android 试用安装包
 
             - 应用包名: `com.sjtu.wananxiaoji`
-            - 版本号: `1.3.0` (`versionCode 103`)
-            - 兼容系统: Android 7.0 (API 24) 及以上
+            - 版本号: `1.5.0` (`versionCode 105`)
+            - 兼容系统: Android 8.0 (API 26) 及以上
             - 安装包大小: `${{ steps.sign_apk.outputs.apk_kb }} KB` (`${{ steps.sign_apk.outputs.apk_bytes }}` bytes)
             - SHA-256: `${{ steps.sign_apk.outputs.apk_sha256 }}`
             - 签名方式: `${{ steps.sign_apk.outputs.sign_mode }}`
             - 构建提交: `${{ github.sha }}`
-            - 仅申请 2 项最小权限: `INTERNET` 与 `ACCESS_NETWORK_STATE` (零通讯录、零定位、零存储权限)
+            - 仅申请 2 项最小权限: `INTERNET` 与 `ACCESS_NETWORK_STATE` (零通讯录、零定位、零存储权限，禁用云备份 `allowBackup=false`)
+
+            ### v1.5.0 核心更新 (国内离线优先版)
+            - **国内离线优先架构**: 前端资源已直接内置于 APK (`assets/app/`)，无需连接外网即可秒开使用，飞行模式与弱网环境下不中断、不跳转离线报错页。
+            - **坚果云 WebDAV 云同步 (可选)**: 支持使用坚果云第三方应用密码进行双向同步 (`dav.jianguoyun.com`)，支持 ETag 并发校验、2.5 秒防抖上传、15 分钟静默同步与三路冲突保护弹窗 (覆盖前自动保留本机备份)。
+            - **小米运动健康睡眠同步 (可选)**: 通过小米官方浏览器确认授权，自动拉取中国大陆区夜间睡眠 `daily_report`，按 `Asia/Shanghai` 凌晨 05:00 睡眠周期准确归属并保留已有睡前小动作与晨起体感；续期凭据仅由 Android Keystore 硬件加密保存在本机，绝不上传坚果云或科研导出。
+            - **Wave 7 匿名科研导出与日历闹钟导出**: 原生调用系统文件保存器 (`ACTION_CREATE_DOCUMENT`) 导出匿名试用数据包 (`wanan-stage2-anon-*.json`) 与每日睡前闹钟日历 (`sleep-bedtime-reminder.ics`)。
+            - **原生触感与系统栏联动**: 保留 45ms 防抖微震触感、昼夜状态栏与导航栏自动同步、边缘返回手势与 1800ms 双击退出提示。
 
             ### 网页直达入口 (免安装备选)
             https://sjtu-sleep-app.vercel.app/sleep
