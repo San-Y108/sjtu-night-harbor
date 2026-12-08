@@ -16,7 +16,9 @@ import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -24,6 +26,8 @@ import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -44,8 +48,12 @@ public class MainActivity extends Activity {
     private static final String OFFLINE_BASE_URL = "https://offline.wananxiaoji.local/";
     private static final String OFFLINE_SCHEME = "wanan-offline";
     private static final String STATE_LAST_URL = "last_target_url";
+    private static final String STATE_NIGHT_THEME = "night_theme";
+    private static final long BACK_EXIT_WINDOW_MS = 1800L;
+    private static final long CLOCK_TICK_DEDUP_MS = 45L;
 
     private static final int WARM_BG_COLOR = 0xFFFAF9F5;
+    private static final int NIGHT_BG_COLOR = 0xFF131519;
     private static final int SAGE_ACCENT_COLOR = 0xFF2F5E40;
     private static final int PROGRESS_TRACK_COLOR = 0xFFE8E4D8;
 
@@ -56,6 +64,11 @@ public class MainActivity extends Activity {
     private boolean showingOfflinePage = false;
     private boolean pendingMainFrameError = false;
     private int offlineRetryTapCount = 0;
+    private boolean currentNightTheme = false;
+    private boolean systemThemeApplied = false;
+    private long lastBackPressAtMs = 0L;
+    private long lastClockTickAtMs = 0L;
+    private Toast exitToast;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -66,14 +79,16 @@ public class MainActivity extends Activity {
             if (savedUrl != null && isAllowedAppUri(Uri.parse(savedUrl))) {
                 lastTargetUrl = savedUrl;
             }
+            currentNightTheme = savedInstanceState.getBoolean(STATE_NIGHT_THEME, false);
         }
 
+        int initialBgColor = currentNightTheme ? NIGHT_BG_COLOR : WARM_BG_COLOR;
         rootLayout = new FrameLayout(this);
-        rootLayout.setBackgroundColor(WARM_BG_COLOR);
+        rootLayout.setBackgroundColor(initialBgColor);
         rootLayout.setFitsSystemWindows(true);
 
         webView = new WebView(this);
-        webView.setBackgroundColor(WARM_BG_COLOR);
+        webView.setBackgroundColor(initialBgColor);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         rootLayout.addView(
                 webView,
@@ -114,31 +129,136 @@ public class MainActivity extends Activity {
         return bar;
     }
 
-    @SuppressWarnings("deprecation")
     private void configureSystemBars() {
+        applySystemTheme(currentNightTheme);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applySystemTheme(boolean isNight) {
+        if (systemThemeApplied && currentNightTheme == isNight) {
+            return;
+        }
+        currentNightTheme = isNight;
+        systemThemeApplied = false;
+
+        int bgColor = isNight ? NIGHT_BG_COLOR : WARM_BG_COLOR;
+        if (rootLayout != null) {
+            rootLayout.setBackgroundColor(bgColor);
+        }
+        if (webView != null) {
+            webView.setBackgroundColor(bgColor);
+        }
+
         Window window = getWindow();
         if (window == null) {
             return;
         }
+        window.setBackgroundDrawable(new ColorDrawable(bgColor));
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
         window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
-        window.setStatusBarColor(WARM_BG_COLOR);
-        window.setNavigationBarColor(WARM_BG_COLOR);
+        window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+        window.setStatusBarColor(bgColor);
+        window.setNavigationBarColor(bgColor);
 
+        boolean appearanceApplied = true;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             WindowInsetsController controller = window.getInsetsController();
             if (controller != null) {
                 int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                         | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                controller.setSystemBarsAppearance(lightBars, lightBars);
+                controller.setSystemBarsAppearance(isNight ? 0 : lightBars, lightBars);
+            } else {
+                appearanceApplied = false;
             }
         } else {
             View decor = window.getDecorView();
-            int flags = decor.getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            int flags = decor.getSystemUiVisibility();
+            if (isNight) {
+                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                }
+            } else {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                    flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                }
             }
             decor.setSystemUiVisibility(flags);
+        }
+        systemThemeApplied = appearanceApplied;
+    }
+
+    private boolean isCurrentPageAllowed() {
+        if (webView == null) {
+            return false;
+        }
+        String curUrl = webView.getUrl();
+        if (showingOfflinePage) {
+            return curUrl == null
+                    || curUrl.startsWith(OFFLINE_BASE_URL)
+                    || isAllowedAppUri(Uri.parse(curUrl));
+        }
+        return curUrl != null && isAllowedAppUri(Uri.parse(curUrl));
+    }
+
+    private int resolveHapticConstant(String kind) {
+        if (kind == null) {
+            return HapticFeedbackConstants.CLOCK_TICK;
+        }
+        String normalized = kind.trim().toLowerCase(Locale.US);
+        if ("success".equals(normalized)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                return HapticFeedbackConstants.CONFIRM;
+            }
+            return HapticFeedbackConstants.VIRTUAL_KEY;
+        }
+        if ("medium".equals(normalized)) {
+            return HapticFeedbackConstants.CONTEXT_CLICK;
+        }
+        if ("light".equals(normalized) || "soft".equals(normalized)) {
+            return HapticFeedbackConstants.CLOCK_TICK;
+        }
+        return HapticFeedbackConstants.CLOCK_TICK;
+    }
+
+    public final class WananNativeBridge {
+
+        private WananNativeBridge() {
+        }
+
+        @JavascriptInterface
+        public void hapticTick(final String kind) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (isFinishing() || isDestroyed() || !isCurrentPageAllowed()) {
+                        return;
+                    }
+                    int hapticConstant = resolveHapticConstant(kind);
+                    if (hapticConstant == HapticFeedbackConstants.CLOCK_TICK) {
+                        long now = SystemClock.elapsedRealtime();
+                        if (lastClockTickAtMs > 0L && (now - lastClockTickAtMs) < CLOCK_TICK_DEDUP_MS) {
+                            return;
+                        }
+                        lastClockTickAtMs = now;
+                    }
+                    webView.performHapticFeedback(hapticConstant, 0);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setTheme(final boolean isNight) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (isFinishing() || isDestroyed() || !isCurrentPageAllowed()) {
+                        return;
+                    }
+                    applySystemTheme(isNight);
+                }
+            });
         }
     }
 
@@ -173,6 +293,8 @@ public class MainActivity extends Activity {
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
         cookieManager.setAcceptThirdPartyCookies(webView, true);
+
+        webView.addJavascriptInterface(new WananNativeBridge(), "WananNative");
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -389,6 +511,10 @@ public class MainActivity extends Activity {
     }
 
     private void retryLastPage() {
+        if (webView == null) {
+            return;
+        }
+        webView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, 0);
         if (!isNetworkAvailable() && offlineRetryTapCount == 0) {
             offlineRetryTapCount++;
             webView.evaluateJavascript("window.showRetryNotice && window.showRetryNotice();", null);
@@ -421,6 +547,7 @@ public class MainActivity extends Activity {
         pendingMainFrameError = true;
         showingOfflinePage = true;
         offlineRetryTapCount = 0;
+        applySystemTheme(false);
         progressBar.setVisibility(View.GONE);
         webView.stopLoading();
         webView.loadDataWithBaseURL(
@@ -441,6 +568,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        lastBackPressAtMs = 0L;
         CookieManager.getInstance().flush();
         if (webView != null) {
             webView.onPause();
@@ -460,25 +588,81 @@ public class MainActivity extends Activity {
         if (lastTargetUrl != null) {
             outState.putString(STATE_LAST_URL, lastTargetUrl);
         }
+        outState.putBoolean(STATE_NIGHT_THEME, currentNightTheme);
     }
 
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (webView != null && !showingOfflinePage && webView.canGoBack()) {
-            webView.goBack();
-        } else {
-            super.onBackPressed();
+        if (!showingOfflinePage && webView != null) {
+            try {
+                webView.evaluateJavascript(
+                        "(function(){try{return !!(window.__wananHandleBack&&window.__wananHandleBack());}catch(e){return false;}})()",
+                        new ValueCallback<String>() {
+                            @Override
+                            public void onReceiveValue(String value) {
+                                if (isFinishing() || isDestroyed()) {
+                                    return;
+                                }
+                                if ("true".equals(value)) {
+                                    lastBackPressAtMs = 0L;
+                                    if (webView != null) {
+                                        long now = SystemClock.elapsedRealtime();
+                                        if (lastClockTickAtMs == 0L || (now - lastClockTickAtMs) >= CLOCK_TICK_DEDUP_MS) {
+                                            lastClockTickAtMs = now;
+                                            webView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK, 0);
+                                        }
+                                    }
+                                    return;
+                                }
+                                handleFallbackBackNavigation();
+                            }
+                        });
+                return;
+            } catch (RuntimeException e) {
+                handleFallbackBackNavigation();
+                return;
+            }
         }
+        handleFallbackBackNavigation();
+    }
+
+    private void handleFallbackBackNavigation() {
+        if (webView != null && !showingOfflinePage && webView.canGoBack()) {
+            lastBackPressAtMs = 0L;
+            webView.goBack();
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (lastBackPressAtMs > 0L && (now - lastBackPressAtMs) <= BACK_EXIT_WINDOW_MS) {
+            lastBackPressAtMs = 0L;
+            if (exitToast != null) {
+                exitToast.cancel();
+                exitToast = null;
+            }
+            finish();
+            return;
+        }
+        lastBackPressAtMs = now;
+        if (exitToast != null) {
+            exitToast.cancel();
+        }
+        exitToast = Toast.makeText(this, "再按一次退出晚安小记", Toast.LENGTH_SHORT);
+        exitToast.show();
     }
 
     @Override
     protected void onDestroy() {
+        if (exitToast != null) {
+            exitToast.cancel();
+            exitToast = null;
+        }
         if (webView != null) {
             if (rootLayout != null) {
                 rootLayout.removeView(webView);
             }
             webView.stopLoading();
+            webView.removeJavascriptInterface("WananNative");
             webView.setWebChromeClient(null);
             webView.setWebViewClient(null);
             webView.setDownloadListener(null);
@@ -648,6 +832,14 @@ public class MainActivity extends Activity {
                   text-decoration: none;
                   border: 0;
                   cursor: pointer;
+                  user-select: none;
+                  -webkit-user-select: none;
+                  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease, background-color 0.14s ease;
+                  will-change: transform;
+                }
+                .btn:active {
+                  transform: scale(0.97);
+                  opacity: 0.92;
                 }
                 .btn-primary {
                   background: #2F5E40;
@@ -703,6 +895,15 @@ public class MainActivity extends Activity {
                   var roundMeta = document.getElementById("roundMeta");
                   var toggleBtn = document.getElementById("toggleBtn");
                   var retryNotice = document.getElementById("retryNotice");
+
+                  function triggerHaptic(kind) {
+                    try {
+                      if (window.WananNative && typeof window.WananNative.hapticTick === "function") {
+                        window.WananNative.hapticTick(kind);
+                      }
+                    } catch (e) {
+                    }
+                  }
 
                   var running = true;
                   var totalElapsed = 0;
@@ -765,6 +966,7 @@ public class MainActivity extends Activity {
                   }
 
                   toggleBtn.addEventListener("click", function () {
+                    triggerHaptic("light");
                     running = !running;
                     lastTick = Date.now();
                     toggleBtn.textContent = running ? "暂停" : "继续";

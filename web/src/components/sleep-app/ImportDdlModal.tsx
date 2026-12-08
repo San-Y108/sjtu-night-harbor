@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { X } from "lucide-react";
+import { triggerTactileFeedback } from "@/lib/sleep-app/haptics";
 import type { AppTheme } from "@/lib/sleep-app/types";
+import { TactileSheetFrame } from "./TactileSheetFrame";
 
 interface ImportDdlModalProps {
   open: boolean;
@@ -68,7 +69,7 @@ export function ImportDdlModal({
   if (!open) return null;
 
   const isNight = theme === "night";
-  const panelStyle = isNight
+  const secondaryBtnStyle = isNight
     ? "border-[#2B303A] bg-[#181B21] text-[#EFECE6]"
     : "border-[#E5E1D8] bg-white text-[#1C1B18]";
   const inputStyle = isNight
@@ -77,6 +78,7 @@ export function ImportDdlModal({
   const mutedText = isNight ? "text-[#9D9890]" : "text-[#6E6A63]";
 
   const handleSubmit = async (dryRun = false) => {
+    triggerTactileFeedback("light");
     setLoading(true);
     setFeedback(null);
     setIsError(false);
@@ -118,24 +120,20 @@ export function ImportDdlModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-3 sm:items-center"
-      role="dialog"
-      aria-modal="true"
-      data-testid="import-ddl-modal"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <TactileSheetFrame
+      open={open}
+      theme={theme}
+      onClose={onClose}
+      testId="import-ddl-modal"
+      ariaLabelledBy="import-ddl-modal-title"
+      closeLabel="关闭"
+      header={
+        <h3 id="import-ddl-modal-title" className="text-base font-semibold">
+          导入 DDL 与日历待办
+        </h3>
+      }
     >
-      <div className={`max-h-[90dvh] w-full max-w-[420px] overflow-x-clip overflow-y-auto rounded-2xl border p-4 shadow-xl ${panelStyle}`}>
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-semibold">导入 DDL 与日历待办</h3>
-          <button type="button" onClick={onClose} aria-label="关闭" className="p-1 opacity-70">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="mt-3 grid grid-cols-4 gap-1.5 text-xs">
+        <div className="mt-1 grid grid-cols-4 gap-1.5 text-xs">
           {(
             [
               { id: "canvas", label: "交大 Canvas" },
@@ -148,10 +146,11 @@ export function ImportDdlModal({
               key={t.id}
               type="button"
               onClick={() => {
+                triggerTactileFeedback("light");
                 setTab(t.id);
                 setFeedback(null);
               }}
-              className={`rounded-xl border py-2 font-medium transition ${
+              className={`sleep-press rounded-xl border py-2 font-medium ${
                 tab === t.id
                   ? isNight
                     ? "border-[#5D8A6B] bg-[#1A3528] text-[#C4F0D2]"
@@ -171,8 +170,11 @@ export function ImportDdlModal({
             <div className="flex flex-wrap gap-2 text-xs">
               <button
                 type="button"
-                onClick={() => setCanvasMode("ics")}
-                className={`rounded-lg px-2.5 py-1 ${
+                onClick={() => {
+                  triggerTactileFeedback("light");
+                  setCanvasMode("ics");
+                }}
+                className={`sleep-press rounded-lg px-2.5 py-1 ${
                   canvasMode === "ics"
                     ? isNight
                       ? "bg-[#2A2F3A] text-white"
@@ -184,8 +186,11 @@ export function ImportDdlModal({
               </button>
               <button
                 type="button"
-                onClick={() => setCanvasMode("token")}
-                className={`rounded-lg px-2.5 py-1 ${
+                onClick={() => {
+                  triggerTactileFeedback("light");
+                  setCanvasMode("token");
+                }}
+                className={`sleep-press rounded-lg px-2.5 py-1 ${
                   canvasMode === "token"
                     ? isNight
                       ? "bg-[#2A2F3A] text-white"
@@ -213,9 +218,12 @@ export function ImportDdlModal({
                   <span className={`text-[11px] ${mutedText}`}>或直接粘贴 .ics 内容：</span>
                   <button
                     type="button"
-                    onClick={() => setCanvasRawIcs(CANVAS_SAMPLE_ICS)}
+                    onClick={() => {
+                      triggerTactileFeedback("light");
+                      setCanvasRawIcs(CANVAS_SAMPLE_ICS);
+                    }}
                     data-testid="fill-canvas-sample-btn"
-                    className="text-[11px] underline underline-offset-2 opacity-80"
+                    className="sleep-press-subtle text-[11px] underline underline-offset-2 opacity-80"
                   >
                     填入交大示例日历
                   </button>
@@ -253,9 +261,12 @@ export function ImportDdlModal({
               </p>
               <button
                 type="button"
-                onClick={() => setEcoText(ECOSYSTEM_SAMPLES[tab])}
+                onClick={() => {
+                  triggerTactileFeedback("light");
+                  setEcoText(ECOSYSTEM_SAMPLES[tab]);
+                }}
                 data-testid="fill-eco-sample-btn"
-                className="shrink-0 text-[11px] underline underline-offset-2 opacity-80"
+                className="sleep-press-subtle shrink-0 text-[11px] underline underline-offset-2 opacity-80"
               >
                 填入示例
               </button>
@@ -294,7 +305,7 @@ export function ImportDdlModal({
               type="button"
               disabled={loading || !canvasToken.trim()}
               onClick={() => handleSubmit(true)}
-              className={`rounded-xl border px-3 py-2 text-xs font-medium ${panelStyle}`}
+              className={`sleep-press rounded-xl border px-3 py-2 text-xs font-medium ${secondaryBtnStyle}`}
             >
               仅测试连接
             </button>
@@ -304,14 +315,13 @@ export function ImportDdlModal({
             disabled={loading}
             onClick={() => handleSubmit(false)}
             data-testid="submit-import-ddl-btn"
-            className={`rounded-xl px-4 py-2 text-xs font-medium text-white disabled:opacity-50 ${
+            className={`sleep-press rounded-xl px-4 py-2 text-xs font-medium text-white disabled:opacity-50 ${
               isNight ? "bg-[#3C6E4D]" : "bg-[#2F5E40]"
             }`}
           >
             {loading ? "正在读取..." : "确认导入到 DDL"}
           </button>
         </div>
-      </div>
-    </div>
+    </TactileSheetFrame>
   );
 }

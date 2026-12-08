@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildCalendarCellShortStatus } from "@/lib/sleep-app/copy-engine";
+import { triggerTactileFeedback } from "@/lib/sleep-app/haptics";
 import { getShanghaiDateStr } from "@/lib/sleep-metrics";
 import type { AppTheme, SleepDayRecord } from "@/lib/sleep-app/types";
 
@@ -21,10 +22,34 @@ export function SplashCalendarGate({
   onFinish,
 }: SplashCalendarGateProps) {
   const [elapsedMs, setElapsedMs] = useState(0);
+  const [exiting, setExiting] = useState(false);
   const onFinishRef = useRef(onFinish);
+  const exitStartedRef = useRef(false);
+  const exitTimerRef = useRef<number | null>(null);
+
   useEffect(() => {
     onFinishRef.current = onFinish;
   }, [onFinish]);
+
+  useEffect(() => {
+    return () => {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+      }
+    };
+  }, []);
+
+  const triggerExit = useCallback((withHaptic = false) => {
+    if (exitStartedRef.current) return;
+    exitStartedRef.current = true;
+    if (withHaptic) {
+      triggerTactileFeedback("light");
+    }
+    setExiting(true);
+    exitTimerRef.current = window.setTimeout(() => {
+      onFinishRef.current();
+    }, 150);
+  }, []);
 
   useEffect(() => {
     const startedAt = Date.now();
@@ -33,13 +58,13 @@ export function SplashCalendarGate({
       if (next >= durationMs) {
         window.clearInterval(timer);
         setElapsedMs(durationMs);
-        onFinishRef.current();
+        triggerExit(false);
       } else {
         setElapsedMs(next);
       }
     }, 100);
     return () => window.clearInterval(timer);
-  }, [durationMs]);
+  }, [durationMs, triggerExit]);
 
   const remainingSec = Math.max(1, Math.ceil((durationMs - elapsedMs) / 1000));
   const progressPct = Math.min(100, Math.round((elapsedMs / durationMs) * 100));
@@ -88,8 +113,10 @@ export function SplashCalendarGate({
   return (
     <div
       data-testid="splash-calendar"
-      onClick={onFinish}
-      className={`flex min-h-[100dvh] w-full cursor-pointer flex-col justify-between overflow-x-clip px-5 py-7 ${
+      onClick={() => triggerExit(true)}
+      className={`flex min-h-[100dvh] w-full cursor-pointer flex-col justify-between overflow-x-clip px-5 py-7 transition-all duration-150 ease-out ${
+        exiting ? "scale-[0.99] opacity-0" : "scale-100 opacity-100"
+      } ${
         isNight ? "bg-[#131519] text-[#EFECE6]" : "bg-[#FAF9F5] text-[#1C1B18]"
       }`}
     >
@@ -105,10 +132,10 @@ export function SplashCalendarGate({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onFinish();
+              triggerExit(true);
             }}
             data-testid="skip-splash-btn"
-            className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+            className={`sleep-press rounded-full border px-3 py-1.5 text-xs font-medium ${
               isNight
                 ? "border-[#2D313A] bg-[#1B1E24] text-[#D8D4CC] hover:bg-[#242830]"
                 : "border-[#E5E1D8] bg-white text-[#4A463F] hover:bg-[#F3F0E8]"
@@ -236,7 +263,14 @@ export function SplashCalendarGate({
           </div>
           <div className="flex items-center justify-between text-xs opacity-70">
             <span>开屏无广告，仅展示你的睡眠节奏</span>
-            <button type="button" onClick={onFinish} className="underline underline-offset-2">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                triggerExit(true);
+              }}
+              className="sleep-press underline underline-offset-2"
+            >
               直接进入主页
             </button>
           </div>

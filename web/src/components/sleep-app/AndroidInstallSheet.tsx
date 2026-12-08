@@ -9,10 +9,11 @@ import {
   ExternalLink,
   Smartphone,
   Sparkles,
-  X,
 } from "lucide-react";
 import { ANDROID_APK_META, ANDROID_SHARE_COPY } from "@/lib/sleep-app/android-release";
+import { triggerTactileFeedback } from "@/lib/sleep-app/haptics";
 import type { AppTheme } from "@/lib/sleep-app/types";
+import { TactileSheetFrame } from "./TactileSheetFrame";
 
 interface AndroidInstallSheetProps {
   open: boolean;
@@ -79,9 +80,6 @@ export function AndroidInstallSheet({
   if (!open) return null;
 
   const isNight = theme === "night";
-  const panelStyle = isNight
-    ? "border-[#2B303A] bg-[#181B21] text-[#EFECE6]"
-    : "border-[#E5E1D8] bg-white text-[#1C1B18]";
   const cardStyle = isNight
     ? "border-[#2D323C] bg-[#13161B] text-[#DFDCD4]"
     : "border-[#EAE6DD] bg-[#FAF9F5] text-[#2B2924]";
@@ -97,8 +95,10 @@ export function AndroidInstallSheet({
     : "border-[#DCD6C9] bg-white text-[#2B2924] hover:bg-[#F3EFE6]";
 
   const handlePwaInstall = async () => {
+    triggerTactileFeedback("light");
     const outcome = await onTriggerPwaInstall();
     if (outcome === "accepted") {
+      triggerTactileFeedback("success");
       setPwaFeedback("已发起桌面安装，稍候就能在手机桌面看到「晚安小记」图标。");
     } else if (outcome === "dismissed") {
       setPwaFeedback("已取消本次安装，随时可以从顶部或设置里再试。");
@@ -109,6 +109,7 @@ export function AndroidInstallSheet({
 
   const handleCopyShare = async () => {
     const ok = await copyTextWithFallback(ANDROID_SHARE_COPY);
+    triggerTactileFeedback(ok ? "success" : "soft");
     setCopyStatus(ok ? "copied" : "failed");
     window.setTimeout(() => {
       setCopyStatus("idle");
@@ -116,44 +117,32 @@ export function AndroidInstallSheet({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-3 sm:items-center"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="android-install-sheet-title"
-      data-testid="android-install-sheet"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        className={`max-h-[90dvh] w-full max-w-[420px] space-y-3.5 overflow-x-clip overflow-y-auto rounded-2xl border p-4 shadow-xl ${panelStyle}`}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3
-              id="android-install-sheet-title"
-              className="flex items-center gap-1.5 text-base font-semibold"
-            >
-              <Smartphone
-                className={`h-4 w-4 shrink-0 ${isNight ? "text-[#7EA98C]" : "text-[#2F5E40]"}`}
-              />
-              <span>安卓手机下载与安装</span>
-            </h3>
-            <p className={`mt-0.5 text-xs ${mutedText}`}>
-              {ANDROID_APK_META.appName} v{ANDROID_APK_META.version}，支持安装包直装或免安装放桌面
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭安卓安装弹窗"
-            data-testid="close-android-install-btn"
-            className="shrink-0 rounded-lg p-1 opacity-70 transition hover:opacity-100"
+    <TactileSheetFrame
+      open={open}
+      theme={theme}
+      onClose={onClose}
+      testId="android-install-sheet"
+      ariaLabelledBy="android-install-sheet-title"
+      closeLabel="关闭安卓安装弹窗"
+      closeTestId="close-android-install-btn"
+      bodyClassName="mt-1 space-y-3.5"
+      header={
+        <div className="min-w-0">
+          <h3
+            id="android-install-sheet-title"
+            className="flex items-center gap-1.5 text-base font-semibold"
           >
-            <X className="h-4 w-4" />
-          </button>
+            <Smartphone
+              className={`h-4 w-4 shrink-0 ${isNight ? "text-[#7EA98C]" : "text-[#2F5E40]"}`}
+            />
+            <span>安卓手机下载与安装</span>
+          </h3>
+          <p className={`mt-0.5 text-xs ${mutedText}`}>
+            {ANDROID_APK_META.appName} v{ANDROID_APK_META.version}，支持安装包直装或免安装放桌面
+          </p>
         </div>
+      }
+    >
 
         {inWeChatOrQq && (
           <div
@@ -184,8 +173,9 @@ export function AndroidInstallSheet({
           <a
             href="/api/sleep-app/android-apk"
             download="wanan-xiaoji.apk"
+            onClick={() => triggerTactileFeedback("medium")}
             data-testid="download-android-apk-btn"
-            className={`flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-medium text-white transition ${
+            className={`sleep-press flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-medium text-white ${
               isNight ? "bg-[#3C6E4D] hover:bg-[#467D58]" : "bg-[#2F5E40] hover:bg-[#264E35]"
             }`}
           >
@@ -201,7 +191,8 @@ export function AndroidInstallSheet({
             href={ANDROID_APK_META.releasePageUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className={`inline-flex items-center gap-1 text-[11px] underline underline-offset-2 ${mutedText}`}
+            onClick={() => triggerTactileFeedback("light")}
+            className={`sleep-press-subtle inline-flex items-center gap-1 text-[11px] underline underline-offset-2 ${mutedText}`}
           >
             <span>备用入口：查看 GitHub 发布页</span>
             <ExternalLink className="h-3 w-3 shrink-0" />
@@ -225,7 +216,7 @@ export function AndroidInstallSheet({
                 type="button"
                 onClick={handlePwaInstall}
                 data-testid="trigger-pwa-install-btn"
-                className={`flex w-full items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-medium transition ${
+                className={`sleep-press flex w-full items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-medium ${
                   canPromptPwaInstall ? softBtnStyle : neutralBtnStyle
                 }`}
               >
@@ -264,12 +255,12 @@ export function AndroidInstallSheet({
             type="button"
             onClick={handleCopyShare}
             data-testid="copy-android-share-btn"
-            className={`flex w-full items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-medium transition ${neutralBtnStyle}`}
+            className={`sleep-press flex w-full items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-medium ${neutralBtnStyle}`}
           >
             {copyStatus === "copied" ? (
               <>
                 <Check
-                  className={`h-3.5 w-3.5 shrink-0 ${isNight ? "text-[#7EA98C]" : "text-[#2F5E40]"}`}
+                  className={`sleep-check-pop h-3.5 w-3.5 shrink-0 ${isNight ? "text-[#7EA98C]" : "text-[#2F5E40]"}`}
                 />
                 <span>已复制试用文案与链接，去微信群粘贴吧</span>
               </>
@@ -289,7 +280,6 @@ export function AndroidInstallSheet({
             </p>
           )}
         </section>
-      </div>
-    </div>
+    </TactileSheetFrame>
   );
 }
