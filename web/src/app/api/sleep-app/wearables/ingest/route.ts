@@ -5,11 +5,20 @@ import {
   buildCalendarCellStatus,
   buildWakeSummaryFromRecord,
 } from "@/lib/sleep-app/copy-engine";
+import {
+  computeAdaptiveSleepWindow,
+  isBedtimeInGentleWindow,
+} from "@/lib/sleep-app/psychology-loop";
 import { updateSleepAppState } from "@/lib/sleep-app/store";
-import type { SleepDayRecord, WearableSource } from "@/lib/sleep-app/types";
+import type {
+  MorningEnergyLevel,
+  SleepDayRecord,
+  WearableSource,
+} from "@/lib/sleep-app/types";
 import {
   isValidHHmm,
   isValidIsoDate,
+  isValidMorningEnergy,
   isValidWearableSource,
 } from "@/lib/sleep-app/validation";
 import type { AppleShortcutIngestPayload } from "@/lib/types";
@@ -29,6 +38,7 @@ export async function POST(request: NextRequest) {
     totalSleepMin?: number;
     perceivedQuality?: "good" | "suboptimal";
     yesterdayActionCompleted?: boolean;
+    morningEnergy?: MorningEnergyLevel;
     appleShortcutPayload?: AppleShortcutIngestPayload;
   };
 
@@ -42,6 +52,12 @@ export async function POST(request: NextRequest) {
   }
   if (body.wakeTime !== undefined && !isValidHHmm(body.wakeTime)) {
     return NextResponse.json({ ok: false, error: "无效的起床时间格式，请使用 00:00-23:59" }, { status: 400 });
+  }
+  if (body.morningEnergy !== undefined && !isValidMorningEnergy(body.morningEnergy)) {
+    return NextResponse.json(
+      { ok: false, error: "无效的晨起体感选项，请使用 fresh / okay / groggy" },
+      { status: 400 },
+    );
   }
 
   try {
@@ -82,6 +98,14 @@ export async function POST(request: NextRequest) {
         const actionId = existingDay?.actionId || current.tonightPlan.actionId;
         const reasonId = existingDay?.reasonId || current.tonightPlan.reasonId;
 
+        const priorDays = current.calendarDays.filter((d) => d.date < normalized.date);
+        const adaptive = computeAdaptiveSleepWindow(priorDays, current.profile.targetBedtime);
+        const isGentleShiftWin =
+          existingDay?.isGentleShiftWin ??
+          (actionCompleted &&
+            adaptive.isSteppingStone &&
+            isBedtimeInGentleWindow(normalized.bedtime, adaptive.gentleWindowTime));
+
         const updatedRecord: SleepDayRecord = {
           date: normalized.date,
           bedtime: normalized.bedtime,
@@ -94,6 +118,12 @@ export async function POST(request: NextRequest) {
           actionLabel,
           actionShortTag,
           actionCompleted,
+          experienceBlocker: existingDay?.experienceBlocker ?? null,
+          morningEnergy:
+            body.morningEnergy !== undefined
+              ? body.morningEnergy
+              : existingDay?.morningEnergy ?? null,
+          isGentleShiftWin,
           statusNote: buildCalendarCellStatus({ actionCompleted }),
         };
 

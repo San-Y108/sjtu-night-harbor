@@ -5,18 +5,32 @@ import {
   buildAllDailyNotifications,
   buildCalendarCellStatus,
 } from "@/lib/sleep-app/copy-engine";
+import {
+  computeAdaptiveSleepWindow,
+  isBedtimeInGentleWindow,
+} from "@/lib/sleep-app/psychology-loop";
 import { updateSleepAppState } from "@/lib/sleep-app/store";
 import type {
+  AdaptiveSleepWindow,
   ExperienceBlockerId,
   ReasonPreset,
   SleepDayRecord,
 } from "@/lib/sleep-app/types";
-import { isBedtimeOnTime, isValidHHmm } from "@/lib/sleep-app/validation";
+import {
+  isBedtimeOnTime,
+  isValidHHmm,
+  parseOptionalIsoDate,
+} from "@/lib/sleep-app/validation";
 import { getShanghaiDateStr, getShanghaiHourMinute } from "@/lib/sleep-metrics";
 import { attachVisitorCookie, resolveVisitorContext } from "@/lib/visitor";
 
 function isValidBlocker(val: unknown): val is ExperienceBlockerId {
-  return val === "ddl_sudden" || val === "phone_hook" || val === "dorm_or_mood";
+  return (
+    val === "ddl_sudden" ||
+    val === "phone_hook" ||
+    val === "dorm_or_mood" ||
+    val === "revenge_play"
+  );
 }
 
 function prioritizeReasonForBlocker(
@@ -32,14 +46,15 @@ function prioritizeReasonForBlocker(
 export async function POST(request: NextRequest) {
   const visitor = resolveVisitorContext(request);
   const body = (await request.json().catch(() => ({}))) as {
-    action?: "complete" | "experience" | "snooze_10m";
+    action?: "complete" | "experience" | "snooze_10m" | "guilt_free_20m";
     completed?: boolean;
     simulatedBedtime?: string;
+    simulatedNowIso?: string;
     experienceBlocker?: ExperienceBlockerId;
     noteOnly?: boolean;
   };
 
-  const now = new Date();
+  const now = parseOptionalIsoDate(body.simulatedNowIso) ?? new Date();
   const { hour, minute } = getShanghaiHourMinute(now);
   const currentHHmm = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 
@@ -77,15 +92,51 @@ export async function POST(request: NextRequest) {
     return attachVisitorCookie(response, visitor);
   }
 
+  if (body.action === "guilt_free_20m") {
+    const allowanceUntilIso = new Date(now.getTime() + 20 * 60 * 1000).toISOString();
+    const nextState = await updateSleepAppState(
+      visitor.userId,
+      (current) => ({
+        ...current,
+        tonightPlan: {
+          ...current.tonightPlan,
+          leisureAllowanceUntil: allowanceUntilIso,
+          updatedAt: now.toISOString(),
+        },
+      }),
+      now,
+    );
+    const response = NextResponse.json({
+      ok: true,
+      leisureAllowanceUntil: allowanceUntilIso,
+      allowanceMinutes: 20,
+      message: "这 20 分钟完全属于你自己，放心玩会儿，不算熬夜违约",
+      state: nextState,
+      notifications: buildAllDailyNotifications(nextState, now),
+    });
+    return attachVisitorCookie(response, visitor);
+  }
+
   const blocker = isValidBlocker(body.experienceBlocker) ? body.experienceBlocker : null;
   const isCompleted =
     body.action === "experience" ? false : body.action === "complete" ? true : body.completed !== false;
+
+  let isGentleShiftWin = false;
+  let evaluatedWindow: AdaptiveSleepWindow | null = null;
 
   const nextState = await updateSleepAppState(
     visitor.userId,
     (current) => {
       const existingToday = current.calendarDays.find((d) => d.date === todayStr);
+      const others = current.calendarDays.filter((d) => d.date !== todayStr);
       const isEarlySleep = isBedtimeOnTime(bedtime, current.profile.targetBedtime);
+      const adaptive = computeAdaptiveSleepWindow(others, current.profile.targetBedtime);
+      evaluatedWindow = adaptive;
+      isGentleShiftWin =
+        isCompleted &&
+        adaptive.isSteppingStone &&
+        isBedtimeInGentleWindow(bedtime, adaptive.gentleWindowTime);
+
       const effectiveBlocker = isCompleted
         ? null
         : blocker ?? existingToday?.experienceBlocker ?? null;
@@ -103,10 +154,11 @@ export async function POST(request: NextRequest) {
         actionShortTag: current.tonightPlan.actionShortTag,
         actionCompleted: isCompleted,
         experienceBlocker: effectiveBlocker,
+        morningEnergy: existingToday?.morningEnergy ?? null,
+        isGentleShiftWin,
         statusNote: buildCalendarCellStatus({ actionCompleted: isCompleted }),
       };
 
-      const others = current.calendarDays.filter((d) => d.date !== todayStr);
       const calendarDays = [...others, record].sort((a, b) => a.date.localeCompare(b.date));
       const reasonPresets =
         !isCompleted && blocker
@@ -121,6 +173,7 @@ export async function POST(request: NextRequest) {
           completed: isCompleted,
           completedAt: isCompleted ? now.toISOString() : null,
           snoozedUntil: null,
+          leisureAllowanceUntil: null,
           updatedAt: now.toISOString(),
         },
         calendarDays,
@@ -130,14 +183,25 @@ export async function POST(request: NextRequest) {
   );
 
   const todayRecord = nextState.calendarDays.find((d) => d.date === todayStr);
+  const capsuleHint =
+    todayRecord?.actionCompleted &&
+    nextState.tonightCapsule &&
+    !nextState.tonightCapsule.unsealedAt
+      ? ` 明早醒来记得拆「${nextState.tonightCapsule.shortTag}」。`
+      : "";
+
   const message = todayRecord?.actionCompleted
-    ? `真棒，你已经完成了「${todayRecord.actionLabel}」。放下手机安心睡吧。`
+    ? isGentleShiftWin && !todayRecord.isEarlySleep
+      ? `真棒，你已经完成了「${todayRecord.actionLabel}」，而且今晚顺势前移了一步。放下手机安心睡吧。${capsuleHint}`
+      : `真棒，你已经完成了「${todayRecord.actionLabel}」。放下手机安心睡吧。${capsuleHint}`
     : blocker
       ? `记下「${BLOCKER_LABELS[blocker]}」这次经验了，明早会把更顺手的应对动作排在前面。`
       : "没关系，今晚先照顾好自己，我们又积累了一次经验。";
 
   const response = NextResponse.json({
     ok: true,
+    isGentleShiftWin,
+    adaptiveWindow: evaluatedWindow,
     message,
     state: nextState,
     notifications: buildAllDailyNotifications(nextState, now),

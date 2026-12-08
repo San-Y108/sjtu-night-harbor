@@ -2,6 +2,7 @@ import { getShanghaiHourMinute, parseHHmmMinutes } from "@/lib/sleep-metrics";
 import type {
   AppTheme,
   DdlSource,
+  MorningEnergyLevel,
   NavScheme,
   ReasonPreset,
   WearableSource,
@@ -26,8 +27,16 @@ export const VALID_DDL_SOURCES = new Set<DdlSource>([
   "manual",
 ]);
 
+export const VALID_MORNING_ENERGY = new Set<MorningEnergyLevel>([
+  "fresh",
+  "okay",
+  "groggy",
+]);
+
 const STRICT_HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const STRICT_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const STRICT_ISO_DATETIME_RE =
+  /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,6})?)?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?$/;
 
 export function isValidHHmm(value: unknown): value is string {
   return typeof value === "string" && STRICT_HHMM_RE.test(value);
@@ -49,6 +58,18 @@ export function isValidIsoDate(value: unknown): value is string {
   );
 }
 
+export function parseOptionalIsoDate(value: unknown): Date | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 64) return null;
+  const normalized = trimmed.replace(/ (\d{2}:?\d{2})$/, "+$1");
+  if (!STRICT_ISO_DATETIME_RE.test(normalized)) return null;
+  if (!isValidIsoDate(normalized.slice(0, 10))) return null;
+  const ms = Date.parse(normalized);
+  if (!Number.isFinite(ms)) return null;
+  return new Date(ms);
+}
+
 export function isValidWearableSource(value: unknown): value is WearableSource {
   return typeof value === "string" && VALID_WEARABLE_SOURCES.has(value as WearableSource);
 }
@@ -63,6 +84,10 @@ export function isValidAppTheme(value: unknown): value is AppTheme {
 
 export function isValidDdlSource(value: unknown): value is DdlSource {
   return typeof value === "string" && VALID_DDL_SOURCES.has(value as DdlSource);
+}
+
+export function isValidMorningEnergy(value: unknown): value is MorningEnergyLevel {
+  return typeof value === "string" && VALID_MORNING_ENERGY.has(value as MorningEnergyLevel);
 }
 
 /**
@@ -252,6 +277,14 @@ const BANNED_SLEEP_COPY_TERMS = [
   "\u6293\u624b",
   "\u5e95\u5c42\u903b\u8f91",
   "\u9897\u7c92\u5ea6",
+  "\u81ea\u5f8b\u6253\u5361",
+  "\u514b\u670d\u60f0\u6027",
+  "\u6392\u884c\u699c",
+  "\u91d1\u5e01",
+  "\u7ecf\u9a8c\u503c",
+  "\u5efa\u8bae\u60a8",
+  "\u4e3a\u60a8\u63a8\u8350",
+  "\u5e2e\u4f60\u4f18\u5316",
 ] as const;
 
 export function findSleepAppGuardrailViolations(text: string): string[] {

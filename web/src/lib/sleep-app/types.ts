@@ -5,7 +5,50 @@ export type StayUpReasonId =
   | "depleted_revenge"
   | (string & {});
 
-export type ExperienceBlockerId = "ddl_sudden" | "phone_hook" | "dorm_or_mood";
+export type ExperienceBlockerId =
+  | "ddl_sudden"
+  | "phone_hook"
+  | "dorm_or_mood"
+  | "revenge_play";
+
+export type MorningEnergyLevel = "fresh" | "okay" | "groggy";
+
+export interface MorningCapsulePreset {
+  id: string;
+  label: string;
+  shortTag: string;
+  morningPrompt: string;
+}
+
+export interface TonightCapsuleState {
+  date: string; // YYYY-MM-DD in Asia/Shanghai
+  capsuleId: string;
+  label: string;
+  shortTag: string;
+  savedAt: string; // ISO-8601
+  unsealedAt: string | null;
+}
+
+export interface AdaptiveSleepWindow {
+  targetBedtime: string;
+  gentleWindowTime: string;
+  isSteppingStone: boolean;
+  coachCopy: string;
+  recentShiftMinutes: number;
+  recentMedianBedtime?: string | null;
+}
+
+export interface PersonalBodyFeelProof {
+  totalRatedDays: number;
+  goodHabitFreshPct: number | null;
+  baselineFreshPct: number | null;
+  summaryLine: string;
+  hasEnoughData: boolean;
+  goodHabitCount?: number;
+  goodHabitFreshCount?: number;
+  baselineCount?: number;
+  baselineFreshCount?: number;
+}
 
 export type WearableSource =
   | "apple_watch"
@@ -46,6 +89,8 @@ export interface SleepDayRecord {
   actionShortTag: string;
   actionCompleted: boolean;
   experienceBlocker?: ExperienceBlockerId | null;
+  morningEnergy?: MorningEnergyLevel | null;
+  isGentleShiftWin?: boolean;
   statusNote: string;
 }
 
@@ -72,6 +117,7 @@ export interface TonightPlan {
   updatedAt: string;
   completedAt: string | null;
   snoozedUntil?: string | null;
+  leisureAllowanceUntil?: string | null;
 }
 
 export interface PushChannelConfig {
@@ -106,6 +152,7 @@ export interface WakeEventSummary {
   headline: string;
   supportingCopy: string;
   achievementTag: string;
+  morningEnergy?: MorningEnergyLevel | null;
 }
 
 export interface SleepAppState {
@@ -113,6 +160,8 @@ export interface SleepAppState {
   profile: SleepAppProfile;
   reasonPresets: ReasonPreset[];
   tonightPlan: TonightPlan;
+  tonightCapsule?: TonightCapsuleState | null;
+  pendingMorningCapsule?: TonightCapsuleState | null;
   calendarDays: SleepDayRecord[];
   ddlItems: AppDdlItem[];
   latestWakeEvent: WakeEventSummary;
@@ -158,4 +207,6 @@ export interface SleepAppNotificationsBundle {
   morningPlanPrompt: MorningPlanPromptNotification;
   ddlNudge: DdlNudgeNotification;
   bedtimeCompanion: BedtimeCompanionNotification;
+  adaptiveWindow?: AdaptiveSleepWindow;
+  personalProof?: PersonalBodyFeelProof;
 }

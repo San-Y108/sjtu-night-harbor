@@ -1,4 +1,8 @@
 import { getShanghaiDateStr, getShanghaiHourMinute } from "@/lib/sleep-metrics";
+import {
+  computeAdaptiveSleepWindow,
+  computePersonalBodyFeelProof,
+} from "./psychology-loop";
 import type {
   AppDdlItem,
   BedtimeCompanionNotification,
@@ -20,12 +24,14 @@ export const BLOCKER_TO_REASON_MAP: Record<ExperienceBlockerId, StayUpReasonId> 
   ddl_sudden: "ddl_rush",
   phone_hook: "busy_phone",
   dorm_or_mood: "low_mood",
+  revenge_play: "depleted_revenge",
 };
 
 export const BLOCKER_LABELS: Record<ExperienceBlockerId, string> = {
   ddl_sudden: "突发 DDL 赶工",
   phone_hook: "手机停不下来",
   dorm_or_mood: "心情或宿舍影响",
+  revenge_play: "就想再多玩一会儿",
 };
 
 export const WEARABLE_LABELS: Record<WearableSource, string> = {
@@ -110,6 +116,7 @@ export function buildWakeSummaryFromRecord(record: SleepDayRecord): WakeEventSum
     headline: msg.title,
     supportingCopy: msg.body,
     achievementTag: msg.badgeText,
+    morningEnergy: record.morningEnergy ?? null,
   };
 }
 
@@ -179,7 +186,7 @@ export function buildBedtimeCompanionCopy(
   const reasonLabel = matchedPreset ? matchedPreset.label : "晚上容易晚睡的情况";
   const regretLine = hasRecentLateNight
     ? matchedPreset?.regretHint ||
-      "之前熬夜后第二天早上都会后悔，现在要不要早点收尾休息？"
+      "今晚状态变了也没关系，先留 20 分钟放松、做完小动作，或者先积累经验都由你决定。"
     : "这几天作息稳住了不少，现在放下手头的事，明天早上会轻松很多。";
 
   return {
@@ -250,10 +257,18 @@ export function buildAllDailyNotifications(
     hasRecentLateNight,
   );
 
+  const adaptiveWindow = computeAdaptiveSleepWindow(
+    state.calendarDays,
+    state.profile.targetBedtime,
+  );
+  const personalProof = computePersonalBodyFeelProof(state.calendarDays);
+
   return {
     morningWake,
     morningPlanPrompt,
     ddlNudge,
     bedtimeCompanion,
+    adaptiveWindow,
+    personalProof,
   };
 }

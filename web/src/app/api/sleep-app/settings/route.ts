@@ -13,6 +13,7 @@ import type {
   WearableSource,
 } from "@/lib/sleep-app/types";
 import {
+  findSleepAppGuardrailViolations,
   isValidAppTheme,
   isValidHHmm,
   isValidNavScheme,
@@ -20,6 +21,28 @@ import {
   sanitizeReasonPresets,
   validateSafeOutboundUrl,
 } from "@/lib/sleep-app/validation";
+
+function collectRawReasonPresetStrings(raw: unknown): string {
+  if (!Array.isArray(raw)) return "";
+  const chunks: string[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    for (const key of ["id", "label", "shortLabel", "regretHint"]) {
+      if (typeof rec[key] === "string") chunks.push(rec[key]);
+    }
+    if (Array.isArray(rec.actions)) {
+      for (const act of rec.actions) {
+        if (!act || typeof act !== "object") continue;
+        const a = act as Record<string, unknown>;
+        for (const key of ["id", "label", "shortTag"]) {
+          if (typeof a[key] === "string") chunks.push(a[key]);
+        }
+      }
+    }
+  }
+  return chunks.join(" ");
+}
 import { attachVisitorCookie, resolveVisitorContext, sanitizeVisitorId } from "@/lib/visitor";
 
 export async function POST(request: NextRequest) {
@@ -79,10 +102,34 @@ export async function POST(request: NextRequest) {
 
   let validatedPresets: ReasonPreset[] | null = null;
   if (body.reasonPresets !== undefined) {
+    const rawViolations = findSleepAppGuardrailViolations(
+      collectRawReasonPresetStrings(body.reasonPresets),
+    );
+    if (rawViolations.length > 0) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "预设原因或动作文案包含不支持的字符或词句，请换一句更自然的表达",
+        },
+        { status: 400 },
+      );
+    }
     validatedPresets = sanitizeReasonPresets(body.reasonPresets);
     if (!validatedPresets) {
       return NextResponse.json(
         { ok: false, error: "预设原因与小动作格式无效，每组需至少包含 1 个有效动作" },
+        { status: 400 },
+      );
+    }
+    const sanitizedViolations = findSleepAppGuardrailViolations(
+      collectRawReasonPresetStrings(validatedPresets),
+    );
+    if (sanitizedViolations.length > 0) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "预设原因或动作文案包含不支持的字符或词句，请换一句更自然的表达",
+        },
         { status: 400 },
       );
     }
