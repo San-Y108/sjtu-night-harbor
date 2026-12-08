@@ -1,4 +1,15 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const WEB_DIR = path.resolve(__dirname, "..");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:3000";
 const TEST_UID = `sleep_verify_${Date.now()}`;
@@ -883,7 +894,7 @@ async function run() {
       ok: true,
       appName: "晚安小记",
       packageId: "com.sjtu.wananxiaoji",
-      version: "1.3.0",
+      version: "1.5.0",
       apkDirectUrl: expectedApkUrl,
       releasePageUrl: expectedReleaseUrl,
       shareInstallUrl: expectedShareUrl,
@@ -1734,6 +1745,217 @@ async function run() {
     assert.ok(ssrHtml.includes("psych-routing-strip"), "/sleep SSR missing psych-routing-strip");
     assert.ok(ssrHtml.includes("psych-primary-cta"), "/sleep SSR missing psych-primary-cta");
     assert.ok(ssrHtml.includes("park-urgent-ddl-btn"), "/sleep SSR missing park-urgent-ddl-btn");
+  });
+
+  await check("16. Android v1.5.0 metadata, offline bundle CSP & integrity, SHA-256 vectors & zero U+00B7", async () => {
+    const metaRes = await fetch(`${BASE}/api/sleep-app/android-apk?meta=1`);
+    assert.equal(metaRes.status, 200);
+    const metaRaw = await metaRes.text();
+    assert.equal(metaRaw.includes("\u00b7"), false, "v1.5.0 meta must contain zero U+00B7");
+    const meta = JSON.parse(metaRaw);
+    assert.equal(meta.ok, true);
+    assert.equal(meta.appName, "晚安小记");
+    assert.equal(meta.packageId, "com.sjtu.wananxiaoji");
+    assert.equal(meta.version, "1.5.0");
+
+    // Offline bundle build & artifact assertions into an isolated temporary dir under web/
+    const tmpOutDir = path.join(WEB_DIR, `.android-bundle-verify-${Date.now()}`);
+    try {
+      execFileSync(
+        process.execPath,
+        [path.join(WEB_DIR, "scripts/build-android-bundle.mjs"), "--out-dir", tmpOutDir],
+        { cwd: WEB_DIR, stdio: "pipe" },
+      );
+
+      const htmlPath = path.join(tmpOutDir, "index.html");
+      const cssPath = path.join(tmpOutDir, "app.css");
+      const jsPath = path.join(tmpOutDir, "app.js");
+
+      assert.equal(existsSync(htmlPath), true, "offline bundle missing index.html");
+      assert.equal(existsSync(cssPath), true, "offline bundle missing app.css");
+      assert.equal(existsSync(jsPath), true, "offline bundle missing app.js");
+      assert.ok(statSync(cssPath).size > 20 * 1024, "app.css must be > 20KB");
+      assert.ok(statSync(jsPath).size > 120 * 1024, "app.js must be > 120KB");
+
+      const htmlText = readFileSync(htmlPath, "utf-8");
+      const cssText = readFileSync(cssPath, "utf-8");
+      const jsText = readFileSync(jsPath, "utf-8");
+
+      const expectedCsp =
+        "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'";
+      assert.ok(
+        htmlText.includes(`http-equiv="Content-Security-Policy" content="${expectedCsp}"`),
+        "index.html must include strict offline CSP",
+      );
+      assert.ok(htmlText.includes('<link rel="stylesheet" href="/app.css">'));
+      assert.ok(htmlText.includes('<script defer src="/app.js"></script>'));
+      assert.ok(htmlText.includes('<div id="app"></div>'));
+      assert.ok(cssText.includes("sleep-press"), "app.css must contain sleep-app tactile styles");
+
+      assert.equal(htmlText.includes("\u00b7"), false, "offline index.html contains U+00B7");
+      assert.equal(cssText.includes("\u00b7"), false, "offline app.css contains U+00B7");
+      assert.equal(jsText.includes("\u00b7"), false, "offline app.js contains U+00B7");
+      assert.equal(jsText.includes("node:fs"), false, "offline app.js contains unresolved node:fs");
+      assert.equal(jsText.includes("node:path"), false, "offline app.js contains unresolved node:path");
+
+      // Ensure app.js never invokes bare/unguarded Buffer.from(...) in Android WebView (no Node Buffer)
+      for (const match of jsText.matchAll(/\bBuffer\.from\s*\(/g)) {
+        const start = Math.max(0, (match.index ?? 0) - 100);
+        const preceding = jsText.slice(start, match.index ?? 0);
+        assert.match(
+          preceding,
+          /(?:typeof\s+Buffer\s*(?:!==?\s*["']undefined["']|<\s*["']u["'])|["']undefined["']\s*!==?\s*typeof\s+Buffer)/,
+          `offline app.js contains unguarded Buffer.from near: ${jsText.slice(start, (match.index ?? 0) + 40)}`,
+        );
+      }
+    } finally {
+      rmSync(tmpOutDir, { recursive: true, force: true });
+    }
+
+    // RFC 2047 UTF-8 Base64 ntfy header encoding in Buffer-free WebView sandboxes (with & without btoa)
+    const require = createRequire(import.meta.url);
+    const ts = require("typescript");
+    const validationSource = readFileSync(
+      path.join(WEB_DIR, "src/lib/sleep-app/validation.ts"),
+      "utf-8",
+    );
+    const transpiledValidation = ts.transpileModule(validationSource, {
+      fileName: "validation.ts",
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2020,
+        esModuleInterop: true,
+      },
+    }).outputText;
+    const chineseCases = [
+      { raw: "我们一起来完成今晚最后的收尾动作吧", normalized: "我们一起来完成今晚最后的收尾动作吧" },
+      { raw: "晚安小记\n早点休息 🌙", normalized: "晚安小记 早点休息 🌙" },
+      { raw: "  晨起轻提醒：昨晚睡得很好  ", normalized: "晨起轻提醒：昨晚睡得很好" },
+      { raw: "a", normalized: "a", ascii: true },
+      { raw: "Sleep App Reminder 23:00", normalized: "Sleep App Reminder 23:00", ascii: true },
+    ];
+    for (const includeBtoa of [true, false]) {
+      const valMod = { exports: {} };
+      const sandbox = {
+        module: valMod,
+        exports: valMod.exports,
+        require: (spec) => {
+          if (spec === "@/lib/sleep-metrics") return {};
+          throw new Error(`Unexpected require in validation sandbox: ${spec}`);
+        },
+        TextEncoder,
+        Uint8Array,
+      };
+      if (includeBtoa) {
+        sandbox.btoa = globalThis.btoa;
+      }
+      vm.runInNewContext(transpiledValidation, sandbox);
+      const { encodeRfc2047Utf8 } = valMod.exports;
+      assert.equal(typeof encodeRfc2047Utf8, "function");
+      for (const tc of chineseCases) {
+        const actual = encodeRfc2047Utf8(tc.raw);
+        if (tc.ascii) {
+          assert.equal(actual, tc.normalized, `ASCII header mismatch (btoa=${includeBtoa})`);
+        } else {
+          const expected = `=?UTF-8?B?${Buffer.from(tc.normalized, "utf-8").toString("base64")}?=`;
+          assert.match(actual, /^=\?UTF-8\?B\?[A-Za-z0-9+/]+=*\?=$/);
+          assert.equal(actual, expected, `RFC 2047 UTF-8 Base64 mismatch (btoa=${includeBtoa})`);
+        }
+      }
+    }
+
+    // FIPS 180-4 SHA-256 & crypto shim verification against node:crypto
+    const cryptoSource = readFileSync(
+      path.join(WEB_DIR, "src/sleep-apk/browser-crypto.ts"),
+      "utf-8",
+    );
+    const transpiled = ts.transpileModule(cryptoSource, {
+      fileName: "browser-crypto.ts",
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2020,
+        esModuleInterop: true,
+      },
+    }).outputText;
+    const mod = { exports: {} };
+    vm.runInNewContext(transpiled, {
+      module: mod,
+      exports: mod.exports,
+      TextEncoder,
+      TextDecoder,
+      Uint8Array,
+      Uint32Array,
+      DataView,
+      ArrayBuffer,
+      crypto: globalThis.crypto,
+      btoa: globalThis.btoa,
+    });
+    const shim = mod.exports;
+    assert.equal(
+      shim.createHash("sha256").update("abc").digest("hex"),
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+      "browser-crypto sha256('abc') must match FIPS 180-4 test vector",
+    );
+    assert.equal(
+      shim.createHash("sha256").update("").digest("hex"),
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "browser-crypto sha256('') must match FIPS 180-4 test vector",
+    );
+    assert.equal(
+      shim
+        .createHash("sha256")
+        .update("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")
+        .digest("hex"),
+      "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+    );
+    assert.equal(
+      shim.createHash("sha256").update("a").update("b").update("c").digest("hex"),
+      "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+      "streaming .update() must match single-shot sha256",
+    );
+
+    const sampleInputs = [
+      "wanan-xiaoji-stage2-anon-salt-v1:apk_0123456789abcdef",
+      "晚安小记-交大离线引擎-SHA256-UTF8测试",
+      "x".repeat(55),
+      "x".repeat(56),
+      "x".repeat(63),
+      "x".repeat(64),
+      "x".repeat(65),
+      "x".repeat(128),
+    ];
+    for (const sample of sampleInputs) {
+      const expected = createHash("sha256").update(sample).digest("hex");
+      const actual = shim.createHash("sha256").update(sample).digest("hex");
+      assert.equal(actual, expected, `sha256 mismatch for input len=${sample.length}`);
+    }
+
+    const uuid = shim.randomUUID();
+    assert.match(
+      uuid,
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
+    const hexId = shim.randomBytes(8).toString("hex");
+    assert.match(hexId, /^[0-9a-f]{16}$/);
+
+    // Source-level zero U+00B7 check across sleep-apk and sleep-app source files
+    const checkDirs = [
+      path.join(WEB_DIR, "src/sleep-apk"),
+      path.join(WEB_DIR, "src/lib/sleep-app"),
+      path.join(WEB_DIR, "src/components/sleep-app"),
+    ];
+    for (const dir of checkDirs) {
+      for (const name of readdirSync(dir)) {
+        const full = path.join(dir, name);
+        if (!statSync(full).isFile()) continue;
+        const content = readFileSync(full, "utf-8");
+        assert.equal(content.includes("\u00b7"), false, `U+00B7 found in ${full}`);
+      }
+    }
+    for (const scriptName of ["ts-loader.cjs", "build-android-bundle.mjs"]) {
+      const full = path.join(WEB_DIR, "scripts", scriptName);
+      assert.equal(readFileSync(full, "utf-8").includes("\u00b7"), false, `U+00B7 found in ${full}`);
+    }
   });
 
   console.log(`\nALL_SLEEP_APP_SUITES_PASSED: ${passed}/${passed}`);
