@@ -217,16 +217,54 @@ export function unescapeIcsText(raw: string): string {
     .trim();
 }
 
+const BASE64_ALPHABET =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+function encodeUtf8Base64(input: string): string {
+  if (typeof Buffer !== "undefined" && typeof Buffer.from === "function") {
+    return Buffer.from(input, "utf-8").toString("base64");
+  }
+  const bytes = new TextEncoder().encode(input);
+  if (typeof btoa === "function") {
+    const chunkSize = 0x4000;
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      const end = Math.min(i + chunkSize, bytes.length);
+      let chunk = "";
+      for (let j = i; j < end; j += 1) {
+        chunk += String.fromCharCode(bytes[j]);
+      }
+      binary += chunk;
+    }
+    return btoa(binary);
+  }
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i];
+    const has1 = i + 1 < bytes.length;
+    const has2 = i + 2 < bytes.length;
+    const b1 = has1 ? bytes[i + 1] : 0;
+    const b2 = has2 ? bytes[i + 2] : 0;
+    const triple = (b0 << 16) | (b1 << 8) | b2;
+    out += BASE64_ALPHABET[(triple >>> 18) & 0x3f];
+    out += BASE64_ALPHABET[(triple >>> 12) & 0x3f];
+    out += has1 ? BASE64_ALPHABET[(triple >>> 6) & 0x3f] : "=";
+    out += has2 ? BASE64_ALPHABET[triple & 0x3f] : "=";
+  }
+  return out;
+}
+
 /**
  * Encode non-ASCII HTTP header values with RFC 2047 UTF-8 Base64 so Node/undici
- * `fetch()` never throws `TypeError: Cannot convert argument to a ByteString`.
+ * `fetch()` never throws `TypeError: Cannot convert argument to a ByteString`,
+ * while staying fully compatible with browser / Android WebView sandboxes without `Buffer`.
  */
 export function encodeRfc2047Utf8(raw: string): string {
   const singleLine = raw.replace(/[\r\n]+/g, " ").trim();
   if (/^[\x20-\x7E]*$/.test(singleLine)) {
     return singleLine;
   }
-  const b64 = Buffer.from(singleLine, "utf-8").toString("base64");
+  const b64 = encodeUtf8Base64(singleLine);
   return `=?UTF-8?B?${b64}?=`;
 }
 
