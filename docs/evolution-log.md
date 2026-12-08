@@ -1,8 +1,11 @@
-# Night Harbor Autonomous Product Evolution Log
+# Night Harbor / 晚安小记 Product Evolution Log
 
-- **Repository:** `git@github.com:San-Y108/night-harbor.git` (`https://github.com/San-Y108/night-harbor`)
-- **Production URL:** https://web-inky-eta-97.vercel.app
-- **Evolution Run Started:** 2026-12-05T00:39:00+08:00 (Target >= 4 hours autonomous iteration past 04:39+08:00)
+- **Public Repository:** https://github.com/San-Y108/sjtu-night-harbor (`git@github.com:San-Y108/sjtu-night-harbor.git`; private mirror `San-Y108/night-harbor`)
+- **Production URLs:**
+  - Current Mainline (晚安小记 `/sleep`, `v3.1.0`): https://sjtu-sleep-app.vercel.app
+  - Android Install Guide / APK (`v1.3.0`): https://sjtu-sleep-app.vercel.app/sleep?install=android | https://sjtu-sleep-app.vercel.app/api/sleep-app/android-apk
+  - Phase-1 Baseline (夜泊 Night Harbor `/`, `v2.5.0`): https://sjtu-harbor-v25.vercel.app (alias: https://web-inky-eta-97.vercel.app)
+- **Evolution Run Started:** 2026-12-05T00:39:00+08:00 (Phase 1 `v0.1.0` - `v2.5.0` -> Phase 2 `v2.6.0` - `v3.1.0`)
 
 ---
 
@@ -39,7 +42,7 @@
 - **Summary:**
   - Added `DensityMode` (`"auto" | "studio" | "zen"`) to `UserProfile`, `nh_density` cookie SSR persistence (`web/src/lib/i18n.ts`, `api/profile`), and `?density=zen|studio|auto` query override for iPhone Shortcuts (`web/src/app/page.tsx`).
   - Added compact top-bar density switcher in `NightHarborApp.tsx` with hydration-safe Shanghai clock (`22:30–04:59` automatic Zen transition in `auto` mode).
-  - Built `BedtimeZenView.tsx` hiding bottom nav & dense charts down to 1 breathing horizon halo, 1 warm anchor line, 3 calm triggers (`Park 1 Task · 15s Voice`, `15m Me-Time + Sound Mixer`, `Mind Shuffle · 2-1-6 Sigh`), and a subtle `Switch to Full Studio` exit.
+  - Built `BedtimeZenView.tsx` hiding bottom nav & dense charts down to 1 breathing horizon halo, 1 warm anchor line, 3 calm triggers (`Park 1 Task / 15s Voice`, `15m Me-Time + Sound Mixer`, `Mind Shuffle / 2-1-6 Sigh`), and a subtle `Switch to Full Studio` exit.
   - Built `WeeklyStorySummary` (`sleep-metrics.ts`) + `WeeklyStoryCard.tsx` (Gentler-Streak-style narrative card inside `InsightsView` with modal preview and 1-tap crisp SVG & 2x PNG export in both Dark Obsidian & Warm Paper Light, ZH & EN).
 - **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (18 routes, exit 0), `node scripts/verify-api.mjs` (**15/15** suites passed), `VERCEL=1` simulation (`/?density=zen` & `/?density=studio`), and headless Playwright QA (`390×844` `zh/dark` Zen & `en/warm-light` Studio + Weekly Story modal, **0** console errors, **0** horizontal overflow).
 
@@ -156,12 +159,67 @@
 - **Summary:**
   - Added non-destructive `dryRun?: boolean` mode to `POST /api/canvas/sync` (`canvas_api`), verifying `Authorization: Bearer <token>` against `oc.sjtu.edu.cn` and counting active courses/tasks/archived skips **without** mutating store or clearing demo showcase data (`isDemoMode === true` preserved).
   - Added `"仅测试连通性"` / `"Test Token"` button in `ConnectView.tsx` displaying live dry-run preview counts right before committing a sync.
-  - Authored comprehensive Master Chronicle [`docs/20-product-evolution-chronicle.md`](file:///Users/yanshuo/Desktop/syl睡眠项目/docs/20-product-evolution-chronicle.md) summarizing the full 21-tag evolution arc (`v0.4.0` → `v2.4.0`).
+  - Authored comprehensive Master Chronicle [`docs/20-product-evolution-chronicle.md`](./20-product-evolution-chronicle.md) summarizing the full 21-tag evolution arc (`v0.4.0` → `v2.4.0`).
   - Bumped `GET /api/health` to `version: "2.4.0"`.
 - **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (25 routes / 23 static pages, exit 0), `node scripts/verify-api.mjs` (**29/29** suites passed including Suite 29), `bash ios-kit/doctor.sh` (`errors=0`), `bash ios-kit/test-shortcut-webhook.sh` (**7/7** live `VERCEL=1` checks), `VERCEL=1` checks, and live Playwright dry-run test (`dryRunPreviewShown: true`, **0** console errors, **0** overflow).
 
 ## `v2.5.0` — 1-Tap Classmate Showcase & WeChat Share Card + Suite 30 PWA/SSR Gate (`2026-12-05 04:26 +08:00`)
 - **Summary:**
-  - Built `ShareAppSheet.tsx` (`"分享给同学 · 手机直达" / "Share & Open on iPhone"`, hydration-safe `useSyncExternalStore` origin) with 3 1-tap copyable links (`Classmate Demo`, `Bedtime Zen /?density=zen`, `Campus Pilot /?pilot=1`) and a 1-tap WeChat Showcase Pitch card wired into `ToolkitSheet.tsx` and `ConnectView.tsx`.
+  - Built `ShareAppSheet.tsx` (`"分享给同学 / 手机直达" / "Share & Open on iPhone"`, hydration-safe `useSyncExternalStore` origin) with 3 1-tap copyable links (`Classmate Demo`, `Bedtime Zen /?density=zen`, `Campus Pilot /?pilot=1`) and a 1-tap WeChat Showcase Pitch card wired into `ToolkitSheet.tsx` and `ConnectView.tsx`.
   - Added **Suite 30** in `web/scripts/verify-api.mjs` validating `/api/health` (`version: "2.5.0"`, `suitesCount: 30`), `/manifest.webmanifest` (`display: "standalone"`), and multi-mode SSR (`/?density=zen`, `/?density=studio`, `/?pilot=1`).
 - **Verification:** `pnpm lint` (0 errors/warnings), `pnpm build` (25 routes / 23 static pages, exit 0), `node scripts/verify-api.mjs` (**30/30** suites passed), `bash ios-kit/doctor.sh` (`errors=0`), `bash ios-kit/test-shortcut-webhook.sh` (**7/7** live `VERCEL=1`), `VERCEL=1` checks, and live Browser Subagent screenshot verification (`final_step_153.png`: `"Harbor"` header brand, full-width `WeeklyStoryCard` header, `"Tmrw"` heatmap tile, `ShareAppSheet` Escape close — all PASS).
+
+---
+
+## `v2.6.0` — 晚安小记 `/sleep` 极简无 AI 感移动端底座与多源 DDL/穿戴同步 (`2026-12-06 16:27 +08:00`)
+- **Git Commit:** `c268e0a` (29 files changed, `+5,615` insertions)
+- **Motivation:** Keep Night Harbor (`v2.5.0`, `/`) completely intact while launching a distraction-free, zero-AI-jargon mobile companion at `/sleep` tailored for exhausted students after midnight.
+- **Summary:**
+  - Built 3-screen mobile architecture under `web/src/app/sleep/` & `web/src/components/sleep-app/` (`TonightHomeView`, `SleepCalendarView`, `DdlTodoView`, `SleepAppShell`, `SplashCalendarGate`, `NotificationFlowDrawer`, `ImportDdlModal`, `SettingsSheet`) plus host-based redirect in `web/src/app/page.tsx` for `sjtu-sleep-app.*` / `wanan-sjtu.*` and `deploy-sleep-app.sh`.
+  - Built core domain engine under `web/src/lib/sleep-app/` (`types.ts`, `seed.ts`, `store.ts`, `copy-engine.ts`, `connectors.ts`, `validation.ts`): 4 daily gentle notification stages (`05:00-08:59`, `09:00-11:59`, `12:00-21:29`, `21:30-04:59`), zero-typing 1-line preset micro-actions (4 common stay-up reasons x 3 presets each = 12 defaults, customizable up to 8 per reason), and fixed non-shaming fallback copy (`"我们又积累了一次经验"`).
+  - Added 9 isolated API routes under `web/src/app/api/sleep-app/` (`state`, `plan`, `winddown`, `ddl`, `ddl/import`, `wearables/ingest`, `settings`, `push/alarm.ics`, `push/test`) supporting Canvas `.ics`, Xiaomi/Apple/Huawei DDL & wearable sync, cross-device `.ics` bedtime alarms, and Nav Scheme A/B toggle.
+- **Verification:** Created `web/scripts/verify-sleep-app.mjs` (**5/5** suites passed); legacy `verify-api.mjs` (**30/30**) untouched.
+
+## `v2.7.0` — 抗心理逆反（Anti-Reactance）留存升级与独立域名上线 (`2026-12-06 18:09 +08:00`)
+- **Git Commit:** `7f32a8b` (14 files changed, `+531 / -55`)
+- **Summary:**
+  - **Smart Daily Splash Gate:** Added `sleep_app_splash_date` SSR cookie check (`web/src/app/sleep/page.tsx`, `SplashCalendarGate.tsx`) so the opening calendar shows once per sleep day instead of interrupting every refresh.
+  - **3-State Calendar & Effort Credit:** Updated `SleepCalendarView.tsx` to distinguish early sleep, late sleep with completed wind-down micro-action (warm amber with sage ring), and logged experience nights.
+  - **10-Minute Snooze & Adaptive Blocker:** Extended `POST /api/sleep-app/winddown` and `NotificationFlowDrawer.tsx` with a gentle 10-minute snooze buffer and real blocker attribution (`BLOCKER_TO_REASON_MAP` adapts next-day preset suggestions).
+  - **Upstash Redis Persistence & Clean-Start:** Added dual-mode `store.ts` supporting `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` on Vercel (atomic local JSON fallback locally) plus 1-tap demo clear/restore in `SettingsSheet.tsx`. Deployed publicly to https://sjtu-sleep-app.vercel.app .
+- **Verification:** `verify-sleep-app.mjs` expanded to **6/6** suites passed; legacy `verify-api.mjs` (**30/30**) green.
+
+## `v2.8.0` — Waves 1-2 心理学机制与 18 款跨行业软件闭环深研 (`2026-12-07 ~ 2026-12-08`)
+- **Deliverables (1,309 lines, zero code mutation):**
+  - [`docs/SLEEP_PSYCHOLOGY_LOOP_ATLAS.md`](./SLEEP_PSYCHOLOGY_LOOP_ATLAS.md) (562 lines): Analyzed 5 neurobiological/psychological reasons early sleep fights human nature, dissected 18 cross-industry apps, and identified 5 gaps in `/sleep`.
+  - [`docs/ANTI_WILLPOWER_CRITIQUE.md`](./ANTI_WILLPOWER_CRITIQUE.md) (246 lines): Pinpointed 4 friction points at `00:15`, locked 6 anti-bloat guardrails (no childish pets, coins, dorm leaderboards, hard app locks, AI lecturing, or >3 screens), and specified TypeScript contracts.
+  - [`docs/LONG_TERM_ACCEPTANCE_PLAYBOOK.md`](./LONG_TERM_ACCEPTANCE_PLAYBOOK.md) (501 lines): Built D1/D7/D30 acceptance matrix across 8 groups / 12 apps (without fabricating undisclosed retention rates), designed the 3-stage voluntary acceptance flywheel, and delivered the ready-to-run 7-day campus trial & interview sheet (`M1-M5`, `Q1-Q5`, `Go / Fix / Pivot` gate).
+- **Verification:** Static validation passed on all 3 documents; **0** `U+00B7` middle dots; legacy codebase untouched.
+
+## `v2.9.0` — Wave 3 `psych-loop-v4`: 四大顺人性闭环与 6 项盲审缺陷清零 (`2026-12-08`)
+- **Release Ref / Audit:** Ref commits `b8517a1` / `4647af5` / `e1b277b`; Independent final audit **96/100 (`strong`)**
+- **Summary:**
+  - Built `web/src/lib/sleep-app/psychology-loop.ts` implementing **Asia/Shanghai `05:00` sleep-cycle rollover** (`getSleepCycleDateStr`), **4 preset cross-night "Morning Delight Capsules"** (capsules saved at `01:30` stay in tonight until `04:59` and automatically carry over to morning unseal at `05:00`+), **Adaptive Gentle Sleep Window** (shifts 15-20 min earlier from recent 5-night median bedtime), and **Honest Personal Body-Feel Proof** (requires `>= 6` rated nights AND `>= 2` nights in each comparison group before showing percentages).
+  - Updated `winddown/route.ts` & `NotificationFlowDrawer.tsx` with **persisted 20-min guilt-free play allowance** (`leisureAllowanceUntil`, resumes accurately after closing/reopening drawer) and a **complete, un-truncated 15s `4-4-7` slow breathing cycle** (always skippable, never locks phone).
+  - Updated `seed.ts` to generate 8 real consecutive nights crossing month/year boundaries cleanly (always yields 7 rated nights: 4 early + 3 baseline + 1 latest unrated night) and added `revenge_play` (`"就想再多玩一会儿"`) blocker.
+  - Cleared all **6 blind-audit defects (3 P1 + 3 P2)**: removed all residual red cells & shame copy from `SplashCalendarGate.tsx` (zero `#EF4444` across all screens), fixed post-midnight capsule rollover, restored `>=6` & `>=2/group` statistical gate, eliminated breathing truncation, persisted countdown timers, auto-softened legacy regret copy & expired snooze bars in `store.ts`, and returned HTTP `400` on banned terms / `U+00B7` in `validation.ts`.
+- **Verification:** `tsc` / `pnpm lint` / `pnpm build` exit 0; `verify-sleep-app.mjs` expanded to **10/10** suites passed; legacy `verify-api.mjs` **30/30** passed; **0** `U+00B7` across target files.
+
+## `v3.0.0` — Wave 4 `android-trial-v5`: 安卓双通道试用交付与云端自动编签 (`2026-12-08`)
+- **Release Ref / Audit:** Ref commit `f6f861d`; Android APK `v1.3.0` (`versionCode 103`, `com.sjtu.wananxiaoji`); Independent final audit **96/100 (`strong`)**
+- **Summary:**
+  - Created zero-dependency native Android WebView wrapper under `android-app/` (15 pure UTF-8 text files, zero committed binaries, ~25 KB signed APK, `minSdk 24` / `targetSdk 34`, pure XML vector adaptive icons). Requests **only 2 permissions**: `INTERNET` and `ACCESS_NETWORK_STATE`. Includes `CookieManager.flush()` on background, safe external handoff for `.ics` / `bark://` / `ntfy://` / `mailto:`, and a warm offline fallback page with built-in 15s `4-4-7` breathing.
+  - Added `.github/workflows/build-android-apk.yml` (`JDK 17 + Gradle 8.7 + AGP 8.5.2`) for automated cloud build, `zipalign`, signing (`ephemeral-trial` fallback or fixed `ANDROID_KEYSTORE_*` Secrets), `apksigner` verification, `SHA-256` output, and publishing `wanan-xiaoji.apk` to `android-latest` Release.
+  - Added `web/src/lib/sleep-app/android-release.ts`, `GET /api/sleep-app/android-apk` (`302` direct redirect with `no-store`; `?meta=1` returns JSON), `AndroidInstallSheet.tsx` (top-bar button auto-hidden inside APK/standalone, `?install=android` auto-open, WeChat/QQ guidance & 1-tap share copy), 3 dynamic TSX PNG icon routes (`icon-192` / `icon-512` / `icon-maskable-512` with `62.9%` safe-zone span), and isolated network-first `web/public/sleep-sw.js` (never caches `/api/*`).
+  - Published [`docs/ANDROID_TRIAL_GUIDE.md`](./ANDROID_TRIAL_GUIDE.md) and closed 2 minor Wave 3 follow-ups (`SettingsSheet` `400` error feedback & `reasonPresets` guardrail check in `settings/route.ts`).
+- **Verification:** `tsc` / `pnpm lint` / `pnpm build` exit 0; `verify-sleep-app.mjs` **12/12** (incl. real PNG magic byte & SW checks); legacy `verify-api.mjs` **30/30**; 9/9 Android XML & workflow bash syntax checks passed; **0** `U+00B7`.
+
+## `v3.1.0` — Wave 5 `tactile-ux-v6` + Wave 6 P2 收口: 全链路触感微交互与安卓原生桥接 (`2026-12-08`)
+- **Audit / Status:** Independent final audit **95/100 (`strong`)** + 3 Web P2 polish items cleared in Wave 6 (`l1-w6-p2-polish`, `tsc` + `pnpm lint` + `pnpm build` exit 0); documented in [`docs/21-wanan-xiaoji-iteration-chronicle.md`](./21-wanan-xiaoji-iteration-chronicle.md), [`docs/22-micro-psychology-and-model-roadmap.md`](./22-micro-psychology-and-model-roadmap.md) & [`docs/TEAM_PROGRESS_OVERVIEW.md`](./TEAM_PROGRESS_OVERVIEW.md)
+- **Summary:**
+  - **Web Tactile Layer:** Added `web/src/lib/sleep-app/haptics.ts` (`WananNativeBridge` + `navigator.vibrate` fallback, `prefers-reduced-motion` aware) and isolated `web/src/app/sleep/tactile.css` (zero edits to legacy `globals.css`).
+  - **Navigation, Gestures & Sheets:** Built `TactileSheetFrame.tsx` (pull-down `>72px` to dismiss) across all 4 drawers (`NotificationFlowDrawer`, `SettingsSheet`, `ImportDdlModal`, `AndroidInstallSheet`). Upgraded `SleepAppShell.tsx` with axis-locked damped swipe navigation, left/right arrow keys, persistent 3-segment capsule bottom dock (`今晚` / `日历` / `待办`), `<16ms` optimistic UI updates with automatic error rollback + toast feedback, and `window.__wananHandleBack()` hook.
+  - **Breathing & View Polish:** Upgraded Stage 4 15s `4-4-7` breathing to `100ms` smooth dual-ring animation with continuous progress bar and 1-tap wrap-up; added `150ms` splash fade-out and calendar "back to recent" quick action.
+  - **Android Native Bridge (`MainActivity.java`):** Registered `WananNativeBridge` as `window.WananNative` (host-checked against `sjtu-sleep-app.vercel.app`, safely removed in `onDestroy()`): zero-extra-permission `hapticTick(kind)` via `View.performHapticFeedback(..., 0)` with `45ms` `CLOCK_TICK` dedup (still zero `VIBRATE` permission), `setTheme(isNight)` syncing status/navigation bar colors & icon contrast across API 24-35 (`0xFFFAF9F5` / `0xFF131519`), and smart `onBackPressed()` (`__wananHandleBack()` -> `webView.canGoBack()` -> `1800ms` double-back exit confirmation).
+  - **Wave 6 P2 Polish & Team Docs:** Pinned top drag handle & close header via vertical flex layout with isolated scrollable body in `TactileSheetFrame.tsx` (drag state auto-resets on reopen), elevated toast layer from `z-40` to `z-[60]` above sheet overlay (`z-50`), added `shouldSnapBack` (`220ms` only on cancel, instant zero on page switch) and widened horizontal swipe start beyond plain buttons/links (`>= 10px` & `|dx| > |dy| * 1.25`, excluding inputs/editable/`data-no-page-swipe`) in `SleepAppShell.tsx`, plus full public repo portal rewrite (`README.md`, `docs/TEAM_PROGRESS_OVERVIEW.md`, `docs/21-wanan-xiaoji-iteration-chronicle.md`, `docs/22-micro-psychology-and-model-roadmap.md`, `docs/ANDROID_TRIAL_GUIDE.md` §7, `docs/20`, `docs/evolution-log.md`).
+- **Verification:** `tsc` / `pnpm lint` / `pnpm build` exit 0; `verify-sleep-app.mjs` **13/13** passed; legacy `verify-api.mjs` **30/30** passed; `390x844` mobile viewport verified (`0` console errors, `0` failed requests, `0px` horizontal overflow); **0** `U+00B7` middle dots; **0** `#EF4444` hits.

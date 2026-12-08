@@ -73,8 +73,13 @@
 - **闹钟与外部提醒怎么用？**
   - 在应用内点击 `.ics` 睡前日历闹钟下载（例如 `/api/sleep-app/push/alarm.ics`）时，会自动交给系统浏览器或日历应用导入。
   - 点击 `bark://`、`ntfy://` 或 `mailto:` 链接时，会自动拉起对应工具；如果手机尚未安装该工具，会弹出温和提示而不会闪退。
-- **系统返回键行为**
-  - 处于子页面时，按返回键或侧滑返回会先回到上一页；回到首页后再次返回才会退出应用。
+- **原生微震触感反馈（零额外权限）**
+  - 点击打卡、切换选项或完成睡前小动作时，应用通过系统 `View.performHapticFeedback` 提供轻柔微震反馈，**不新增 `VIBRATE` 或任何额外权限**，并尊重手机系统触感开关（在系统设置中关闭触感震动时会自动静音）。
+- **日夜模式状态栏自动联动**
+  - 当页面在日间与夜间模式间切换时，顶部状态栏、底部导航栏背景色与图标亮暗会自动同步（日间暖纸白配深色图标，夜间柔黑配浅色图标），关灯睡前使用不刺眼。
+- **边缘返回手势与防误触双击退出**
+  - 按系统返回键或曲面屏侧滑返回时，会优先关闭当前打开的抽屉/弹窗或退回「今晚」页（并附轻触感提示）；若无弹窗且处于子页面则返回上一页。
+  - 回到主页面（或处于离线慢呼吸页）后，首次按返回会提示「再按一次退出晚安小记」，1.8 秒内再次按返回才会退出，避免左右滑页误触直接退出应用。
 - **如果提示“签名不一致，无法覆盖安装”**
   - 当云端构建使用临时试用签名（`ephemeral-trial`）时，每次新构建的签名证书不同。请先卸载手机上的旧版「晚安小记」，再安装新版 `wanan-xiaoji.apk`。
 
@@ -115,3 +120,18 @@
 3. 不想装 APK 也可以直接浏览器打开免登录使用：
    https://sjtu-sleep-app.vercel.app/sleep
 ```
+
+---
+
+## 7. 安卓客户端迭代记录（`v1.0.0` -> `v1.3.0`）
+
+> 说明：原生安卓工程（`android-app/`）采用零第三方 Maven 依赖设计（15 个纯 UTF-8 文本文件，云端实编译签名后的 `wanan-xiaoji.apk` 体积约 **25 KB**，远低于 500 KB 上限），全周期始终只申请 `INTERNET` 与 `ACCESS_NETWORK_STATE` 两项最小权限。下方 `v1.0.0` - `v1.2.0` 记录 Wave 4 内部成型与云端首发阶段的连续升级，当前统一对外版本为 `v1.3.0`（`versionCode 103`）。
+
+| 客户端版本 | `versionCode` | 对应主线阶段 | 核心升级点 | 关键代码文件 |
+|---|---|---|---|---|
+| **`v1.0.0`** | `100` | Wave 4 初始原型 | 建立零第三方依赖 Android Gradle 最小 WebView 壳（`com.sjtu.wananxiaoji`，`minSdk 24` / `targetSdk 34`），锁定 `sjtu-sleep-app.vercel.app/sleep?client=android-apk`，开启 Cookie 与 `localStorage` 持久化及后台 `CookieManager.flush()` 自动落盘，权限严格收口到 `INTERNET` + `ACCESS_NETWORK_STATE`。 | `android-app/app/build.gradle`<br>`android-app/app/src/main/AndroidManifest.xml`<br>`android-app/app/src/main/java/com/sjtu/wananxiaoji/MainActivity.java` |
+| **`v1.1.0`** | `101` | Wave 4 图标与断网兜底 | 新增纯 XML 矢量应用图标（同时兼容 Android 7.0 兜底与 Android 8.0+ 自适应圆角图标，仓库零二进制 PNG）；补齐暖米白状态栏安全区、`.ics` / `bark://` / `ntfy://` / `mailto:` 外链安全拉起防闪退；内置暖色离线安抚页与完整 15 秒 `4-4-7` 慢呼吸节拍。 | `android-app/app/src/main/res/drawable/ic_launcher_*.xml`<br>`android-app/app/src/main/res/mipmap-anydpi*/ic_launcher*.xml`<br>`android-app/app/src/main/res/values/styles.xml`<br>`MainActivity.java`（`OFFLINE_HTML`） |
+| **`v1.2.0`** | `102` | Wave 4 双通道分发与 CI | 接入 GitHub Actions 云端自动编译、签名（`ephemeral-trial` 或固定 `ANDROID_KEYSTORE_*` Secrets）、`zipalign` / `apksigner` 校验、`SHA-256` 生成与 `android-latest` 自动发布；打通 Web 端 `/api/sleep-app/android-apk`（`302` 直链 + `?meta=1` 元数据）、`AndroidInstallSheet` 一站式引导页与动态 PNG 图标/`sleep-sw.js`。 | `.github/workflows/build-android-apk.yml`<br>`web/src/lib/sleep-app/android-release.ts`<br>`web/src/app/api/sleep-app/android-apk/route.ts`<br>`web/src/components/sleep-app/AndroidInstallSheet.tsx`<br>`web/public/sleep-sw.js` |
+| **`v1.3.0`** | `103` | Wave 5-6 触感与原生交互（当前发布版） | 在 `MainActivity.java` 注入 `WananNativeBridge`（挂载为 `window.WananNative`，带域名白名单校验并在 `onDestroy()` 安全移除）：<br>1) **零权限系统微震** `hapticTick(kind)`：调用 `View.performHapticFeedback(..., 0)`（不新增 `VIBRATE` 权限，含 `45ms` `CLOCK_TICK` 去重防双震）；<br>2) **日夜状态栏联动** `setTheme(isNight)`：日间暖纸白 `0xFFFAF9F5` 配深色图标、夜间柔黑 `0xFF131519` 配浅色图标，兼容 API 24-35；<br>3) **智能边缘返回与防误触退出**：优先调 `window.__wananHandleBack()` 关闭抽屉或回「今晚」页，次选 `webView.canGoBack()`，首页与离线页 `1800ms` 双击提示退出；离线页按钮同步补齐 `:active scale(0.97)` 回弹与轻触感。 | `android-app/app/src/main/java/com/sjtu/wananxiaoji/MainActivity.java`<br>`android-app/app/build.gradle`<br>`web/src/lib/sleep-app/haptics.ts`<br>`web/src/components/sleep-app/SleepAppShell.tsx` |
+
+> 更多 Web 端同步迭代脉络见 [21-wanan-xiaoji-iteration-chronicle.md](./21-wanan-xiaoji-iteration-chronicle.md) 与 [TEAM_PROGRESS_OVERVIEW.md](./TEAM_PROGRESS_OVERVIEW.md)。

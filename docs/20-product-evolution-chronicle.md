@@ -1,10 +1,15 @@
 # 夜泊 (Night Harbor) — Master Product Evolution Chronicle (`v0.1.0` → `v2.5.0`)
 
+> **阶段衔接提示**：本文档记录 **第一阶段「夜泊 Night Harbor」**（`/` 根目录，`#01 v0.1.0` -> `#25 v2.5.0`）的完整演进。  
+> 当前仓库主力演进的 **第二阶段「晚安小记」**（`/sleep`，`#26 v2.6.0` -> `#31 v3.1.0` / 安卓 APK `v1.3.0`，线上直达 https://sjtu-sleep-app.vercel.app ）请继续阅读：  
+> - 逐步迭代详录：[21-wanan-xiaoji-iteration-chronicle.md](./21-wanan-xiaoji-iteration-chronicle.md)  
+> - 团队一页式进度与分工手册：[TEAM_PROGRESS_OVERVIEW.md](./TEAM_PROGRESS_OVERVIEW.md)
+
 **Author:** `product-strategist`  
 **Public Repository:** https://github.com/San-Y108/sjtu-night-harbor (`San-Y108/night-harbor` private mirror also synced)  
 **Live Production URLs (Vercel, SSO Disabled):**
 - Latest `v2.5.0`: https://sjtu-harbor-v25.vercel.app (and https://web-inky-eta-97.vercel.app)
-- Earlier Milestones: [`v1.0.0`](https://sjtu-harbor-v10.vercel.app) · [`v0.5.0`](https://sjtu-harbor-v05.vercel.app) · [`v0.4.0`](https://sjtu-harbor-v04.vercel.app) · [`v0.3.0 UI v3`](https://sjtu-harbor-minimal.vercel.app) · [`v0.2.0 UI v2`](https://sjtu-harbor-v2.vercel.app) · [`v0.1.0 UI v1`](https://sjtu-harbor-v1.vercel.app)
+- Earlier Milestones: [`v1.0.0`](https://sjtu-harbor-v10.vercel.app) | [`v0.5.0`](https://sjtu-harbor-v05.vercel.app) | [`v0.4.0`](https://sjtu-harbor-v04.vercel.app) | [`v0.3.0 UI v3`](https://sjtu-harbor-minimal.vercel.app) | [`v0.2.0 UI v2`](https://sjtu-harbor-v2.vercel.app) | [`v0.1.0 UI v1`](https://sjtu-harbor-v1.vercel.app)
 **Evidence Sources:** [evolution-log.md](./evolution-log.md), [README.md](../README.md), [00-verification-report.md](./00-verification-report.md)–[19b-deep-exploration-wave5.md](./19b-deep-exploration-wave5.md), `git log`, and live repository tree (`web/`, `ios-kit/`, `docs/`).
 
 ---
@@ -35,10 +40,10 @@ Why **夜泊 (Night Harbor)** avoids the 3–7 day abandonment cliff documented 
 
 | Version | Git Tag / Commit | Research Basis | Key Shipped Capabilities, Files & APIs | Verified Test & QA Evidence |
 |---|---|---|---|---|
-| **01 · `v0.1.0`** | Pre-tag UI v1 (`dpl_BYs7F42Q`) | `docs/01`–`08` | Single-column MVP closing all 4 daily loops: cause tags, 15m Me-Time countdown, morning-step DDL parking, 10s morning check-in, Canvas `.ics` & Apple Shortcut ingress. | [09-phase2-verification-report.md](./09-phase2-verification-report.md) (**8/8** API suites); Live: https://sjtu-harbor-v1.vercel.app |
-| **02 · `v0.2.0`** | Pre-tag UI v2 (`dpl_2TMp1hYN`) | `docs/07`, `docs/10` | Twilight nebula & glassmorphism overhaul, 24h Circadian Arc dial, strict `#EF4444` exclusion, Vercel Serverless `nh_uid` visitor isolation, and read-only Dela bridge. | [11-ui-v2-and-vercel-verification.md](./11-ui-v2-and-vercel-verification.md) (**9/9** API suites, `14` routes); Live: https://sjtu-harbor-v2.vercel.app |
-| **03 · `v0.3.0`** | Pre-tag UI v3 (`dpl_T2nq2Rbr`) | `docs/12`–`13` | Organic Ambient Sanctuary minimalism: cut components from `15` files (`3,808` lines) to `9` files (`2,662` lines, `-30.1%`), centered breathing orb, clean cold-start & presence heartbeat. | [14-ui-v3-verification-report.md](./14-ui-v3-verification-report.md) (**10/10** API suites); Live: https://sjtu-harbor-minimal.vercel.app |
-| **04 · `v0.4.0`** | `v0.4.0` (`3fc6989`) | `docs/01`–`15` | UI v4 baseline: 24h Energy Curve (`TodayView.tsx`), 7-day `InsightsView.tsx`, `ConnectView.tsx`, `demo-seed.ts`, read-only `dela-bridge.ts`, `?uid=` Apple Health webhook isolation (`15` routes). | `pnpm lint` (0), `pnpm build`, `verify-api.mjs` **10/10**; Live: https://sjtu-harbor-v04.vercel.app |
+| **01 - `v0.1.0`** | Pre-tag UI v1 (`dpl_BYs7F42Q`) | `docs/01`–`08` | Single-column MVP closing all 4 daily loops: cause tags, 15m Me-Time countdown, morning-step DDL parking, 10s morning check-in, Canvas `.ics` & Apple Shortcut ingress. | [09-phase2-verification-report.md](./09-phase2-verification-report.md) (**8/8** API suites); Live: https://sjtu-harbor-v1.vercel.app |
+| **02 - `v0.2.0`** | Pre-tag UI v2 (`dpl_2TMp1hYN`) | `docs/07`, `docs/10` | Twilight nebula & glassmorphism overhaul, 24h Circadian Arc dial, strict `#EF4444` exclusion, Vercel Serverless `nh_uid` visitor isolation, and read-only Dela bridge. | [11-ui-v2-and-vercel-verification.md](./11-ui-v2-and-vercel-verification.md) (**9/9** API suites, `14` routes); Live: https://sjtu-harbor-v2.vercel.app |
+| **03 - `v0.3.0`** | Pre-tag UI v3 (`dpl_T2nq2Rbr`) | `docs/12`–`13` | Organic Ambient Sanctuary minimalism: cut components from `15` files (`3,808` lines) to `9` files (`2,662` lines, `-30.1%`), centered breathing orb, clean cold-start & presence heartbeat. | [14-ui-v3-verification-report.md](./14-ui-v3-verification-report.md) (**10/10** API suites); Live: https://sjtu-harbor-minimal.vercel.app |
+| **04 - `v0.4.0`** | `v0.4.0` (`3fc6989`) | `docs/01`–`15` | UI v4 baseline: 24h Energy Curve (`TodayView.tsx`), 7-day `InsightsView.tsx`, `ConnectView.tsx`, `demo-seed.ts`, read-only `dela-bridge.ts`, `?uid=` Apple Health webhook isolation (`15` routes). | `pnpm lint` (0), `pnpm build`, `verify-api.mjs` **10/10**; Live: https://sjtu-harbor-v04.vercel.app |
 | **`v0.5.0`** | `v0.5.0` (`2c488f2`) | `docs/12`–`13` | Full ZH/EN localization (`web/src/lib/i18n.ts`), Night Obsidian `#090B12` & Claude Warm Paper `#FAF9F5` (`globals.css`), `nh_locale` / `nh_theme` SSR cookies, overflow & label fixes. | `pnpm lint` (0), `pnpm build` (15 routes), `verify-api.mjs` **11/11**; Live: https://sjtu-harbor-v05.vercel.app |
 | **`v0.6.0`** | `v0.6.0` (`53aefda`) | `docs/16` §3 | Borbély 5h caffeine half-life decay (`/api/caffeine`), dashed curve overlay (`EnergyCurveHero.tsx`), `WhatIfSimulatorCard.tsx`, class-gap Smart Nap (`power_20`/`nasa_26`/`full_90`), 90-min cycle pills (`RecoverySheet`), `notranslate` hydration fix (`layout.tsx`). | `pnpm lint` (0), `pnpm build` (16 routes), `verify-api.mjs` **12/12**, `VERCEL=1` & Dark/Warm-Light QA. |
 | **`v0.7.0`** | `v0.7.0` (`b2b9eb3`) | `docs/16` §3, `docs/17` §2 | Energy-matched Study-Sleep planner (`day-planner.ts`, `/api/planner/blocks`), 4-channel procedural WebAudio `SoundMixer.tsx`, Cyclic Sigh (`2-1-6`), 32-card bilingual Mind Shuffle. | `pnpm lint` (0), `pnpm build` (17 routes), `verify-api.mjs` **13/13**, `VERCEL=1` & browser QA. |
@@ -59,7 +64,7 @@ Why **夜泊 (Night Harbor)** avoids the 3–7 day abandonment cliff documented 
 | **`v2.2.0`** | `v2.2.0` (`4d5a55d`) | `docs/13` | Zero-log empty-state hardening after `demo clear` (`SleepDebtChart.tsx` dashed baseline, `sleep-coach.ts`, `TodayView`), `@media print` Warm Paper styles (`globals.css`), WCAG AA/AAA audit. | `pnpm lint` (0), `pnpm build` (25 routes), `verify-api.mjs` **27/27**, `VERCEL=1` Clear-Demo & Playwright QA. |
 | **`v2.3.0`** | `v2.3.0` (`937d12f`) | `docs/19b` | Guarded desktop keyboard shortcuts (`1/2/3/Z/T/Esc`), 1-tap `Print / PDF` (`WeeklyStoryCard.tsx`), and Suite 28 full student day lifecycle + lossless `replace` backup roundtrip. | `pnpm lint` (0), `pnpm build` (25 routes), `verify-api.mjs` **28/28**, desktop `1280×800` Playwright QA. |
 | **`v2.4.0`** | `v2.4.0` (`023cbb5`) | `docs/03`, `docs/18` | Non-destructive 1-tap SJTU Canvas Token dry-run connectivity check (`POST /api/canvas/sync` `{ dryRun: true }` validates live `oc.sjtu.edu.cn` access without altering demo/user store), `Test Token` UI (`ConnectView.tsx`), and `/api/health` `2.4.0`. | `pnpm lint` (0), `pnpm build` (25 routes / 23 static), `verify-api.mjs` **29/29** (Suite 29), `doctor.sh` (`errors=0`), `test-shortcut-webhook.sh` **7/7**, Playwright dryRun QA (0 errors). |
-| **25 · `v2.5.0`** | `v2.5.0` (`ad69dad`) | `docs/19b`, `docs/20` | 1-tap Classmate & iPhone Share Sheet (`ShareAppSheet.tsx` with Demo / Zen / Pilot links & WeChat Pitch), `/api/health` `2.5.0` (`suitesCount: 30`), and Suite 30 PWA/SSR verification. | `verify-api.mjs` **30/30**, `7/7` iOS checks, 4-matrix Playwright `0` errors; Live: https://sjtu-harbor-v25.vercel.app |
+| **25 - `v2.5.0`** | `v2.5.0` (`ad69dad`) | `docs/19b`, `docs/20` | 1-tap Classmate & iPhone Share Sheet (`ShareAppSheet.tsx` with Demo / Zen / Pilot links & WeChat Pitch), `/api/health` `2.5.0` (`suitesCount: 30`), and Suite 30 PWA/SSR verification. | `verify-api.mjs` **30/30**, `7/7` iOS checks, 4-matrix Playwright `0` errors; Live: https://sjtu-harbor-v25.vercel.app |
 
 ---
 
@@ -84,3 +89,20 @@ Why **夜泊 (Night Harbor)** avoids the 3–7 day abandonment cliff documented 
   3. Bedtime Auto-Dim & Zen Launch (`/?density=zen` + Grayscale)
   4. 2s 1-Tap Caffeine Quick Log (`POST /api/caffeine?uid=...`, verified by `ios-kit/test-shortcut-webhook.sh` 7/7)
 - **4-Week Campus Pilot Protocol (`docs/06-pilot-validation-kit.md`):** `N = 15–30` SJTU students → **Nights 18–20** Baseline (`?pilot=1` Day 18 Consent + Pre-Battery) → **Nights 21–27** (7 full intervention nights) → **Day 28 Morning** Post-Battery (`BPS-9`, `WSPS-6`, `ISI-3`, Psychological Safety, CES/CSAT) + 5 exit interviews + `GET /api/export/pilot-data?format=csv`.
+
+---
+
+## 5. 第二阶段衔接总览（`#26 v2.6.0` -> `#31 v3.1.0`：「晚安小记」`/sleep`）
+
+在保留 `/` 根目录「夜泊 `v2.5.0`」（`30/30` 套件）零改动的前提下，项目于 `2026-12-06` 启动第二阶段主线 **「晚安小记」**（`/sleep`，独立域名 https://sjtu-sleep-app.vercel.app ），将深夜交互从“数据仪表盘”彻底收敛为“顺人性 3 页轻陪伴 + 25 KB 零依赖安卓 App”：
+
+| 序号 / 版本 | 日期 / 波次 | 核心演进摘要 | 验收与详录链接 |
+|---|---|---|---|
+| **26 - `v2.6.0`** | `2026-12-06` (`c268e0a`) | 搭建 `/sleep` 极简无 AI 感移动端底座（3 主屏、4 时段陪伴、零打字一行预设小动作、Canvas `.ics` 与多品牌穿戴同步、固定温和兜底文案“我们又积累了一次经验”）。 | `verify-sleep-app` `5/5` / [docs/21 第 1 章](./21-wanan-xiaoji-iteration-chronicle.md#第-1-章-26-v260极简无-ai-感移动端底座与多源同步) |
+| **27 - `v2.7.0`** | `2026-12-06` (`7f32a8b`) | 抗心理逆反留存升级：每日首次开屏日历门禁、三态日历、10 分钟贪睡缓冲、自适应卡点归因、Upstash Redis 持久化、干净起步重置与独立部署上线。 | `verify-sleep-app` `6/6` / [docs/21 第 2 章](./21-wanan-xiaoji-iteration-chronicle.md#第-2-章-27-v270抗心理逆反留存升级与独立上线) |
+| **28 - `v2.8.0`** | `2026-12-07 ~ 12-08` (Waves 1-2) | 心理学与 18 款跨行业软件闭环深研，产出 [SLEEP_PSYCHOLOGY_LOOP_ATLAS.md](./SLEEP_PSYCHOLOGY_LOOP_ATLAS.md)、[ANTI_WILLPOWER_CRITIQUE.md](./ANTI_WILLPOWER_CRITIQUE.md) 与 [LONG_TERM_ACCEPTANCE_PLAYBOOK.md](./LONG_TERM_ACCEPTANCE_PLAYBOOK.md)（共 1,309 行）。 | 静态校验全通 / [docs/21 第 3 章](./21-wanan-xiaoji-iteration-chronicle.md#第-3-章-28-v280心理学机制与跨行业软件回环深研) |
+| **29 - `v2.9.0`** | `2026-12-08` (Wave 3 `psych-loop-v4`) | 落地 `05:00` 睡眠切日 + 跨夜明早小确幸胶囊、持久化 20m 纯玩留白 + 完整 15s `4-4-7` 慢呼吸、顺势前移阶梯窗、晨起 1 秒体感 + `>=6` 晚且双组 `>=2` 晚诚实证据账本；清零开屏红格等 6 项盲审缺陷。 | `10/10` / 终审 `96/100` / [docs/21 第 4 章](./21-wanan-xiaoji-iteration-chronicle.md#第-4-章-29-v290四大顺人性闭环与-6-项盲审缺陷清零) |
+| **30 - `v3.0.0`** | `2026-12-08` (Wave 4 `android-trial-v5`) | 交付 25 KB 零依赖原生安卓 WebView 壳（APK `v1.3.0`，仅 2 项联网权限 + 离线 `4-4-7` 呼吸页）、GitHub Actions 云端自动编签、`/api/sleep-app/android-apk` 直链、`AndroidInstallSheet`、动态 PNG 图标与 `/sleep-sw.js`。 | `12/12` / 终审 `96/100` / [docs/21 第 5 章](./21-wanan-xiaoji-iteration-chronicle.md#第-5-章-30-v300安卓双通道试用交付与云端自动编签) |
+| **31 - `v3.1.0`** | `2026-12-08` (Wave 5 `tactile-ux-v6` + Wave 6 P2) | 全链路触感微交互（轴锁横滑、三胶囊底栏、`<16ms` 乐观响应、下拉抽屉置顶手柄、`z-[60]` 轻提示、`100ms` 双环呼吸）与安卓 `WananNativeBridge`（零权限微震、日夜状态栏联动、`1.8s` 双击退出）。 | `13/13` / 终审 `95/100` / [docs/21 第 6 章](./21-wanan-xiaoji-iteration-chronicle.md#第-6-章-31-v310全链路触感微交互与安卓原生桥接升级) |
+
+完整逐步技术细节、API 变更与 13 套验收清单请查阅 **[docs/21-wanan-xiaoji-iteration-chronicle.md](./21-wanan-xiaoji-iteration-chronicle.md)**。
