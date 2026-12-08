@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, RotateCcw, Smartphone } from "lucide-react";
+import { Download, Plus, RotateCcw, Smartphone } from "lucide-react";
 import { triggerTactileFeedback } from "@/lib/sleep-app/haptics";
 import type {
   AppTheme,
@@ -58,6 +58,7 @@ export function SettingsSheet({
   const [customActionLabel, setCustomActionLabel] = useState("");
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [savedError, setSavedError] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
 
   if (!open) return null;
 
@@ -104,6 +105,70 @@ export function SettingsSheet({
     } else if (!res.ok) {
       setSavedError(true);
       setSavedMsg(res.error || "恢复失败");
+    }
+  };
+
+  const handleExportAnonResearch = async () => {
+    if (exportBusy) return;
+    triggerTactileFeedback("light");
+    setExportBusy(true);
+    try {
+      const res = await fetch("/api/sleep-app/research-export", { cache: "no-store" });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        userHash?: string;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.ok) {
+        setSavedError(true);
+        setSavedMsg(data?.error || "导出失败，请稍后再试");
+        return;
+      }
+      const jsonText = JSON.stringify(data, null, 2);
+      const filename = `wanan-stage2-anon-${data.userHash || "export"}.json`;
+
+      let downloaded = false;
+      try {
+        const blob = new Blob([jsonText], { type: "application/json;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        downloaded = true;
+      } catch {
+        downloaded = false;
+      }
+
+      let copied = false;
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(jsonText);
+          copied = true;
+        }
+      } catch {
+        copied = false;
+      }
+
+      triggerTactileFeedback("success");
+      setSavedError(false);
+      if (downloaded && copied) {
+        setSavedMsg("已下载并复制匿名科研试用数据包（已隐去昵称、推送地址与待办文字）");
+      } else if (downloaded) {
+        setSavedMsg("已下载匿名科研试用数据包（已隐去昵称、推送地址与待办文字）");
+      } else if (copied) {
+        setSavedMsg("已复制匿名科研试用数据包到剪贴板（已隐去昵称、推送地址与待办文字）");
+      } else {
+        setSavedMsg("已生成匿名科研试用数据包（已隐去昵称、推送地址与待办文字）");
+      }
+    } catch {
+      setSavedError(true);
+      setSavedMsg("网络连接失败，导出未完成");
+    } finally {
+      setExportBusy(false);
     }
   };
 
@@ -396,6 +461,24 @@ export function SettingsSheet({
               保存时间与推送
             </button>
           </div>
+        </section>
+
+        {/* Anonymous Research Export (Zero PII) */}
+        <section className={`rounded-2xl border p-3 ${subCard}`}>
+          <button
+            type="button"
+            disabled={exportBusy}
+            onClick={handleExportAnonResearch}
+            data-testid="export-anon-research-btn"
+            className={`sleep-press-subtle flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium disabled:opacity-50 ${inputStyle}`}
+          >
+            <Download className="h-3.5 w-3.5 shrink-0 opacity-80" />
+            <span className="truncate">
+              {exportBusy
+                ? "正在生成匿名数据包..."
+                : "导出匿名科研试用数据包（不含昵称与待办文字）"}
+            </span>
+          </button>
         </section>
 
         {savedMsg && (

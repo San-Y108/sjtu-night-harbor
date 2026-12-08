@@ -7,6 +7,8 @@ import { triggerTactileFeedback } from "@/lib/sleep-app/haptics";
 import type {
   AppTheme,
   ExperienceBlockerId,
+  MicroSignalEventType,
+  NightCardArmId,
   SleepAppNotificationsBundle,
   SleepAppProfile,
   TonightCapsuleState,
@@ -110,6 +112,7 @@ function describeBreathPhase(elapsedMs: number): {
 interface NotificationFlowDrawerProps {
   open: boolean;
   initialStage?: 1 | 2 | 3 | 4;
+  autoStartBreathing?: boolean;
   theme: AppTheme;
   profile: SleepAppProfile;
   tonightPlan: TonightPlan;
@@ -117,6 +120,7 @@ interface NotificationFlowDrawerProps {
   latestWakeTime?: string;
   notifications: SleepAppNotificationsBundle;
   onClose: () => void;
+  onLogMicroSignal?: (event: MicroSignalEventType, arm?: NightCardArmId) => void;
   onSimulateWake: (payload: {
     brand: WearableSource;
     perceivedQuality: "good" | "suboptimal";
@@ -140,6 +144,7 @@ interface NotificationFlowDrawerProps {
 export function NotificationFlowDrawer({
   open,
   initialStage = 4,
+  autoStartBreathing = false,
   theme,
   profile,
   tonightPlan,
@@ -147,6 +152,7 @@ export function NotificationFlowDrawer({
   latestWakeTime,
   notifications,
   onClose,
+  onLogMicroSignal,
   onSimulateWake,
   onSelectTonightPlan,
   onScheduleDdlToday,
@@ -167,11 +173,25 @@ export function NotificationFlowDrawer({
     untilMs: number;
     basePlanUpdatedAt: string;
   } | null>(null);
-  const [breathingOpen, setBreathingOpen] = useState(false);
+  const [breathingOpen, setBreathingOpen] = useState(() =>
+    Boolean(autoStartBreathing && initialStage === 4),
+  );
   const [breathElapsedMs, setBreathElapsedMs] = useState(0);
   const [breathRunId, setBreathRunId] = useState(0);
   const [busy, setBusy] = useState(false);
-  const lastBreathPhaseRef = useRef<BreathPhaseKey | null>(null);
+  const lastBreathPhaseRef = useRef<BreathPhaseKey | null>(
+    autoStartBreathing && initialStage === 4 ? "inhale" : null,
+  );
+  const completedBreathRunRef = useRef<number | null>(null);
+  const autoBreathSignaledRef = useRef(false);
+  const actedInStage4Ref = useRef(false);
+
+  useEffect(() => {
+    if (!open || !autoStartBreathing || initialStage !== 4) return;
+    if (autoBreathSignaledRef.current) return;
+    autoBreathSignaledRef.current = true;
+    onLogMicroSignal?.("breath_start", "breath_447");
+  }, [open, autoStartBreathing, initialStage, onLogMicroSignal]);
 
   const snoozeSecondsLeft = (() => {
     if (tonightPlan.completed) return null;
@@ -241,6 +261,11 @@ export function NotificationFlowDrawer({
           triggerTactileFeedback("soft");
         } else if (nextPhase === "done") {
           triggerTactileFeedback("success");
+          if (completedBreathRunRef.current !== breathRunId) {
+            completedBreathRunRef.current = breathRunId;
+            actedInStage4Ref.current = true;
+            onLogMicroSignal?.("breath_complete_15s", "breath_447");
+          }
         }
       }
 
@@ -251,7 +276,7 @@ export function NotificationFlowDrawer({
     return () => {
       window.clearInterval(timer);
     };
-  }, [breathingOpen, breathRunId]);
+  }, [breathingOpen, breathRunId, onLogMicroSignal]);
 
   if (!open) return null;
 
@@ -262,6 +287,7 @@ export function NotificationFlowDrawer({
   const mutedText = isNight ? "text-[#9D9890]" : "text-[#6E6A63]";
 
   const handleCompleteAction = async () => {
+    actedInStage4Ref.current = true;
     triggerTactileFeedback("success");
     setBusy(true);
     setShowBlockerChips(false);
@@ -314,11 +340,18 @@ export function NotificationFlowDrawer({
     }
   };
 
+  const handleCloseDrawer = () => {
+    if (stage === 4 && !tonightPlan.completed && !actedInStage4Ref.current) {
+      onLogMicroSignal?.("companion_dismiss");
+    }
+    onClose();
+  };
+
   return (
     <TactileSheetFrame
       open={open}
       theme={theme}
-      onClose={onClose}
+      onClose={handleCloseDrawer}
       testId="notification-flow-drawer"
       ariaLabelledBy="notification-flow-drawer-title"
       closeLabel="关闭"
@@ -626,6 +659,9 @@ export function NotificationFlowDrawer({
                 aria-expanded={breathingOpen}
                 onClick={() => {
                   if (breathingOpen) {
+                    if (breathElapsedMs < BREATH_TOTAL_MS) {
+                      onLogMicroSignal?.("breath_skip", "breath_447");
+                    }
                     triggerTactileFeedback("soft");
                     lastBreathPhaseRef.current = null;
                     setBreathingOpen(false);
@@ -636,6 +672,7 @@ export function NotificationFlowDrawer({
                     setBreathElapsedMs(0);
                     setBreathRunId((id) => id + 1);
                     setBreathingOpen(true);
+                    onLogMicroSignal?.("breath_start", "breath_447");
                   }
                 }}
                 className="sleep-press-subtle flex min-h-[48px] w-full items-center justify-between gap-2.5 px-3.5 py-2.5 text-left"
@@ -816,6 +853,7 @@ export function NotificationFlowDrawer({
                           lastBreathPhaseRef.current = "inhale";
                           setBreathElapsedMs(0);
                           setBreathRunId((id) => id + 1);
+                          onLogMicroSignal?.("breath_start", "breath_447");
                         }}
                         className="sleep-press underline underline-offset-2 opacity-85"
                       >
@@ -825,6 +863,9 @@ export function NotificationFlowDrawer({
                     <button
                       type="button"
                       onClick={() => {
+                        if (breathElapsedMs < BREATH_TOTAL_MS) {
+                          onLogMicroSignal?.("breath_skip", "breath_447");
+                        }
                         triggerTactileFeedback("soft");
                         lastBreathPhaseRef.current = null;
                         setBreathingOpen(false);
@@ -883,12 +924,13 @@ export function NotificationFlowDrawer({
               <button
                 type="button"
                 disabled={busy}
-                onClick={async () => {
-                  triggerTactileFeedback("light");
-                  setBusy(true);
-                  setShowBlockerChips(false);
-                  try {
-                    const res = await onCompleteWinddown({ action: "guilt_free_20m" });
+                  onClick={async () => {
+                    actedInStage4Ref.current = true;
+                    triggerTactileFeedback("light");
+                    setBusy(true);
+                    setShowBlockerChips(false);
+                    try {
+                      const res = await onCompleteWinddown({ action: "guilt_free_20m" });
                     const parsedRes = res.leisureAllowanceUntil
                       ? Date.parse(res.leisureAllowanceUntil)
                       : Number.NaN;
@@ -925,6 +967,7 @@ export function NotificationFlowDrawer({
                   type="button"
                   disabled={busy}
                   onClick={async () => {
+                    actedInStage4Ref.current = true;
                     triggerTactileFeedback("light");
                     setBusy(true);
                     setShowBlockerChips(false);
@@ -954,6 +997,7 @@ export function NotificationFlowDrawer({
                   type="button"
                   disabled={busy}
                   onClick={async () => {
+                    actedInStage4Ref.current = true;
                     triggerTactileFeedback("soft");
                     setBusy(true);
                     try {

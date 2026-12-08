@@ -15,8 +15,10 @@ import {
 import type {
   AppTheme,
   ExperienceBlockerId,
+  MicroSignalEventType,
   MorningEnergyLevel,
   NavScheme,
+  NightCardArmId,
   SleepAppNotificationsBundle,
   SleepAppState,
   WearableSource,
@@ -98,6 +100,7 @@ export function SleepAppShell({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [flowOpen, setFlowOpen] = useState(false);
   const [flowInitialStage, setFlowInitialStage] = useState<1 | 2 | 3 | 4>(4);
+  const [flowAutoStartBreathing, setFlowAutoStartBreathing] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [androidInstallOpen, setAndroidInstallOpen] = useState(false);
@@ -186,6 +189,7 @@ export function SleepAppShell({
       if (flowOpen) {
         triggerTactileFeedback("soft");
         setFlowOpen(false);
+        setFlowAutoStartBreathing(false);
         return true;
       }
       if (importOpen) {
@@ -308,6 +312,7 @@ export function SleepAppShell({
         } else if (flowOpen) {
           triggerTactileFeedback("soft");
           setFlowOpen(false);
+          setFlowAutoStartBreathing(false);
         } else if (importOpen) {
           triggerTactileFeedback("soft");
           setImportOpen(false);
@@ -490,6 +495,58 @@ export function SleepAppShell({
       if (seq === mutationSeqRef.current) applyServerPayload(data);
       triggerTactileFeedback("success");
       showToast("已拆开今早小确幸");
+    }
+    return {
+      ok: Boolean(data.ok),
+      message: typeof data.message === "string" ? data.message : undefined,
+    };
+  };
+
+  const handleLogMicroSignal = useCallback(
+    (event: MicroSignalEventType, arm?: NightCardArmId) => {
+      const capturedSeq = mutationSeqRef.current;
+      void fetch("/api/sleep-app/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "log_micro_signal",
+          event,
+          ...(arm ? { arm } : {}),
+        }),
+      })
+        .then(async (res) => {
+          if (!res.ok) return;
+          const data = (await res.json().catch(() => ({}))) as {
+            ok?: boolean;
+            state?: SleepAppState;
+            notifications?: SleepAppNotificationsBundle;
+          };
+          if (
+            data.ok &&
+            event === "breath_complete_15s" &&
+            capturedSeq === mutationSeqRef.current
+          ) {
+            if (data.state) setState(data.state);
+            if (data.notifications) setNotifications(data.notifications);
+          }
+        })
+        .catch(() => {
+          // Silent low-friction telemetry: never interrupt user wind-down
+        });
+    },
+    [],
+  );
+
+  const handleParkDdl = async (ddlId?: string) => {
+    const seq = ++mutationSeqRef.current;
+    const data = await postJson("/api/sleep-app/plan", {
+      mode: "park_ddl",
+      ...(ddlId ? { ddlId } : {}),
+    });
+    if (data.ok) {
+      if (seq === mutationSeqRef.current) applyServerPayload(data);
+      triggerTactileFeedback("success");
+      showToast("已先交给明早清醒的你");
     }
     return {
       ok: Boolean(data.ok),
@@ -995,6 +1052,7 @@ export function SleepAppShell({
               type="button"
               onClick={() => {
                 triggerTactileFeedback("light");
+                setFlowAutoStartBreathing(false);
                 setFlowInitialStage(resolveCompanionStage(new Date()));
                 setFlowOpen(true);
               }}
@@ -1097,17 +1155,37 @@ export function SleepAppShell({
                 pendingMorningCapsule={state.pendingMorningCapsule ?? null}
                 latestWakeEvent={state.latestWakeEvent}
                 ddlNudge={notifications.ddlNudge}
+                psychRouting={notifications.psychRouting}
+                parkedDdlTitle={
+                  state.ddlItems.find(
+                    (item) =>
+                      item.id === state.tonightPlan.parkedDdlId &&
+                      !item.completed &&
+                      item.parkedFromCycleDate === state.tonightPlan.date,
+                  )?.title ?? null
+                }
                 onSelectTonightPlan={handleSelectTonightPlan}
                 onSetCapsule={handleSetCapsule}
                 onUnsealCapsule={handleUnsealCapsule}
                 onRecordMorningFeel={handleRecordMorningFeel}
                 onOpenBedtimeModal={() => {
+                  setFlowAutoStartBreathing(false);
                   setFlowInitialStage(4);
                   setFlowOpen(true);
                 }}
                 onScheduleUrgentDdl={(id) =>
                   handleDdlMutation({ action: "schedule_today", id })
                 }
+                onParkDdl={handleParkDdl}
+                onTriggerGuiltFree20m={async () => {
+                  await handleCompleteWinddown({ action: "guilt_free_20m" });
+                }}
+                onStartBreathingFromHome={() => {
+                  setFlowInitialStage(4);
+                  setFlowAutoStartBreathing(true);
+                  setFlowOpen(true);
+                }}
+                onLogMicroSignal={handleLogMicroSignal}
                 onGoToDdlPage={() => goToPage(2)}
                 onStartFresh={async () => {
                   await handleSaveSettings({ startFresh: true });
@@ -1296,13 +1374,18 @@ export function SleepAppShell({
           <NotificationFlowDrawer
             open={flowOpen}
             initialStage={flowInitialStage}
+            autoStartBreathing={flowAutoStartBreathing}
             theme={state.profile.theme}
             profile={state.profile}
             tonightPlan={state.tonightPlan}
             tonightCapsule={state.tonightCapsule ?? null}
             latestWakeTime={state.latestWakeEvent.wakeTime}
             notifications={notifications}
-            onClose={() => setFlowOpen(false)}
+            onClose={() => {
+              setFlowOpen(false);
+              setFlowAutoStartBreathing(false);
+            }}
+            onLogMicroSignal={handleLogMicroSignal}
             onSimulateWake={handleSimulateWake}
             onSelectTonightPlan={handleSelectTonightPlan}
             onScheduleDdlToday={(id) =>

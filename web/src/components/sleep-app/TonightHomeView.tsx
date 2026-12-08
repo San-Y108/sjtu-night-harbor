@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Clock, Coffee, Gift, Moon, Watch } from "lucide-react";
 import { triggerTactileFeedback } from "@/lib/sleep-app/haptics";
 import {
@@ -13,7 +13,10 @@ import {
 import type {
   AppTheme,
   DdlNudgeNotification,
+  MicroPsychRoutingRecommendation,
+  MicroSignalEventType,
   MorningEnergyLevel,
+  NightCardArmId,
   ReasonPreset,
   SleepAppProfile,
   SleepDayRecord,
@@ -32,6 +35,8 @@ interface TonightHomeViewProps {
   pendingMorningCapsule?: TonightCapsuleState | null;
   latestWakeEvent: WakeEventSummary;
   ddlNudge: DdlNudgeNotification;
+  psychRouting?: MicroPsychRoutingRecommendation;
+  parkedDdlTitle?: string | null;
   onSelectTonightPlan: (reasonId: string, actionId: string) => Promise<void>;
   onSetCapsule: (payload: {
     capsuleId?: string;
@@ -44,6 +49,10 @@ interface TonightHomeViewProps {
   onRecordMorningFeel: (energy: MorningEnergyLevel) => Promise<void>;
   onOpenBedtimeModal: () => void;
   onScheduleUrgentDdl: (ddlId: string) => Promise<void>;
+  onParkDdl?: (ddlId?: string) => Promise<{ ok: boolean; message?: string }>;
+  onTriggerGuiltFree20m?: () => Promise<void>;
+  onStartBreathingFromHome?: () => void;
+  onLogMicroSignal?: (event: MicroSignalEventType, arm?: NightCardArmId) => void;
   onGoToDdlPage: () => void;
   onStartFresh?: () => Promise<void>;
 }
@@ -68,12 +77,18 @@ export function TonightHomeView({
   pendingMorningCapsule,
   latestWakeEvent,
   ddlNudge,
+  psychRouting,
+  parkedDdlTitle,
   onSelectTonightPlan,
   onSetCapsule,
   onUnsealCapsule,
   onRecordMorningFeel,
   onOpenBedtimeModal,
   onScheduleUrgentDdl,
+  onParkDdl,
+  onTriggerGuiltFree20m,
+  onStartBreathingFromHome,
+  onLogMicroSignal,
   onGoToDdlPage,
   onStartFresh,
 }: TonightHomeViewProps) {
@@ -85,7 +100,19 @@ export function TonightHomeView({
   const [capsuleBusy, setCapsuleBusy] = useState(false);
   const [unsealBusy, setUnsealBusy] = useState(false);
   const [unsealPrompt, setUnsealPrompt] = useState<string | null>(null);
+  const [psychCtaBusy, setPsychCtaBusy] = useState(false);
+  const [capsuleHighlight, setCapsuleHighlight] = useState(false);
   const [nowMs, setNowMs] = useState<number | null>(null);
+  const capsuleSectionRef = useRef<HTMLDivElement | null>(null);
+  const exposedRouteKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!psychRouting || !psychRouting.contextBucket || !onLogMicroSignal) return;
+    const key = `${psychRouting.cycleDate}|${psychRouting.contextBucket}`;
+    if (exposedRouteKeyRef.current === key) return;
+    exposedRouteKeyRef.current = key;
+    onLogMicroSignal("route_exposure", psychRouting.primaryArm);
+  }, [psychRouting, onLogMicroSignal]);
 
   const hasActiveTimers = Boolean(
     !tonightPlan.completed &&
@@ -197,6 +224,63 @@ export function TonightHomeView({
     await onRecordMorningFeel(energy);
   };
 
+  const handlePsychPrimaryAction = async () => {
+    if (!psychRouting || psychCtaBusy) return;
+    triggerTactileFeedback("light");
+
+    if (psychRouting.primaryArm === "guilt_free_20m") {
+      if (onTriggerGuiltFree20m) {
+        setPsychCtaBusy(true);
+        try {
+          await onTriggerGuiltFree20m();
+        } finally {
+          setPsychCtaBusy(false);
+        }
+      } else {
+        onOpenBedtimeModal();
+      }
+      return;
+    }
+
+    if (psychRouting.primaryArm === "park_one_ddl") {
+      if (onParkDdl) {
+        setPsychCtaBusy(true);
+        try {
+          await onParkDdl();
+        } finally {
+          setPsychCtaBusy(false);
+        }
+      } else {
+        onGoToDdlPage();
+      }
+      return;
+    }
+
+    if (
+      psychRouting.primaryArm === "breath_447" ||
+      psychRouting.primaryArm === "morning_capsule"
+    ) {
+      onLogMicroSignal?.("card_tap", psychRouting.primaryArm);
+    }
+
+    if (psychRouting.primaryArm === "breath_447") {
+      if (onStartBreathingFromHome) {
+        onStartBreathingFromHome();
+      } else {
+        onOpenBedtimeModal();
+      }
+      return;
+    }
+
+    // morning_capsule: gently focus and highlight the capsule section on this page
+    if (tonightCapsule) {
+      setSwitchingCapsule(false);
+    }
+    setCapsuleHighlight(true);
+    capsuleSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    window.setTimeout(() => setCapsuleHighlight(false), 1400);
+  };
+
   const showSavedCapsule = Boolean(tonightCapsule && !switchingCapsule);
   const currentMorningEnergy = latestWakeEvent.morningEnergy ?? null;
 
@@ -237,6 +321,19 @@ export function TonightHomeView({
           </button>
         </div>
 
+        {psychRouting?.welcomeBackLine && (
+          <p
+            data-testid="welcome-back-line"
+            className={`mt-2 rounded-lg px-2.5 py-1.5 text-[11px] leading-snug ${
+              isNight
+                ? "bg-[#22252D] text-[#DDD8CF]"
+                : "bg-[#F5F2EA] text-[#4E493F]"
+            }`}
+          >
+            {psychRouting.welcomeBackLine}
+          </p>
+        )}
+
         {adaptiveWindow.isSteppingStone && (
           <p
             data-testid="adaptive-window-hint"
@@ -261,6 +358,48 @@ export function TonightHomeView({
             平时不发弹窗催你；想到要改时，随时点进来换一个选项就好。
           </p>
 
+          {psychRouting && !tonightPlan.completed && (
+            <div
+              data-testid="psych-routing-strip"
+              className={`mt-1.5 flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-xs ${
+                isNight
+                  ? "border-[#2D323C] bg-[#15181D] text-[#DFDCD4]"
+                  : "border-[#EAE5DB] bg-[#FAF8F2] text-[#3B372F]"
+              }`}
+            >
+              <span className="min-w-0 flex-1 truncate text-[11px] opacity-90" title={psychRouting.reasonTag}>
+                {psychRouting.reasonTag}
+              </span>
+              <button
+                type="button"
+                disabled={psychCtaBusy}
+                onClick={handlePsychPrimaryAction}
+                data-testid="psych-primary-cta"
+                className={`sleep-press shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-medium disabled:opacity-50 ${
+                  isNight
+                    ? "bg-[#263C2E] text-[#C4F0D2] hover:bg-[#2E4938]"
+                    : "bg-[#E7F3EA] text-[#1F4E30] hover:bg-[#DAEBE0]"
+                }`}
+              >
+                {psychCtaBusy ? "处理中..." : psychRouting.primaryCtaLabel}
+              </button>
+            </div>
+          )}
+
+          {parkedDdlTitle && (
+            <div
+              data-testid="parked-ddl-pill"
+              className={`mt-1 inline-flex max-w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium ${
+                isNight ? "bg-[#1C2A23] text-[#B8E6C7]" : "bg-[#EFF7F1] text-[#265035]"
+              }`}
+            >
+              <Check className="h-3.5 w-3.5 shrink-0" />
+              <span className="min-w-0 break-words">
+                已先交给明早清醒的我：「{parkedDdlTitle}」
+              </span>
+            </div>
+          )}
+
           {hasLeisureAllowance && (
             <div
               data-testid="home-leisure-pill"
@@ -278,7 +417,7 @@ export function TonightHomeView({
           {hasSnoozeAllowance && (
             <div
               data-testid="home-snooze-pill"
-              className={`mt-1 inline-flex max-w-full items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium ${
+              className={`mt-1 inline-flex max-w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium ${
                 isNight ? "bg-[#2C251B] text-[#F5D6B8]" : "bg-[#FDF9EE] text-[#6C542A]"
               }`}
             >
@@ -363,7 +502,16 @@ export function TonightHomeView({
         )}
 
         {/* Lightweight 1-tap Cross-Night Temptation Bundling Capsule */}
-        <div className={`mt-4 min-w-0 rounded-xl border p-3 ${subtleBox}`}>
+        <div
+          ref={capsuleSectionRef}
+          className={`mt-4 min-w-0 rounded-xl border p-3 transition-shadow ${subtleBox} ${
+            capsuleHighlight
+              ? isNight
+                ? "ring-2 ring-[#6FA480]/70"
+                : "ring-2 ring-[#4B7958]/60"
+              : ""
+          }`}
+        >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
               <p className="inline-flex items-center gap-1.5 text-xs font-medium">
@@ -549,6 +697,23 @@ export function TonightHomeView({
             >
               今天先安排做一点
             </button>
+            {onParkDdl && (
+              <button
+                type="button"
+                data-testid="park-urgent-ddl-btn"
+                onClick={() => {
+                  triggerTactileFeedback("light");
+                  void onParkDdl(ddlNudge.ddlId!);
+                }}
+                className={`sleep-press rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
+                  isNight
+                    ? "border-[#4A3F2B] bg-[#26221A] text-[#F1E2C6] hover:bg-[#2F2A20]"
+                    : "border-[#DFD1B4] bg-white text-[#5A4622] hover:bg-[#FAF4E6]"
+                }`}
+              >
+                先交给明早清醒的我
+              </button>
+            )}
             <button
               type="button"
               onClick={onGoToDdlPage}

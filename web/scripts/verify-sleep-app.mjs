@@ -1036,6 +1036,706 @@ async function run() {
     }
   });
 
+  await check("14. 05:00 sleep-cycle unification: post-midnight state persistence, 01:30 experience date & park_ddl morning wakeup", async () => {
+    const fresh = await api("/api/sleep-app/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ startFresh: true }),
+    });
+    assert.equal(fresh.status, 200);
+
+    const addDdl = await api("/api/sleep-app/ddl", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "add",
+        title: "离散数学作业第七次",
+        dueAt: "2026-12-09T20:00:00+08:00",
+        courseOrGroup: "CS1201 | Canvas",
+      }),
+    });
+    assert.equal(addDdl.status, 200);
+    const createdDdl = addDdl.json.state.ddlItems.find((d) => d.title === "离散数学作业第七次");
+    assert.ok(createdDdl, "Created DDL must exist");
+
+    const night2350 = "2026-12-08T23:50:00+08:00";
+    const snooze = await api("/api/sleep-app/winddown", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "snooze_10m", simulatedNowIso: night2350 }),
+    });
+    assert.equal(snooze.status, 200);
+    assert.equal(snooze.json.state.tonightPlan.date, "2026-12-08");
+    assert.equal(snooze.json.state.tonightPlan.snoozeCountTonight, 1);
+
+    const leisure = await api("/api/sleep-app/winddown", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "guilt_free_20m", simulatedNowIso: night2350 }),
+    });
+    assert.equal(leisure.status, 200);
+    assert.equal(leisure.json.state.tonightPlan.date, "2026-12-08");
+    assert.equal(leisure.json.state.tonightPlan.usedLeisure20mTonight, true);
+    assert.equal(
+      leisure.json.state.tonightPlan.leisureAllowanceUntil,
+      new Date("2026-12-09T00:10:00+08:00").toISOString(),
+    );
+
+    const parkRes = await api("/api/sleep-app/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "park_ddl", simulatedNowIso: night2350 }),
+    });
+    assert.equal(parkRes.status, 200);
+    assert.equal(parkRes.json.state.tonightPlan.parkedDdlId, createdDdl.id);
+    const parkedItem = parkRes.json.state.ddlItems.find((d) => d.id === createdDdl.id);
+    assert.equal(parkedItem?.parkedFromCycleDate, "2026-12-08");
+    assert.equal(parkedItem?.parkedForMorningDate, "2026-12-09");
+    assert.equal(parkRes.json.notifications.ddlNudge.hasUrgent, false);
+
+    const breathRes = await api("/api/sleep-app/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "log_micro_signal",
+        event: "breath_complete_15s",
+        arm: "breath_447",
+        simulatedNowIso: night2350,
+      }),
+    });
+    assert.equal(breathRes.status, 200);
+    assert.equal(
+      breathRes.json.state.tonightPlan.breathingCompletedAt,
+      new Date(night2350).toISOString(),
+    );
+
+    // 00:05 after midnight (still before 05:00 cutoff) must preserve every tonightPlan field
+    const afterMidnight = await api(
+      `/api/sleep-app/state?now=${encodeURIComponent("2026-12-09T00:05:00+08:00")}`,
+    );
+    assert.equal(afterMidnight.status, 200);
+    assert.equal(afterMidnight.json.state.tonightPlan.date, "2026-12-08");
+    assert.equal(
+      afterMidnight.json.state.tonightPlan.leisureAllowanceUntil,
+      new Date("2026-12-09T00:10:00+08:00").toISOString(),
+    );
+    assert.equal(afterMidnight.json.state.tonightPlan.usedLeisure20mTonight, true);
+    assert.equal(afterMidnight.json.state.tonightPlan.snoozeCountTonight, 1);
+    assert.equal(afterMidnight.json.state.tonightPlan.parkedDdlId, createdDdl.id);
+    assert.equal(
+      afterMidnight.json.state.tonightPlan.breathingCompletedAt,
+      new Date(night2350).toISOString(),
+    );
+    assert.equal(afterMidnight.json.notifications.ddlNudge.hasUrgent, false);
+
+    // 01:30 experience submission lands on 2026-12-08 (previous evening's sleep cycle)
+    const exp0130 = await api("/api/sleep-app/winddown", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "experience",
+        simulatedBedtime: "01:30",
+        experienceBlocker: "phone_hook",
+        simulatedNowIso: "2026-12-09T01:30:00+08:00",
+      }),
+    });
+    assert.equal(exp0130.status, 200);
+    const rec08 = exp0130.json.state.calendarDays.find((d) => d.date === "2026-12-08");
+    const rec09 = exp0130.json.state.calendarDays.find((d) => d.date === "2026-12-09");
+    assert.ok(rec08, "01:30 experience must be recorded on 2026-12-08 cycle date");
+    assert.equal(rec09, undefined, "01:30 experience must NOT create a 2026-12-09 record");
+    assert.equal(rec08.statusNote, "我们又积累了一次经验");
+    assert.equal(rec08.experienceBlocker, "phone_hook");
+    assert.equal(exp0130.json.state.tonightPlan.usedLeisure20mTonight, true);
+
+    // 08:30 after 05:00 cutoff: rolls tonightPlan to 2026-12-09 and gently wakes parked DDL
+    const morning0830 = await api(
+      `/api/sleep-app/state?now=${encodeURIComponent("2026-12-09T08:30:00+08:00")}`,
+    );
+    assert.equal(morning0830.status, 200);
+    assert.equal(morning0830.json.state.tonightPlan.date, "2026-12-09");
+    assert.equal(morning0830.json.state.tonightPlan.usedLeisure20mTonight, false);
+    assert.equal(morning0830.json.state.tonightPlan.snoozeCountTonight, 0);
+    assert.equal(morning0830.json.state.tonightPlan.parkedDdlId, null);
+    assert.equal(morning0830.json.state.tonightPlan.breathingCompletedAt, null);
+    const morningDdl = morning0830.json.state.ddlItems.find((d) => d.id === createdDdl.id);
+    assert.equal(morningDdl?.parkedForMorningDate, "2026-12-09");
+    assert.equal(morning0830.json.notifications.ddlNudge.hasUrgent, true);
+    assert.equal(morning0830.json.notifications.ddlNudge.isMorningParkedReminder, true);
+    assert.ok(
+      morning0830.json.notifications.ddlNudge.body.includes(
+        "昨晚留到今早的「离散数学作业第七次」，今天白天顺手推进一点就好",
+      ),
+      `Unexpected morning parked DDL body: ${morning0830.json.notifications.ddlNudge.body}`,
+    );
+
+    // Next cycle (2026-12-10 08:30) cleans expired parkedForMorningDate < 2026-12-10
+    const nextDay = await api(
+      `/api/sleep-app/state?now=${encodeURIComponent("2026-12-10T08:30:00+08:00")}`,
+    );
+    assert.equal(nextDay.status, 200);
+    const cleanedDdl = nextDay.json.state.ddlItems.find((d) => d.id === createdDdl.id);
+    assert.equal(cleanedDdl?.parkedForMorningDate, null);
+  });
+
+  await check("15. Stage 1 Contextual Bandit determinism, silent_backoff push guard, reward settlement & zero-PII research export", async () => {
+    const reset = await api("/api/sleep-app/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ resetDemo: true }),
+    });
+    assert.equal(reset.status, 200);
+    assert.ok(
+      reset.json.notifications.bedtimeCompanion.personalProofEcho,
+      "Demo state with >=6 rated nights and lift should echo personal body-feel proof",
+    );
+    assert.ok(
+      reset.json.notifications.bedtimeCompanion.regretLine.includes(
+        reset.json.notifications.bedtimeCompanion.personalProofEcho,
+      ),
+    );
+
+    // Seed PII bait fields that MUST NEVER leak into research-export
+    const secretBark = "https://api.day.app/SuperSecretBarkKeyW7";
+    const secretNtfy = "secret-ntfy-topic-w7";
+    const secretDdlTitle = "机密量子物理实验报告PII_XYZ";
+    const secretAction = "自定义私密睡前动作PII_ABC";
+
+    const setPush = await api("/api/sleep-app/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        pushChannels: { webPushEnabled: true, barkUrl: secretBark, ntfyTopic: secretNtfy },
+      }),
+    });
+    assert.equal(setPush.status, 200);
+
+    const addSecretDdl = await api("/api/sleep-app/ddl", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "add",
+        title: secretDdlTitle,
+        dueAt: "2026-12-09T18:00:00+08:00",
+        courseOrGroup: "PHYS3001 | Canvas",
+      }),
+    });
+    assert.equal(addSecretDdl.status, 200);
+
+    const addSecretAct = await api("/api/sleep-app/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "update_preset",
+        reasonId: "busy_phone",
+        customActionLabel: secretAction,
+        shortTag: "私密动作",
+        simulatedNowIso: "2026-12-08T22:25:00+08:00",
+      }),
+    });
+    assert.equal(addSecretAct.status, 200);
+
+    // Same-night determinism + valid propensity (0 < p <= 1) + zero AI jargon
+    const nightIso = "2026-12-08T22:30:00+08:00";
+    const s1 = await api(`/api/sleep-app/state?now=${encodeURIComponent(nightIso)}`);
+    const s2 = await api(`/api/sleep-app/state?now=${encodeURIComponent(nightIso)}`);
+    assert.equal(s1.status, 200);
+    assert.equal(s2.status, 200);
+    const r1 = s1.json.notifications.psychRouting;
+    const r2 = s2.json.notifications.psychRouting;
+    assert.ok(r1 && r2, "psychRouting must be attached to notifications bundle");
+    assert.equal(r1.cycleDate, "2026-12-08");
+    assert.ok(r1.contextBucket, "22:30 night window should enter a Bandit context bucket");
+    assert.equal(r1.phase, r2.phase);
+    assert.equal(r1.contextBucket, r2.contextBucket);
+    assert.equal(r1.primaryArm, r2.primaryArm);
+    assert.equal(r1.propensity, r2.propensity);
+    assert.ok(r1.propensity > 0 && r1.propensity <= 1, `Invalid propensity: ${r1.propensity}`);
+    assert.equal(r1.orderedArms[0], r1.primaryArm);
+    const plainTextBundle = `${r1.reasonTag} ${r1.primaryCtaLabel} ${r1.helperLine}`;
+    for (const jargon of ["AI", "模型", "算法", "Bandit", "\u00b7"]) {
+      assert.equal(plainTextBundle.includes(jargon), false, `Routing copy leaked jargon: ${jargon}`);
+    }
+
+    // First exposure locks decisionLog; repeated exposure does not duplicate
+    const exp1 = await api("/api/sleep-app/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "log_micro_signal",
+        event: "route_exposure",
+        arm: r1.primaryArm,
+        simulatedNowIso: nightIso,
+      }),
+    });
+    assert.equal(exp1.status, 200);
+    assert.equal(exp1.json.state.decisionLogs.length, 1);
+    const lockedLog = exp1.json.state.decisionLogs[0];
+    assert.equal(lockedLog.cycleDate, "2026-12-08");
+    assert.equal(lockedLog.chosenArm, r1.primaryArm);
+    assert.ok(lockedLog.propensity > 0 && lockedLog.propensity <= 1);
+    assert.equal(lockedLog.rewardSettled, false);
+
+    const exp2 = await api("/api/sleep-app/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "log_micro_signal",
+        event: "route_exposure",
+        simulatedNowIso: "2026-12-08T22:40:00+08:00",
+      }),
+    });
+    assert.equal(exp2.status, 200);
+    assert.equal(exp2.json.state.decisionLogs.length, 1);
+    assert.equal(exp2.json.notifications.psychRouting.primaryArm, lockedLog.chosenArm);
+    assert.equal(exp2.json.notifications.psychRouting.reusedExistingDecision, true);
+
+    // Invalid micro signal rejected with 400
+    const badSig = await api("/api/sleep-app/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "log_micro_signal", event: "unknown_evt" }),
+    });
+    assert.equal(badSig.status, 400);
+
+    // 01:45 post-midnight silent_backoff intercepts external push when respectSilence=true
+    const blockedPush = await api("/api/sleep-app/push/test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        moment: "bedtime",
+        sendExternal: true,
+        respectSilence: true,
+        simulatedNowIso: "2026-12-09T01:45:00+08:00",
+      }),
+    });
+    assert.equal(blockedPush.status, 200);
+    assert.equal(blockedPush.json.silenceMode, "silent_backoff");
+    assert.equal(blockedPush.json.delivered.length, 1);
+    assert.equal(blockedPush.json.delivered[0].channel, "silent_backoff");
+    assert.equal(blockedPush.json.delivered[0].ok, true);
+    assert.equal(
+      blockedPush.json.delivered[0].detail,
+      "当前处于深夜破窗保护或连续静默退避期，已自动跳过外部打扰推送",
+    );
+
+    // Using guilt_free_20m excludes it from eligibleArms for the rest of tonight
+    const useLeisure = await api("/api/sleep-app/winddown", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "guilt_free_20m",
+        simulatedNowIso: "2026-12-08T22:50:00+08:00",
+      }),
+    });
+    assert.equal(useLeisure.status, 200);
+    assert.equal(
+      useLeisure.json.notifications.psychRouting.eligibleArms.includes("guilt_free_20m"),
+      false,
+    );
+    assert.equal(
+      useLeisure.json.notifications.psychRouting.eligibleArms.includes("breath_447"),
+      true,
+    );
+
+    // Completing winddown backfills decisionLog outcome fields
+    const completeNight = await api("/api/sleep-app/winddown", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "complete",
+        simulatedBedtime: "23:25",
+        simulatedNowIso: "2026-12-08T23:25:00+08:00",
+      }),
+    });
+    assert.equal(completeNight.status, 200);
+    const backfilled = completeNight.json.state.decisionLogs.find(
+      (l) => l.cycleDate === "2026-12-08",
+    );
+    assert.equal(backfilled?.acceptedTonight, true);
+    assert.equal(backfilled?.outcomeBedtime, "23:25");
+    assert.equal(backfilled?.outcomeActionCompleted, true);
+    assert.equal(backfilled?.rewardSettled, false);
+
+    // Morning feel check-in settles delayed reward & updates banditPosteriors (idempotently)
+    const settleMorning = await api("/api/sleep-app/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "record_morning_feel",
+        energy: "fresh",
+        date: "2026-12-08",
+        simulatedNowIso: "2026-12-09T08:30:00+08:00",
+      }),
+    });
+    assert.equal(settleMorning.status, 200);
+    assert.equal(settleMorning.json.settledBanditCount, 1);
+    const settledLog = settleMorning.json.state.decisionLogs.find(
+      (l) => l.cycleDate === "2026-12-08",
+    );
+    assert.equal(settledLog?.rewardSettled, true);
+    assert.ok(
+      typeof settledLog?.rewardValue === "number" &&
+        settledLog.rewardValue >= 0 &&
+        settledLog.rewardValue <= 1,
+    );
+    const postKey = `${lockedLog.contextBucket}:${lockedLog.chosenArm}`;
+    const post1 = settleMorning.json.state.banditPosteriors[postKey];
+    assert.ok(post1, `Expected posterior for ${postKey}`);
+    assert.equal(post1.pulls, 1);
+    assert.equal(post1.obsSuccess, settledLog.rewardValue);
+
+    // Repeat morning feel update must NOT double-settle posterior
+    const repeatMorning = await api("/api/sleep-app/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "record_morning_feel",
+        energy: "okay",
+        date: "2026-12-08",
+        simulatedNowIso: "2026-12-09T08:35:00+08:00",
+      }),
+    });
+    assert.equal(repeatMorning.status, 200);
+    assert.equal(repeatMorning.json.settledBanditCount, 0);
+    assert.equal(repeatMorning.json.state.banditPosteriors[postKey].pulls, 1);
+
+    // Anonymous research export schema & strict zero-PII firewall
+    const exportRes = await api(
+      `/api/sleep-app/research-export?now=${encodeURIComponent("2026-12-09T08:40:00+08:00")}`,
+    );
+    assert.equal(exportRes.status, 200);
+    assert.equal(exportRes.json.ok, true);
+    assert.equal(exportRes.json.schemaVersion, "wanan-stage2-anon-v1");
+    assert.match(exportRes.json.userHash, /^anon_[0-9a-f]{12}$/);
+    assert.ok(typeof exportRes.json.privacyGuarantee === "string" && exportRes.json.privacyGuarantee.length > 0);
+    assert.equal(
+      exportRes.json.summary.totalRecordedNights,
+      exportRes.json.sleepTrajectories.length,
+    );
+    assert.equal(
+      exportRes.json.summary.decisionLogCount,
+      exportRes.json.banditTrajectories.length,
+    );
+    assert.equal(exportRes.json.summary.settledBanditCount, 1);
+    assert.ok(exportRes.json.banditPosteriors[postKey]);
+
+    for (const forbidden of [
+      "交大同学",
+      secretBark,
+      "SuperSecretBarkKeyW7",
+      secretNtfy,
+      secretDdlTitle,
+      secretAction,
+      TEST_UID,
+      "displayName",
+      "barkUrl",
+      "ntfyTopic",
+      "actionLabel",
+      "\u00b7",
+    ]) {
+      assert.equal(
+        exportRes.text.includes(forbidden),
+        false,
+        `research-export leaked forbidden PII/token: ${forbidden}`,
+      );
+    }
+
+    // Returning after >= 2 ignored days activates silent_backoff + welcomeBackLine
+    const gapReturn = await api(
+      `/api/sleep-app/state?now=${encodeURIComponent("2026-12-12T22:15:00+08:00")}`,
+    );
+    assert.equal(gapReturn.status, 200);
+    assert.ok(gapReturn.json.state.consecutiveIgnoredDays >= 2);
+    assert.equal(gapReturn.json.notifications.psychRouting.silenceMode, "silent_backoff");
+    assert.ok(
+      typeof gapReturn.json.notifications.psychRouting.welcomeBackLine === "string" &&
+        gapReturn.json.notifications.psychRouting.welcomeBackLine.includes("欢迎回来"),
+    );
+
+    // Fresh state: zero fake proof echo & excludes park_one_ddl when no unparked DDL exists
+    const freshCheck = await api("/api/sleep-app/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ startFresh: true }),
+    });
+    assert.equal(freshCheck.status, 200);
+    assert.equal(freshCheck.json.notifications.bedtimeCompanion.personalProofEcho, null);
+    assert.equal(
+      freshCheck.json.notifications.psychRouting.eligibleArms.includes("park_one_ddl"),
+      false,
+    );
+
+    const shiftIsoDate = (isoDate, offsetDays) => {
+      const ms = Date.parse(`${isoDate}T12:00:00+08:00`) + offsetDays * 86400000;
+      const shifted = new Date(ms + 8 * 3600000);
+      return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}-${String(shifted.getUTCDate()).padStart(2, "0")}`;
+    };
+
+    // Probe D (no wearable, no explicit `date`): 2 consecutive nights from startFresh
+    const d1 = freshCheck.json.state.tonightPlan.date;
+    const d2 = shiftIsoDate(d1, 1);
+    const d3 = shiftIsoDate(d1, 2);
+    const d4 = shiftIsoDate(d1, 3);
+    const d5 = shiftIsoDate(d1, 4);
+
+    const probeDPlan = await api("/api/sleep-app/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "select",
+        reasonId: "busy_phone",
+        simulatedNowIso: `${d1}T22:20:00+08:00`,
+      }),
+    });
+    assert.equal(probeDPlan.status, 200);
+
+    const probeDExp1 = await api("/api/sleep-app/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "log_micro_signal",
+        event: "route_exposure",
+        simulatedNowIso: `${d1}T22:30:00+08:00`,
+      }),
+    });
+    assert.equal(probeDExp1.status, 200);
+    assert.equal(
+      probeDExp1.json.state.decisionLogs.filter((l) => l.cycleDate === d1).length,
+      1,
+    );
+
+    // P2-1: card_tap on breath_447 / morning_capsule must NOT prematurely set acceptedTonight=true
+    for (const deferredArm of ["breath_447", "morning_capsule"]) {
+      const tapRes = await api("/api/sleep-app/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "log_micro_signal",
+          event: "card_tap",
+          arm: deferredArm,
+          simulatedNowIso: `${d1}T22:31:00+08:00`,
+        }),
+      });
+      assert.equal(tapRes.status, 200);
+      const tapLog = tapRes.json.state.decisionLogs.find((l) => l.cycleDate === d1);
+      assert.equal(
+        tapLog?.acceptedTonight,
+        false,
+        `card_tap(${deferredArm}) must not mark acceptedTonight=true before completion`,
+      );
+    }
+
+    const probeDComplete1 = await api("/api/sleep-app/winddown", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "complete",
+        simulatedBedtime: "00:50",
+        simulatedNowIso: `${d2}T00:50:00+08:00`,
+      }),
+    });
+    assert.equal(probeDComplete1.status, 200);
+
+    const probeDFeel1 = await api("/api/sleep-app/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "record_morning_feel",
+        energy: "fresh",
+        simulatedNowIso: `${d2}T08:00:00+08:00`,
+      }),
+    });
+    assert.equal(probeDFeel1.status, 200);
+    assert.equal(probeDFeel1.json.settledBanditCount, 1);
+    assert.equal(probeDFeel1.json.state.latestWakeEvent.date, d1);
+    assert.notEqual(probeDFeel1.json.state.latestWakeEvent.sourceDeviceLabel, "准备就绪");
+    assert.equal(probeDFeel1.json.state.latestWakeEvent.morningEnergy, "fresh");
+    assert.equal(
+      probeDFeel1.json.state.calendarDays.find((d) => d.date === d1)?.morningEnergy,
+      "fresh",
+    );
+    assert.equal(
+      probeDFeel1.json.state.decisionLogs.find((l) => l.cycleDate === d1)?.rewardSettled,
+      true,
+    );
+
+    const probeDExp2 = await api("/api/sleep-app/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "log_micro_signal",
+        event: "route_exposure",
+        simulatedNowIso: `${d2}T22:30:00+08:00`,
+      }),
+    });
+    assert.equal(probeDExp2.status, 200);
+
+    const probeDComplete2 = await api("/api/sleep-app/winddown", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "complete",
+        simulatedBedtime: "00:55",
+        simulatedNowIso: `${d3}T00:55:00+08:00`,
+      }),
+    });
+    assert.equal(probeDComplete2.status, 200);
+
+    const probeDFeel2 = await api("/api/sleep-app/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "record_morning_feel",
+        energy: "okay",
+        simulatedNowIso: `${d3}T08:00:00+08:00`,
+      }),
+    });
+    assert.equal(probeDFeel2.status, 200);
+    assert.equal(probeDFeel2.json.settledBanditCount, 1);
+    assert.equal(probeDFeel2.json.state.latestWakeEvent.date, d2);
+    assert.equal(probeDFeel2.json.state.latestWakeEvent.morningEnergy, "okay");
+    assert.equal(
+      probeDFeel2.json.state.calendarDays.find((d) => d.date === d1)?.morningEnergy,
+      "fresh",
+      "Night 2 morning feel without date must not overwrite Night 1 morningEnergy",
+    );
+    assert.equal(
+      probeDFeel2.json.state.calendarDays.find((d) => d.date === d2)?.morningEnergy,
+      "okay",
+    );
+    assert.equal(
+      probeDFeel2.json.state.decisionLogs.find((l) => l.cycleDate === d2)?.rewardSettled,
+      true,
+    );
+
+    // P2-2: 00:00-00:29 uses continuous openNightMin (>= 23:30) when snoozeCount === 1 & deltaToMedian < 0
+    const midnightSnooze = await api("/api/sleep-app/winddown", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "snooze_10m",
+        simulatedNowIso: `${d4}T00:15:00+08:00`,
+      }),
+    });
+    assert.equal(midnightSnooze.status, 200);
+    assert.equal(midnightSnooze.json.notifications.psychRouting.phase, "scroll_paralysis");
+
+    // P2-1: guilt_free_20m and park_ddl atomically ensure decisionLog without prior route_exposure
+    const atomicLeisure = await api("/api/sleep-app/winddown", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "guilt_free_20m",
+        simulatedNowIso: `${d4}T00:16:00+08:00`,
+      }),
+    });
+    assert.equal(atomicLeisure.status, 200);
+    const d3Log = atomicLeisure.json.state.decisionLogs.find((l) => l.cycleDate === d3);
+    assert.ok(d3Log, "guilt_free_20m must atomically ensure decisionLog for current sleep cycle");
+    if (d3Log.chosenArm === "guilt_free_20m") {
+      assert.equal(d3Log.acceptedTonight, true);
+    }
+
+    const addProbeDdl = await api("/api/sleep-app/ddl", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "add",
+        title: "回归验证待办",
+        dueAt: `${d5}T18:00:00+08:00`,
+        courseOrGroup: "CS1001",
+      }),
+    });
+    assert.equal(addProbeDdl.status, 200);
+    const atomicPark = await api("/api/sleep-app/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "park_ddl",
+        simulatedNowIso: `${d4}T22:30:00+08:00`,
+      }),
+    });
+    assert.equal(atomicPark.status, 200);
+    const d4Log = atomicPark.json.state.decisionLogs.find((l) => l.cycleDate === d4);
+    assert.ok(d4Log, "park_ddl must atomically ensure decisionLog for current sleep cycle");
+    if (d4Log.chosenArm === "park_one_ddl") {
+      assert.equal(d4Log.acceptedTonight, true);
+    }
+
+    // Probe C (demo state, no explicit `date`): Night 1 settles cleanly next morning
+    const demoProbe = await api("/api/sleep-app/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ resetDemo: true }),
+    });
+    assert.equal(demoProbe.status, 200);
+    const demoToday = demoProbe.json.state.tonightPlan.date;
+    const demoTomorrow = shiftIsoDate(demoToday, 1);
+    assert.ok(demoProbe.json.state.latestWakeEvent.date < demoToday);
+
+    const probeCExp = await api("/api/sleep-app/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "log_micro_signal",
+        event: "route_exposure",
+        simulatedNowIso: `${demoToday}T22:30:00+08:00`,
+      }),
+    });
+    assert.equal(probeCExp.status, 200);
+
+    const probeCComplete = await api("/api/sleep-app/winddown", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "complete",
+        simulatedBedtime: "23:20",
+        simulatedNowIso: `${demoToday}T23:20:00+08:00`,
+      }),
+    });
+    assert.equal(probeCComplete.status, 200);
+
+    const probeCFeel = await api("/api/sleep-app/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "record_morning_feel",
+        energy: "fresh",
+        simulatedNowIso: `${demoTomorrow}T08:00:00+08:00`,
+      }),
+    });
+    assert.equal(probeCFeel.status, 200);
+    assert.equal(probeCFeel.json.settledBanditCount, 1);
+    assert.equal(probeCFeel.json.state.latestWakeEvent.date, demoToday);
+    assert.equal(probeCFeel.json.state.latestWakeEvent.morningEnergy, "fresh");
+    assert.equal(
+      probeCFeel.json.state.calendarDays.find((d) => d.date === demoToday)?.morningEnergy,
+      "fresh",
+    );
+    assert.equal(
+      probeCFeel.json.state.decisionLogs.find((l) => l.cycleDate === demoToday)?.rewardSettled,
+      true,
+    );
+
+    // SSR hook verification on /sleep home
+    const demoAgain = await api("/api/sleep-app/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ resetDemo: true }),
+    });
+    const cycleToday = demoAgain.json.state.tonightPlan.date;
+    const ssrHome = await fetch(`${BASE}/sleep`, {
+      headers: { Cookie: `sleep_app_splash_date=${cycleToday}` },
+    });
+    assert.equal(ssrHome.status, 200);
+    const ssrHtml = await ssrHome.text();
+    assert.equal(ssrHtml.includes("\u00b7"), false, "/sleep SSR must have zero U+00B7");
+    assert.ok(ssrHtml.includes("psych-routing-strip"), "/sleep SSR missing psych-routing-strip");
+    assert.ok(ssrHtml.includes("psych-primary-cta"), "/sleep SSR missing psych-primary-cta");
+    assert.ok(ssrHtml.includes("park-urgent-ddl-btn"), "/sleep SSR missing park-urgent-ddl-btn");
+  });
+
   console.log(`\nALL_SLEEP_APP_SUITES_PASSED: ${passed}/${passed}`);
 }
 
