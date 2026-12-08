@@ -1,7 +1,7 @@
 # 晚安小记 7 天校园试用与数据回收手册
 
 > **文档编号**：`docs/23-campus-7day-trial-protocol.md`  
-> **适用版本**：晚安小记 `/sleep` `v3.2.0`（Wave 7） | Android 试用版 `v1.3.0`  
+> **适用版本**：晚安小记 `/sleep` `v3.3.0`（Wave 8） | Android 离线优先试用版 **`v1.5.0`**（`versionCode 105`，Android 8.0 / API 26+）  
 > **面向读者**：参与 7 天试用的交大同学、负责招募与跑数的项目组员  
 > **配套参考**：[ANDROID_TRIAL_GUIDE.md](./ANDROID_TRIAL_GUIDE.md)（各品牌安卓装包排障） | [22-micro-psychology-and-model-roadmap.md](./22-micro-psychology-and-model-roadmap.md)（微心理与算法蓝图） | [LONG_TERM_ACCEPTANCE_PLAYBOOK.md](./LONG_TERM_ACCEPTANCE_PLAYBOOK.md)（15 分钟深访版 `Q1-Q5` 与完整指标定义）
 
@@ -17,15 +17,17 @@
 
 ## 1. 微信群 / 私聊邀请文案（3 种风格，直接复制）
 
-> **说明**：下方链接统一指向一站式安装引导页 `https://sjtu-sleep-app.vercel.app/sleep?install=android`（安卓安装包约 29KB，零第三方库；iOS 同学打开 `https://sjtu-sleep-app.vercel.app/sleep` 用 Safari 点「添加到主屏幕」即可免装使用）。
+> **说明**：安卓 `v1.5.0` 为**国内离线优先统一版**（需 Android 8.0 / API 26 及以上，内置离线应用与本地引擎，免翻墙、宿舍断网/飞行模式均可用，仅申请 2 项联网权限，实际体积与 `SHA-256` 见 Release 页面）。若校园网打开 `vercel.app` 较慢，可直接发 GitHub Releases 链接 `https://github.com/San-Y108/sjtu-night-harbor/releases/tag/android-latest` 或把 `wanan-xiaoji.apk` 发进 QQ/微信群；iOS 与 Android 7.x 老机型打开 `https://sjtu-sleep-app.vercel.app/sleep` 添加到主屏幕即可免装使用。
 
 ### 风格 A：熟人 / 宿舍私聊版（轻松顺手）
 
 ```text
-哈喽，帮我们顺手试 7 天一个自己写的小工具「晚安小记」可以不？
-不是那种天天弹红叉催命的早睡打卡，它 29KB 仅联网权限、不锁屏、不打分、随时卸载。
-熬夜了也不会扣分或清零，凌晨 5 点才切日，睡前如果实在不想睡也能先领 20 分钟纯玩，或者把挂心的 DDL 一键挂到明早。
-安卓直接点这个链接下（约 29KB），苹果用 Safari 打开加到桌面就行：
+哈喽，帮我们顺手试 7 天一个自己写的小工具「晚安小记」(v1.5.0) 可以不？
+不是那种天天弹红叉催命的早睡打卡，它免翻墙离线直开（宿舍断网/飞行模式都能用）、仅 2 项联网权限、不锁屏、不打分、随时卸载。
+熬夜了也不会扣分或清零，凌晨 5 点才切日，睡前实在不想睡也能先领 20 分钟纯玩，或者把挂心的 DDL 一键挂到明早；戴小米手环还能可选自动同步睡眠。
+安卓 (Android 8.0+) 直接点这里下安装包（也可找我发群文件）：
+https://github.com/San-Y108/sjtu-night-harbor/releases/tag/android-latest
+一站式引导页 / 苹果 Safari 免安装版：
 https://sjtu-sleep-app.vercel.app/sleep?install=android
 不用特意早睡，按你平时作息随便用，第 7 天帮我回 3 个小问题再点一下匿名导出就行（不含昵称和待办文字）！
 ```
@@ -33,23 +35,25 @@ https://sjtu-sleep-app.vercel.app/sleep?install=android
 ### 风格 B：课题组 / 课程大群版（克制简洁，适合 DDL 多的同学）
 
 ```text
-大家好，我们小组在做交大同学作息支持项目「晚安小记」，现招募 8-20 位同学做 7 天轻试用（不耽误写代码/赶实验，每天操作不到 10 秒）。
+大家好，我们小组在做交大同学作息支持项目「晚安小记」(v3.3.0 / Android v1.5.0)，现招募 8-20 位同学做 7 天轻试用（不耽误写代码/赶实验，每天操作不到 10 秒）。
 
-特点就四句：29KB 仅联网权限、不锁屏、不打分、随时卸载。
+特点就四句：离线优先免翻墙（断网/飞行模式可用）、仅 2 项联网权限、不锁屏不打分、随时卸载。
 - 赶 DDL 晚睡没有红格和断签清零，支持把最挂心的 1 条待办先暂存到明早；
-- 按凌晨 05:00 切日，过零点记录不会乱翻篇；
+- 按凌晨 05:00 切日，过零点记录不会乱翻篇；可选小米手环睡眠自动同步（回到 App 或网络恢复时每 15 分钟最多静默同步一次，不保存小米账号密码）与坚果云备份（凭据本机硬件加密）；
 - 连续几天没空理它会自动静默退避，不连环轰炸通知。
 
-安装与试用入口（含免安装网页版）：
+安卓 APK 下载（Android 8.0+）：
+https://github.com/San-Y108/sjtu-night-harbor/releases/tag/android-latest
+引导页与免安装网页版（iOS / Android 7.x / 电脑）：
 https://sjtu-sleep-app.vercel.app/sleep?install=android
-（安卓提示「未知来源/未上架」属于校园自签名内测正常提醒，仅申请联网权限，放心放行即可。试用结束可一键导出零隐私匿名 JSON 协助分析，纯自愿参与。）
+（安卓提示「未知来源/未上架」属于校园自签名内测正常提醒，仅申请 2 项联网权限，放心放行即可。试用结束可一键导出零隐私匿名 JSON 协助分析，安卓端优先调起系统文件保存器保存，不可用时自动回退到剪贴板复制，纯自愿参与。）
 ```
 
 ### 风格 C：极简两行直给版（朋友圈 / 小群快发）
 
 ```text
-写了个人性化一点的睡前小工具「晚安小记」，29KB 仅联网权限、不锁屏、不打分、随时卸载，晚睡不标红也不说教。
-求几位交大同学帮忙随便用 7 天给点真话反馈：https://sjtu-sleep-app.vercel.app/sleep?install=android
+写了个人性化一点的睡前小工具「晚安小记」(v1.5.0 离线版)，断网/飞行模式都能用、仅 2 项联网权限、不锁屏不打分、晚睡不标红也不说教。
+求几位交大同学帮忙随便用 7 天给点真话反馈：https://github.com/San-Y108/sjtu-night-harbor/releases/tag/android-latest （苹果/网页版：https://sjtu-sleep-app.vercel.app/sleep ）
 ```
 
 ---
@@ -79,7 +83,7 @@ https://sjtu-sleep-app.vercel.app/sleep?install=android
 后端导出白名单会丢弃以下全部信息；离线分析脚本 `scripts/stage2_offline_eval.py` 在读盘前也会再过一遍 **PII 防火墙**，一旦扫到敏感键或网址/邮箱/Token 立即拒绝加载（退出码 `2`）：
 
 - **身份与账号**：`displayName`（昵称）、原始 `userId` / `nh_uid` Cookie、邮箱、手机号、学号 / jAccount
-- **推送与外部凭证**：`barkUrl`、`ntfyTopic`、Canvas Token、快捷指令 Token、Webhook URL
+- **推送与外部凭证**：`barkUrl`、`ntfyTopic`、Canvas Token、快捷指令 Token、Webhook URL，以及 Android `v1.5.0` 可选的坚果云第三方应用密码与小米官方浏览器确认后生成的本机续期凭据（本应用不获取也不保存小米账号密码；所有凭据均由本机硬件 `AndroidKeyStore` AES-GCM `SecureStore` 加密托管，绝不进入导出 JSON）
 - **待办与课程明细**：DDL `title`（作业/任务标题）、`courseOrGroup`（课程名/群名）、`url`（作业链接）
 - **一切自定义自由文本**：`actionLabel`（自定义睡前小动作文字）、`statusNote`、明早小确幸胶囊自定义文字、自定义原因名称
 
@@ -123,12 +127,14 @@ https://sjtu-sleep-app.vercel.app/sleep?install=android
 ### 第 1 天：装包与破冰（重点盯「零剥夺入口」）
 
 - [ ] **协助安装不卡壳**：
-  - 安卓同学走 `https://sjtu-sleep-app.vercel.app/sleep?install=android`；小米/华为/OPPO/vivo 拦截未知来源时，直接按 [ANDROID_TRIAL_GUIDE.md 第 3 节](./ANDROID_TRIAL_GUIDE.md#3-各品牌安卓手机安装步骤) 放行。
+  - 安卓同学（**Android 8.0 / API 26+**）推荐装离线优先版 **`v1.5.0` `wanan-xiaoji.apk`**（Release 页面 `https://github.com/San-Y108/sjtu-night-harbor/releases/tag/android-latest` 或引导页 `?install=android`）；装好后免翻墙、宿舍断网与飞行模式均直接可用。小米/华为/OPPO/vivo 拦截未知来源时，按 [ANDROID_TRIAL_GUIDE.md 第 3 节](./ANDROID_TRIAL_GUIDE.md#3-各品牌安卓手机安装步骤) 放行。
   - 若直接通过微信群传 APK 文件，后缀变成 `.apk.1` 时提醒用「文件管理」改回 `.apk` 再点安装，或改用直链/QQ 发送。
-  - iOS 同学用 Safari 打开 `/sleep` -> 分享 -> 「添加到主屏幕」。
+  - iOS 或 Android 7.x 老机型同学用 Safari / Chrome 打开 `/sleep` -> 「添加到主屏幕」。
 - [ ] **干净起步**：提醒同学先花 10 秒看一眼示例数据，确认明白后在顶栏「设置」里点一次 **「清空示例，开始真实记录」**（以免 8 晚示例数据混入真实导出）。
 - [ ] **记 2 个基线数（不剧透设计意图）**：私聊顺手问一句「你最近 5 晚大概几点睡（`B0`）？」以及「现在想到早睡是偏受苦还是偏照顾自己（1-5 分）？」。不要提前解释“胶囊/阶梯窗/Bandit”。
-- [ ] **可选导入待办**：有 Canvas 账号的同学可自愿导入 `.ics` 或本地 Token，测试「挂心 DDL 一键暂存明早」。
+- [ ] **可选导入待办与云同步（`v1.5.0`）**：
+  - 有 Canvas 账号的同学可自愿导入 `.ics` 或本地 Token，测试「挂心 DDL 一键暂存明早」。
+  - 戴小米手环/手表的安卓同学可自愿在「设置 -> 手机离线保存与同步（安卓端） -> 小米睡眠自动同步」开启同步（本应用不获取也不保存小米账号密码，点击后跳转系统浏览器打开 `account.xiaomi.com` 确认本人登录，回到 App 或网络恢复时每 15 分钟最多静默同步一次并按 `05:00` 上海周期归档）；怕重装/换机丢数据的同学可在同一卡片点「坚果云同步与换机」，仅填写「坚果云注册邮箱」和「坚果云第三方应用密码」即可开启 WebDAV 冲突安全同步（已内置固定加密路径 `/dav/wanan-xiaoji-state-v1.json`，详见 [ANDROID_TRIAL_GUIDE.md 第 4 节](./ANDROID_TRIAL_GUIDE.md)）。
 - [ ] **Day 1 观测点（`M1`）**：第 1 晚打开后，是否愿意点至少 1 个低阻力出口（`先纯玩 20 分钟` / `暂存 1 条 DDL 给明早` / `15 秒 4-4-7 慢呼吸` / `存明早小确幸胶囊` / `记下经验`）？如果卡在某一步立刻记下机型和截图。
 
 ### 第 3 - 4 天：首次熬夜悬崖观察点（最关键！）
@@ -136,7 +142,9 @@ https://sjtu-sleep-app.vercel.app/sleep?install=android
 > 这两天**绝对不要发群消息催打卡**。同学大概率会在这两天第一次遇到硬 DDL、实验室晚归或刷手机到 1 点多——这正是普通打卡软件卸载率最高的地方。
 
 - [ ] **盯 48 小时温和回访（`M3`）**：同学第一次晚睡（或漏记一整晚）后，48 小时内有没有自己点回来？哪怕只点了一下晨起体感或「记下经验」都算回访成功。
-- [ ] **盯凌晨 `05:00` 睡眠切日**：如果有人在 `00:00 - 04:59` 之间点了「完成了」「记下经验」「存胶囊」或「暂存 DDL」，确认这些记录稳稳落在**昨晚这一格**，没有提前错位到明天；早上 `05:00` 后胶囊与暂存的 DDL 正常弹出提醒。
+- [ ] **盯凌晨 `05:00` 睡眠切日与断网稳定性**：
+  - 如果有人在 `00:00 - 04:59` 之间点了「完成了」「记下经验」「存胶囊」「暂存 DDL」，或通过安卓 `v1.5.0` 自动同步了小米手环睡眠记录，确认这些记录稳稳落在**昨晚这一格**，没有提前错位到明天；早上 `05:00` 后胶囊与暂存的 DDL 正常弹出提醒。
+  - 顺便确认宿舍夜间断网或开启飞行模式时，安卓 `v1.5.0` 能直接正常进入完整应用，不会被误踢到离线兜底页。
 - [ ] **盯去红化与兜底文案**：确认开屏月历与完整月历全程**零红格**；未完成小动作只显示柔和暖色与 **`我们又积累了一次经验`**，没有引发愧疚或敷衍感。
 - [ ] **盯静默退避与纯玩倒计时**：
   - 领完 20 分钟纯玩后把抽屉关掉再重开，倒计时有没有准确续上？
@@ -157,11 +165,11 @@ https://sjtu-sleep-app.vercel.app/sleep?install=android
 
 #### B. 同学端 1 键匿名导出（3 步，约 10 秒）
 
-1. 打开「晚安小记」（安卓 App 或浏览器桌面入口），点右上角 **「设置」**。
-2. 划到页面底部，点击按钮：**`导出匿名科研试用数据包（不含昵称与待办文字）`**。
-   - 点击后会自动下载 `wanan-stage2-anon-<userHash>.json`，同时尝试复制到剪贴板。
-   - 若个别机型浏览器拦截下载，直接把剪贴板粘贴发给组员，或在浏览器打开 `/api/sleep-app/research-export?download=1` 即可。
-3. 把文件（或 JSON 文本）私发给负责汇总的组员；导出后同学可自行决定继续使用、清空数据或卸载。
+1. 打开「晚安小记」（安卓 `v1.5.0` App 或浏览器桌面入口），点右上角 **「设置」**。
+2. 划到页面底部，点击按钮：**`导出匿名科研试用数据包（不含昵称与待办文字）`**（安卓 `v1.5.0` 离线/飞行模式下也能本地生成）。
+   - **安卓 `v1.5.0` App（推荐）**：安卓端优先调起系统文件保存器（`ACTION_CREATE_DOCUMENT`，无需申请全盘存储权限）保存 JSON（`wanan-stage2-anon-<userHash>.json`）；若系统保存不可用则自动回退到剪贴板复制，可直接粘贴进微信发给组员。
+   - **网页版 / iOS PWA**：点击后会自动下载 `wanan-stage2-anon-<userHash>.json`，同时尝试复制到剪贴板；若个别机型浏览器拦截下载，直接把剪贴板粘贴发给组员，或在浏览器打开 `/api/sleep-app/research-export?download=1` 即可。
+3. 把 `wanan-stage2-anon-*.json` 文件（或粘贴的 JSON 文本）私发给负责汇总的组员；导出后同学可自行决定继续使用、清空数据或卸载。
 
 #### C. 组内复盘闸门速查（衔接 `LONG_TERM_ACCEPTANCE_PLAYBOOK.md`）
 

@@ -1,15 +1,15 @@
-# 晚安小记（`/sleep`）第二阶段完整迭代编年史（`#26 v2.6.0` -> `#32 v3.2.0`）
+# 晚安小记（`/sleep`）第二阶段完整迭代编年史（`#26 v2.6.0` -> `#33 v3.3.0`）
 
-> 本文档延续 `docs/00` - `docs/20` 编号体系，接续 [20-product-evolution-chronicle.md](./20-product-evolution-chronicle.md)（第一阶段「夜泊 Night Harbor」`#01 v0.1.0` -> `#25 v2.5.0`），完整记录第二阶段主线 **「晚安小记」** 从立项到触感交互、微心理在线学习与 Stage 2 反事实评估管线落地的每一步迭代。
+> 本文档延续 `docs/00` - `docs/20` 编号体系，接续 [20-product-evolution-chronicle.md](./20-product-evolution-chronicle.md)（第一阶段「夜泊 Night Harbor」`#01 v0.1.0` -> `#25 v2.5.0`），完整记录第二阶段主线 **「晚安小记」** 从立项到触感交互、微心理在线学习、Stage 2 反事实评估管线以及 Android `v1.5.0` 国内离线优先统一版的每一步迭代。
 >
 > - **公开仓库**：https://github.com/San-Y108/sjtu-night-harbor
 > - **线上主入口**：https://sjtu-sleep-app.vercel.app （自动跳转 `/sleep`）
-> - **安卓安装引导页**：https://sjtu-sleep-app.vercel.app/sleep?install=android
-> - **配套文档**：[TEAM_PROGRESS_OVERVIEW.md](./TEAM_PROGRESS_OVERVIEW.md) | [evolution-log.md](./evolution-log.md) | [22-micro-psychology-and-model-roadmap.md](./22-micro-psychology-and-model-roadmap.md) | [23-campus-7day-trial-protocol.md](./23-campus-7day-trial-protocol.md)
+> - **安卓安装引导页**：https://sjtu-sleep-app.vercel.app/sleep?install=android （直链 Release：https://github.com/San-Y108/sjtu-night-harbor/releases/tag/android-latest ）
+> - **配套文档**：[TEAM_PROGRESS_OVERVIEW.md](./TEAM_PROGRESS_OVERVIEW.md) | [ANDROID_TRIAL_GUIDE.md](./ANDROID_TRIAL_GUIDE.md) | [evolution-log.md](./evolution-log.md) | [22-micro-psychology-and-model-roadmap.md](./22-micro-psychology-and-model-roadmap.md) | [23-campus-7day-trial-protocol.md](./23-campus-7day-trial-protocol.md)
 
 ---
 
-## 七步演进总览表（`#26 v2.6.0` -> `#32 v3.2.0`）
+## 八步演进总览表（`#26 v2.6.0` -> `#33 v3.3.0`）
 
 | 序号 / 版本 | 日期与波次 | 参考提交 / 产物 | 核心里程碑 | 测试与终审 |
 |---|---|---|---|---|
@@ -18,10 +18,11 @@
 | **#28 `v2.8.0`** | `2026-12-07 ~ 12-08` (Waves 1-2) | 3 份深度研究手册（共 1,309 行） | 逆人性机制 + 18 款跨行业软件闭环图谱、深夜 `00:15` 断点审计、30 天长期接受飞轮 | 静态核验全通、零 `U+00B7` 中点 |
 | **#29 `v2.9.0`** | `2026-12-08` (Wave 3 `psych-loop-v4`) | `b8517a1` / `4647af5` / `e1b277b`（发布流水） | 四大顺人性闭环落地（`05:00` 切日、跨夜胶囊、20m 纯玩、15s `4-4-7` 呼吸、阶梯窗、诚实 6 晚体感账本）+ 6 项盲审缺陷清零 | `verify-sleep-app.mjs` **10/10** / 终审 **96/100 (`strong`)** |
 | **#30 `v3.0.0`** | `2026-12-08` (Wave 4 `android-trial-v5`) | `f6f861d`（发布流水）/ APK `v1.3.0` | 安卓双通道试用交付：零依赖签名 WebView 壳（约 25-29 KB）、离线呼吸页、GitHub Actions 云端自动编签、动态 PNG 图标与 `/sleep-sw.js` | `verify-sleep-app.mjs` **12/12** / 终审 **96/100 (`strong`)** |
-| **#31 `v3.1.0`** | `2026-12-08` (Wave 5 `tactile-ux-v6` + Wave 6 P2 收口) | 已同步 `main` 主分支 | 全链路触感微交互（轴锁横滑、三胶囊底栏、`<16ms` 乐观更新、下拉抽屉）+ 安卓 `WananNativeBridge` 零权限微震/状态栏/返回手势 + 3 项 P2 清零 | `verify-sleep-app.mjs` **13/13** / 终审 **95/100 (`strong`)** + `390x844` 零溢出 |
-| **#32 `v3.2.0`** | `2026-12-08` (Wave 7 `micro-psych-bandit-v7`) | 蓝图 `docs/22` + 引擎 + 试用手册 `docs/23` + `scripts/stage2_offline_eval.py` | `05:00` 睡眠切日全链路统一、挂心 DDL 一键暂存明早、Stage 1 在线 Contextual Bandit 与静默退避、零隐私 `wanan-stage2-anon-v1` 导出与 Stage 2 反事实评估管线 | `verify-sleep-app.mjs` **15/15** + 旧版 **30/30** + `stage2_offline_eval.py --self-test` **11/11** / 终审 **96/100 (`strong`)** |
+| **#31 `v3.1.0`** | `2026-12-08` (Wave 5 `tactile-ux-v6` + Wave 6 P2 收口) | 本地工作树合流待推送 | 全链路触感微交互（轴锁横滑、三胶囊底栏、`<16ms` 乐观更新、下拉抽屉）+ 安卓 `WananNativeBridge` 零权限微震/状态栏/返回手势 + 3 项 P2 清零 | `verify-sleep-app.mjs` **13/13** / 终审 **95/100 (`strong`)** + `390x844` 零溢出 |
+| **#32 `v3.2.0`** | `2026-12-08` (Wave 7 `micro-psych-bandit-v7`) | 蓝图 `docs/22` + 引擎 + 试用手册 `docs/23` + `scripts/stage2_offline_eval.py` | `05:00` 睡眠切日全链路统一、挂心 DDL 一键暂存明早、Stage 1 在线 Contextual Bandit 与静默退避、零隐私 `wanan-stage2-anon-v1` 导出与 Stage 2 反事实评估管线 | `verify-sleep-app.mjs` **15/15** + 旧版 **30/30** + `--self-test` **11/11** / 复审 **96/100 (`strong`)** |
+| **#33 `v3.3.0`** | `2026-12-08` (Wave 8 `offline-cn-apk-v8`) | Android **`v1.5.0`** (`versionCode 105`, `com.sjtu.wananxiaoji`) + 内置离线 SPA + 统一 CI 编签 | 国内离线优先统一版：吸收同学 `1.4.0-cn` 离线 SPA/本地 API/坚果云 WebDAV/小米睡眠 15m 自动同步/硬件加密/原生文件保存，修复 3 处实测缺陷，CI 自动编译并签名打包 | 并行合流中（沿用 Web **45/45** + Stage 2 **11/11** 基线，待 Wave 8 终审与 CI 编签验收） |
 
-> **版本记录说明**：`#26`（`c268e0a`）与 `#27`（`7f32a8b`）已归档于仓库历史提交；`#28`-`#31` 的提交号（`b8517a1` / `4647af5` / `e1b277b` / `f6f861d`）对应各波次独立发布记录，`#32 v3.2.0`（Wave 7）整合微心理在线学习与 Stage 2 离线评估管线，已通过独立异构复审 `96/100 (strong)` 并全量同步至公开仓库 `main` 分支与 Vercel 线上环境；旧版「夜泊」基线保持零侵入。
+> **版本记录说明**：`#26`（`c268e0a`）与 `#27`（`7f32a8b`）已归档于仓库历史提交；`#28`-`#32` 对应各波次独立发布流水（其中 `#32 v3.2.0` 经 Wave 7.1 复审获 `96/100 strong`）；`#33 v3.3.0`（Wave 8 `offline-cn-apk-v8` / Android `v1.5.0`）当前处于本地并行合流与待终审状态，待全量验收并由用户拍板后推送；旧版「夜泊」基线保持零侵入。
 
 ---
 
@@ -170,7 +171,7 @@
 
 ## 第 7 章 `#32 v3.2.0`：7 切面微心理承接、Stage 1 在线 Contextual Bandit 与 Stage 2 反事实评估管线
 
-- **日期与波次**：`2026-12-08`，Wave 7 `micro-psych-bandit-v7`（前置蓝图 [22-micro-psychology-and-model-roadmap.md](./22-micro-psychology-and-model-roadmap.md)，由双并行 L1 分支 `l1-w7-psych-bandit-engine` 与 `l1-w7-trial-and-stage2-pipeline` 协同交付，经独立异构盲审抓出并清零 1 项 P1 + 3 项 P2 后终审 **96/100 `strong`**）
+- **日期与波次**：`2026-12-08`，Wave 7 `micro-psych-bandit-v7`（前置蓝图 [22-micro-psychology-and-model-roadmap.md](./22-micro-psychology-and-model-roadmap.md)，由双并行 L1 分支 `l1-w7-psych-bandit-engine` 与 `l1-w7-trial-and-stage2-pipeline` 协同交付）
 - **痛点起因**：
   1. 在进入校园试用前，团队明确否决了“微调深夜劝睡聊天大模型（LLM）”路线（睡前打字聊天会抬高认知唤醒、小样本易出塑料模板且存在深夜情绪安全边界），转向 **“零打字微心理精准承接 + 个体干预时机小模型”**。
   2. 既有代码中，`tonightCapsule` 已按上海 `05:00` 切日，但 `store.ts` 与 `winddown/route.ts` 仍残留 `00:00` 自然日逻辑，导致 `01:30` 点“完成了 / 记经验”会落入新一天日历格并让次日奖励错位。
@@ -193,15 +194,36 @@
        - **GroupKFold（by `userHash`）零泄漏交叉验证 + 特征归因表**：评估 `fresh` 与 `gentle_shift_win` 的折外 `ROC-AUC / LogLoss / Brier / BalAcc` 及标准化权重，支持 `--export-policy <path.json>` 导出 `wanan-stage2-policy-v1` 轻量权重 JSON 回灌 TypeScript；
        - **内置 `--self-test`**：内存中构造 `24` 名交大同学 x `14` 晚（`336` 条轨迹）仿真队列，11 项全自动校验。
      - 新建面向同学与组员的 [23-campus-7day-trial-protocol.md](./23-campus-7day-trial-protocol.md)：3 条不同风格微信邀请文案（直带 `?install=android` 与 29KB 仅联网权限/不锁屏/不打分/随时卸载说明）、知情同意与字段白名单、Day 1 / Day 3-4 / Day 7 观测清单与 3 道 60 秒轻访谈问题、以及 1 行命令生成答辩实证报告的 SOP。
-- **异构盲审抓出并清零的 4 项关键细节（`86/100 -> 96/100 strong`）**：
-  - `[P1 修复]` 无手环用户第 2 晚起在首页点晨起体感（不传 `date`）时，因 `latestWakeEvent.date` 仍停留在第 1 晚，误写第 1 晚且导致第 2 晚 Bandit 奖励未结算 -> 在 `store.ts` `05:00` 跨日滚动时自动用最新一晚日历记录同步 `latestWakeEvent`，并在 `plan/route.ts` 优先解析昨晚未结算周期日，新增 Probe C / Probe D 回归断言锁死。
-  - `[P2 修复]` 消除前端点击主推卡片时并发 `card_tap` KV 写竞态，并防止 `breath_447` / `morning_capsule` 尚未完成前误标 `acceptedTonight=true`；`guilt_free_20m` 与 `park_ddl` 原子补建当晚决策日志。
-  - `[P2 修复]` 修复 `00:00-00:29` 跨午夜时段 `openNightMin >= 23*60+30` 连续分钟判定。
-  - `[P2 修复]` 对齐试用手册与团队看板中的真实按钮文案为「清空示例，开始真实记录」。
 - **测试演进与验证状态**：
-  - Web 端：`tsc --noEmit`、`pnpm lint`、`pnpm build` 均退出码 `0`；`web/scripts/verify-sleep-app.mjs` 扩至 **15/15 PASS**（新增 Suites 14-15 与 Probe C/D 回归），旧版 `verify-api.mjs` 保持 **30/30 PASS**（合计 **45/45**），21 个改动文件 `0` 个 `U+00B7` 中点，`connectors.ts` 零改动。
-  - Stage 2 离线管线：`python3 -B -W error::ResourceWarning scripts/stage2_offline_eval.py --self-test` **11/11 PASS**（退出码 `0`），真实磁盘 `--input-dir` / 去重 / 多桶同夜 / `--export-policy` / PII 拦截全通，已通过复审 `96/100 (strong)` 并全量同步至 GitHub 与 Vercel 线上环境。
-  - *已知局限*：奖励结算当前随晨起体感提交触发（暂未建后台定时补结任务）。
+  - Web 端（`l1-w7-psych-bandit-engine` 实跑归档）：`tsc --noEmit`、`pnpm lint`、`pnpm build` 均退出码 `0`；`web/scripts/verify-sleep-app.mjs` 扩至 **15/15 PASS**（新增 Suites 14-15，见下方附录），旧版 `verify-api.mjs` 保持 **30/30 PASS**（合计 **45/45**），15 个改动文件 `0` 个 `U+00B7` 中点，`connectors.ts` 零改动。
+  - Stage 2 离线管线（`l1-w7-trial-and-stage2-pipeline` 实跑归档）：`python3 -B -W error::ResourceWarning scripts/stage2_offline_eval.py --self-test` **11/11 PASS**（退出码 `0`），真实磁盘 `--input-dir` / 去重 / 多桶同夜 / `--export-policy` / PII 拦截（退出码 `2` 且不回显敏感值）全通，全部文档与脚本 `0` 个 `U+00B7`。
+  - 独立盲审（Wave 7.1 `l1-w7-re-censor`）：初审 `86/100` 拦截 1 项 P1（无手环用户第 2 晚起晨起体感不传 `date` 时误覆盖第 1 晚且 Bandit 未结算）与 3 项 P2；定向修复后复审通过 **`96/100 (strong)`**（0 P0 / 0 P1）。
+  - *已知局限*：奖励结算当前随晨起体感提交触发（暂未建后台定时补结任务），且尚未做真机截图录制。
+
+---
+
+## 第 8 章 `#33 v3.3.0`（Android `v1.5.0`）：国内离线优先统一版与 CI 自动打包
+
+- **日期与波次**：`2026-12-08`，Wave 8 `offline-cn-apk-v8`（Android 客户端 **`v1.5.0`** / `versionCode 105`，包名保持 **`com.sjtu.wananxiaoji`**，最低系统要求升级至 **Android 8.0 / API 26**；由 `l1-w8-web-offline-engine`、`l1-w8-android-native-cn` 与 `l1-w8-docs-sync` 三路并行协同交付）
+- **痛点起因**：
+  早期 Android 试用版（`v1.0.0 - v1.3.0`）采用纯在线 WebView 壳直连 `sjtu-sleep-app.vercel.app`，虽然安装包极小（约 25-29 KB），但同学在国内校园网、移动蜂窝或宿舍夜间断网环境下打开时，容易受到 `vercel.app` 域名网络波动影响。与此同时，项目同学在实验分支 `1.4.0-cn` 中探索了内置离线页面、坚果云备份与小米睡眠云端同步，但实测存在 3 处关键缺陷且尚未接入主线 Wave 5-7 能力与统一 CI。Wave 8 将两者融合成一套可自动编译分发的 **国内离线优先统一版**。
+- **一、吸收同学 `1.4.0-cn` 思路的 6 项核心优势**：
+  1. **内置离线 SPA（`appassets.androidplatform.net`）+ 本地 API 引擎**：将完整 React / Wave 7 前端离线打包进 APK 资源目录，经系统同源虚拟域名 `https://appassets.androidplatform.net/` 加载，由本地 API 引擎直接处理状态读写、`05:00` 睡眠切日、跨夜胶囊、20 分钟纯玩倒计时、Stage 1 在线 Bandit 选臂与匿名科研导出——彻底摆脱国内 `vercel.app` 网络波动，**免翻墙、宿舍断网、飞行模式均可完整使用**。
+  2. **SSRF 防护 `NativeHttp`**：对外网络请求（坚果云 WebDAV、小米运动健康云端同步等）统一经原生 `NativeHttp` 代理执行，内置严格协议/地址校验与内网段拦截（SSRF 防护），防止异常 URL 探测局域网或敏感地址；权限仍严格守在 **`INTERNET` + `ACCESS_NETWORK_STATE`** 两项最小权限。
+  3. **硬件 `AndroidKeyStore` AES-GCM `SecureStore`**：坚果云应用密码、小米运动健康同步凭据等敏感信息不以明文存储，也不写入前端 `localStorage` 或任何导出文件，而是由 Android 系统硬件级 `AndroidKeyStore` 托管密钥、经 **AES-GCM** 认证加密后保存在本机 `SecureStore`。
+  4. **坚果云 WebDAV 冲突安全同步**：支持同学使用自己的坚果云账号与独立「应用密码」备份与恢复个人记录，内置冲突安全同步策略，方便换机或卸载重装时安全接回历史日历，避免多端改动粗暴覆盖。
+  5. **小米运动健康云端睡眠 15 分钟自动同步**：支持可选接入小米运动健康云端睡眠数据，联网时按 **15 分钟** 周期自动拉取并回写到晚安小记日历与体感闭环，减少手动填表负担。
+  6. **原生 `ACTION_CREATE_DOCUMENT` 文件保存**：调用 Android 存储访问框架（SAF）`ACTION_CREATE_DOCUMENT` 弹出系统文件选择器，用户自行选择保存位置，**无需申请传统外部存储读写权限**即可落盘 `.json` 与 `.ics` 文件。
+- **二、修复同学版 `1.4.0-cn` 的 3 处实测缺陷**：
+  1. **修复飞行模式 / 宿舍断网被误踢到离线页**：`1.4.0-cn` 沿用了旧在线壳的断网拦截逻辑，即使应用已内置离线 SPA，开启飞行模式或宿舍断网时仍会被误判为断网并跳转到静态离线页。`v1.5.0` 修正后，本地 `appassets.androidplatform.net` 始终直接进入完整应用，仅在真正加载失败时才回退暖色 `4-4-7` 慢呼吸兜底页。
+  2. **修复小米睡眠日期归属错位与 Wave 7 导出缺失**：`1.4.0-cn` 拉取小米云端睡眠时未对齐上海时间（`Asia/Shanghai`）**凌晨 `05:00` 睡眠周期**（导致 `00:00 - 04:59` 入睡错位到次日），且缺失 Wave 7 的 `wanan-stage2-anon-v1` 匿名科研导出与 `.json` 原生保存通路。`v1.5.0` 统一对齐 `05:00` 切日规则，并在离线引擎中补全零隐私白名单导出与 `ACTION_CREATE_DOCUMENT` 原生 `.json` 保存。
+  3. **补齐 Wave 5-6 原生交互并清零 `U+00B7`**：`1.4.0-cn` 缺失了 Wave 5-6 `WananNativeBridge` 的零权限原生触感震动（`performHapticFeedback`）、昼夜模式状态栏/导航栏背景与图标亮暗同步、`__wananHandleBack()` 智能侧滑返回与 `1.8s` 双击防误触退出，且残留 **1 处 `U+00B7`** 中点字符。`v1.5.0` 完整恢复上述原生手感并清零 `U+00B7`。
+- **三、CI 统一自动化打包（`.github/workflows/build-android-apk.yml`）**：
+  - 每次推送到 `main` 分支（或手动 `workflow_dispatch`）时，GitHub Actions 自动先编译最新 React / Wave 7 前端离线包并注入 `android-app` 静态资源，再执行 Android Release 构建、`zipalign` 对齐、签名（支持 `ANDROID_KEYSTORE_*` 固定签名或 `ephemeral-trial` 临时试用签名）、`apksigner` 校验与 `SHA-256` 计算，自动发布签名产物 **`wanan-xiaoji.apk`**（**`v1.5.0`**, **`versionCode 105`**, 包名保持 **`com.sjtu.wananxiaoji`**）至 `android-latest` Release。
+  - *包体说明*：因内置完整离线 SPA 与本地 API 引擎，APK 体积高于早期纯在线 WebView 壳（约 25-29 KB），实际字节数与 `SHA-256` 校验值以每次 `android-latest` Release 页面自动输出为准。
+- **四、配套文档与当前验证状态**：
+  - 同步升级 [ANDROID_TRIAL_GUIDE.md](./ANDROID_TRIAL_GUIDE.md)（`v1.5.0` 安装、离线说明、坚果云备份与换机、小米 15 分钟自动同步、硬件加密隐私说明、原生文件保存器导出）、[23-campus-7day-trial-protocol.md](./23-campus-7day-trial-protocol.md)、[TEAM_PROGRESS_OVERVIEW.md](./TEAM_PROGRESS_OVERVIEW.md)、[evolution-log.md](./evolution-log.md) 与根目录 `README.md`。
+  - *状态说明*：Wave 8 当前由 Web 离线引擎、Android 原生与文档三路并行推进，代码回归、APK 实编译签名与独立盲审将在合流后统一完成；`git push` 保持本地待批状态。
 
 ---
 
@@ -223,4 +245,4 @@
 | **12** | `v3.0.0` | `/api/sleep-app/android-apk` `302` 直链 / `?meta=1` 元数据与 `settings.reasonPresets` 禁词拦截 |
 | **13** | `v3.1.0` | 触感微交互钩子、常驻三段胶囊底栏、`tactile.css` 编译规则与全路由零 `U+00B7` |
 | **14** | `v3.2.0` | `05:00` 睡眠切日全链路统一：过零点状态持久化、`01:30` 记经验日期归属与 `park_ddl` 次日晨起提醒 |
-| **15** | `v3.2.0` | Stage 1 Contextual Bandit 同晚确定性复用、`silent_backoff` 推送拦截、无手环跨夜体感结算与零 PII `research-export` 导出 |
+| **15** | `v3.2.0` | Stage 1 Contextual Bandit 同晚确定性复用、`silent_backoff` 推送拦截、延迟奖励结算与零 PII `research-export` 导出 |
