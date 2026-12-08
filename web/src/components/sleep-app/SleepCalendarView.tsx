@@ -7,6 +7,7 @@ import {
   buildCalendarCellStatus,
   formatWearableLabel,
 } from "@/lib/sleep-app/copy-engine";
+import { triggerTactileFeedback } from "@/lib/sleep-app/haptics";
 import {
   computePersonalBodyFeelProof,
   getMorningEnergyLabel,
@@ -24,8 +25,10 @@ const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
 export function SleepCalendarView({ theme, calendarDays }: SleepCalendarViewProps) {
   const latestDate =
     calendarDays[calendarDays.length - 1]?.date || getShanghaiDateStr(new Date());
-  const [cursorYm, setCursorYm] = useState(latestDate.slice(0, 7));
+  const latestYm = latestDate.slice(0, 7);
+  const [cursorYm, setCursorYm] = useState(latestYm);
   const [selectedDate, setSelectedDate] = useState(latestDate);
+  const isViewingLatestMonth = cursorYm === latestYm;
 
   const isNight = theme === "night";
   const cardBase = isNight
@@ -84,10 +87,17 @@ export function SleepCalendarView({ theme, calendarDays }: SleepCalendarViewProp
   }, [calendarDays, cursorYm]);
 
   const shiftMonth = (delta: number) => {
+    triggerTactileFeedback("light");
     const dt = new Date(year, month - 1 + delta, 1);
     const nextY = dt.getFullYear();
     const nextM = String(dt.getMonth() + 1).padStart(2, "0");
     setCursorYm(`${nextY}-${nextM}`);
+  };
+
+  const handleJumpToRecent = () => {
+    triggerTactileFeedback("light");
+    setCursorYm(latestYm);
+    setSelectedDate(latestDate);
   };
 
   const selectedRecord = recordMap.get(selectedDate) ?? null;
@@ -104,12 +114,26 @@ export function SleepCalendarView({ theme, calendarDays }: SleepCalendarViewProp
             <h2 className="text-base font-semibold">睡眠习惯日历</h2>
             <p className={`text-xs ${mutedText}`}>早睡标绿，前移或收尾标暖，每晚尝试都算数</p>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {!isViewingLatestMonth && (
+              <button
+                type="button"
+                onClick={handleJumpToRecent}
+                data-testid="calendar-back-recent-btn"
+                className={`sleep-press rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                  isNight
+                    ? "border-[#365C43] bg-[#182B20] text-[#B7E6C7] hover:bg-[#1F3829]"
+                    : "border-[#C6DACB] bg-[#EEF6F0] text-[#265035] hover:bg-[#E2EFE6]"
+                }`}
+              >
+                回到近期
+              </button>
+            )}
             <button
               type="button"
               onClick={() => shiftMonth(-1)}
               aria-label="上个月"
-              className={`rounded-lg border p-1.5 ${
+              className={`sleep-press rounded-lg border p-1.5 ${
                 isNight ? "border-[#2E323C] hover:bg-[#242830]" : "border-[#E5E1D8] hover:bg-[#F5F2EA]"
               }`}
             >
@@ -122,7 +146,7 @@ export function SleepCalendarView({ theme, calendarDays }: SleepCalendarViewProp
               type="button"
               onClick={() => shiftMonth(1)}
               aria-label="下个月"
-              className={`rounded-lg border p-1.5 ${
+              className={`sleep-press rounded-lg border p-1.5 ${
                 isNight ? "border-[#2E323C] hover:bg-[#242830]" : "border-[#E5E1D8] hover:bg-[#F5F2EA]"
               }`}
             >
@@ -197,9 +221,14 @@ export function SleepCalendarView({ theme, calendarDays }: SleepCalendarViewProp
               <button
                 key={cell.key}
                 type="button"
-                onClick={() => setSelectedDate(cell.dateStr)}
+                onClick={() => {
+                  if (cell.dateStr !== selectedDate) {
+                    triggerTactileFeedback("light");
+                  }
+                  setSelectedDate(cell.dateStr);
+                }}
                 data-testid={`calendar-cell-${cell.dateStr}`}
-                className={`flex h-14 flex-col justify-between rounded-lg border p-1 text-left transition ${cellStyle} ${
+                className={`sleep-press flex h-14 flex-col justify-between rounded-lg border p-1 text-left ${cellStyle} ${
                   isSelected
                     ? isNight
                       ? "ring-2 ring-current ring-offset-1 ring-offset-[#1B1E24]"
@@ -230,52 +259,54 @@ export function SleepCalendarView({ theme, calendarDays }: SleepCalendarViewProp
       </section>
 
       <section className={`min-w-0 rounded-2xl border p-4 ${cardBase}`} data-testid="calendar-day-detail">
-        {selectedRecord ? (
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold">{selectedRecord.date} 当晚记录</h3>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                  selectedRecord.isEarlySleep
-                    ? isNight
-                      ? "bg-[#1A3528] text-[#BBF7D0]"
-                      : "bg-[#DCFCE7] text-[#166534]"
-                    : selectedRecord.isGentleShiftWin || selectedRecord.actionCompleted
+        <div key={selectedDate} className="sleep-detail-fade">
+          {selectedRecord ? (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">{selectedRecord.date} 当晚记录</h3>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                    selectedRecord.isEarlySleep
                       ? isNight
-                        ? "bg-[#2A2418] text-[#F5E1BE]"
-                        : "bg-[#FEF7E6] text-[#5B451D]"
-                      : isNight
-                        ? "bg-[#26221E] text-[#E6D7C3]"
-                        : "bg-[#F5EFE6] text-[#5C4B3B]"
-                }`}
-              >
-                {selectedRecord.isEarlySleep
-                  ? "早睡"
-                  : selectedRecord.isGentleShiftWin
-                    ? "顺势前移"
-                    : selectedRecord.actionCompleted
-                      ? "已完成收尾"
-                      : "积累经验"}{" "}
-                - 入睡 {selectedRecord.bedtime}
-              </span>
+                        ? "bg-[#1A3528] text-[#BBF7D0]"
+                        : "bg-[#DCFCE7] text-[#166534]"
+                      : selectedRecord.isGentleShiftWin || selectedRecord.actionCompleted
+                        ? isNight
+                          ? "bg-[#2A2418] text-[#F5E1BE]"
+                          : "bg-[#FEF7E6] text-[#5B451D]"
+                        : isNight
+                          ? "bg-[#26221E] text-[#E6D7C3]"
+                          : "bg-[#F5EFE6] text-[#5C4B3B]"
+                  }`}
+                >
+                  {selectedRecord.isEarlySleep
+                    ? "早睡"
+                    : selectedRecord.isGentleShiftWin
+                      ? "顺势前移"
+                      : selectedRecord.actionCompleted
+                        ? "已完成收尾"
+                        : "积累经验"}{" "}
+                  - 入睡 {selectedRecord.bedtime}
+                </span>
+              </div>
+              <p className="text-sm break-words">今夜小动作：{selectedRecord.actionLabel}</p>
+              <p className={`text-xs ${mutedText}`}>
+                状态反馈：
+                <span className="font-medium">
+                  {buildCalendarCellStatus(selectedRecord)}
+                </span>
+                {" | "}记录来源：{formatWearableLabel(selectedRecord.wearableSource)}
+                {selectedRecord.morningEnergy
+                  ? ` | 次日体感：${getMorningEnergyLabel(selectedRecord.morningEnergy)}`
+                  : ""}
+              </p>
             </div>
-            <p className="text-sm break-words">今夜小动作：{selectedRecord.actionLabel}</p>
+          ) : (
             <p className={`text-xs ${mutedText}`}>
-              状态反馈：
-              <span className="font-medium">
-                {buildCalendarCellStatus(selectedRecord)}
-              </span>
-              {" | "}记录来源：{formatWearableLabel(selectedRecord.wearableSource)}
-              {selectedRecord.morningEnergy
-                ? ` | 次日体感：${getMorningEnergyLabel(selectedRecord.morningEnergy)}`
-                : ""}
+              {selectedDate} 暂无睡前记录。点击有颜色的日期格子可查看那天做出的努力与结果。
             </p>
-          </div>
-        ) : (
-          <p className={`text-xs ${mutedText}`}>
-            {selectedDate} 暂无睡前记录。点击有颜色的日期格子可查看那天做出的努力与结果。
-          </p>
-        )}
+          )}
+        </div>
       </section>
 
       <section

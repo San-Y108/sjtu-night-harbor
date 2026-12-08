@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Bell, Calendar, Check, Coffee, Download, Gift, Moon, Watch, Wind, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Bell, Calendar, Check, Coffee, Download, Gift, Moon, Watch, Wind } from "lucide-react";
 import { formatPushChannelLabel } from "@/lib/sleep-app/copy-engine";
+import { triggerTactileFeedback } from "@/lib/sleep-app/haptics";
 import type {
   AppTheme,
   ExperienceBlockerId,
@@ -12,8 +13,24 @@ import type {
   TonightPlan,
   WearableSource,
 } from "@/lib/sleep-app/types";
+import { TactileSheetFrame } from "./TactileSheetFrame";
 
 const BREATH_TOTAL_SECONDS = 15;
+const BREATH_TOTAL_MS = BREATH_TOTAL_SECONDS * 1000;
+
+type BreathPhaseKey = "inhale" | "hold" | "exhale" | "done";
+
+function resolveBreathPhaseKey(elapsedMs: number): BreathPhaseKey {
+  if (elapsedMs >= BREATH_TOTAL_MS) return "done";
+  if (elapsedMs < 4000) return "inhale";
+  if (elapsedMs < 8000) return "hold";
+  return "exhale";
+}
+
+function easeInOutSine(t: number): number {
+  const clamped = Math.max(0, Math.min(1, t));
+  return 0.5 - 0.5 * Math.cos(Math.PI * clamped);
+}
 
 function computeRemainingSecondsFromIso(
   iso: string | null | undefined,
@@ -25,44 +42,66 @@ function computeRemainingSecondsFromIso(
   return Math.max(0, Math.ceil((targetMs - nowMs) / 1000));
 }
 
-function describeBreathPhase(elapsedSec: number): {
+function describeBreathPhase(elapsedMs: number): {
+  phaseKey: BreathPhaseKey;
   label: string;
-  scale: number;
-  durationMs: number;
+  coreScale: number;
+  outerScale: number;
+  outerOpacity: number;
+  progressPct: number;
   holdGlow: boolean;
   done: boolean;
 } {
-  if (elapsedSec >= BREATH_TOTAL_SECONDS) {
+  const clamped = Math.max(0, Math.min(BREATH_TOTAL_MS, elapsedMs));
+  const progressPct = (clamped / BREATH_TOTAL_MS) * 100;
+
+  if (clamped >= BREATH_TOTAL_MS) {
     return {
+      phaseKey: "done",
       label: "好了，一轮 4-4-7 慢呼吸完成",
-      scale: 1,
-      durationMs: 800,
+      coreScale: 1,
+      outerScale: 1.12,
+      outerOpacity: 0.55,
+      progressPct: 100,
       holdGlow: false,
       done: true,
     };
   }
-  if (elapsedSec < 4) {
+  if (clamped < 4000) {
+    const e = easeInOutSine(clamped / 4000);
     return {
+      phaseKey: "inhale",
       label: "轻吸气 4 秒",
-      scale: 1.15,
-      durationMs: 4000,
+      coreScale: 0.86 + 0.3 * e,
+      outerScale: 0.94 + 0.42 * e,
+      outerOpacity: 0.28 + 0.44 * e,
+      progressPct,
       holdGlow: false,
       done: false,
     };
   }
-  if (elapsedSec < 8) {
+  if (clamped < 8000) {
+    const t = (clamped - 4000) / 4000;
+    const ripple = Math.sin(Math.PI * t * 2) * 0.04;
     return {
+      phaseKey: "hold",
       label: "轻缓停 4 秒",
-      scale: 1.15,
-      durationMs: 600,
+      coreScale: 1.16,
+      outerScale: 1.36 + ripple,
+      outerOpacity: 0.72 + Math.sin(Math.PI * t * 2) * 0.14,
+      progressPct,
       holdGlow: true,
       done: false,
     };
   }
+  const e = easeInOutSine((clamped - 8000) / 7000);
   return {
+    phaseKey: "exhale",
     label: "慢呼气 7 秒",
-    scale: 0.84,
-    durationMs: 7000,
+    coreScale: 1.16 - 0.32 * e,
+    outerScale: 1.36 - 0.44 * e,
+    outerOpacity: 0.72 - 0.44 * e,
+    progressPct,
     holdGlow: false,
     done: false,
   };
@@ -129,9 +168,10 @@ export function NotificationFlowDrawer({
     basePlanUpdatedAt: string;
   } | null>(null);
   const [breathingOpen, setBreathingOpen] = useState(false);
-  const [breathElapsedSec, setBreathElapsedSec] = useState(0);
-  const [breathAnimReady, setBreathAnimReady] = useState(false);
+  const [breathElapsedMs, setBreathElapsedMs] = useState(0);
+  const [breathRunId, setBreathRunId] = useState(0);
   const [busy, setBusy] = useState(false);
+  const lastBreathPhaseRef = useRef<BreathPhaseKey | null>(null);
 
   const snoozeSecondsLeft = (() => {
     if (tonightPlan.completed) return null;
@@ -186,28 +226,58 @@ export function NotificationFlowDrawer({
 
   useEffect(() => {
     if (!breathingOpen) return;
-    const kick = window.setTimeout(() => setBreathAnimReady(true), 40);
+    const startedAt = Date.now();
+    lastBreathPhaseRef.current = "inhale";
     const timer = window.setInterval(() => {
-      setBreathElapsedSec((prev) =>
-        prev < BREATH_TOTAL_SECONDS ? prev + 1 : BREATH_TOTAL_SECONDS,
-      );
-    }, 1000);
+      const nextMs = Math.min(BREATH_TOTAL_MS, Date.now() - startedAt);
+      setBreathElapsedMs(nextMs);
+
+      const nextPhase = resolveBreathPhaseKey(nextMs);
+      if (nextPhase !== lastBreathPhaseRef.current) {
+        lastBreathPhaseRef.current = nextPhase;
+        if (nextPhase === "hold") {
+          triggerTactileFeedback("light");
+        } else if (nextPhase === "exhale") {
+          triggerTactileFeedback("soft");
+        } else if (nextPhase === "done") {
+          triggerTactileFeedback("success");
+        }
+      }
+
+      if (nextMs >= BREATH_TOTAL_MS) {
+        window.clearInterval(timer);
+      }
+    }, 100);
     return () => {
-      window.clearTimeout(kick);
       window.clearInterval(timer);
     };
-  }, [breathingOpen]);
+  }, [breathingOpen, breathRunId]);
 
   if (!open) return null;
 
   const isNight = theme === "night";
-  const panelStyle = isNight
-    ? "border-[#2B303A] bg-[#181B21] text-[#EFECE6]"
-    : "border-[#E5E1D8] bg-white text-[#1C1B18]";
   const subCard = isNight
     ? "border-[#2D323C] bg-[#13161B] text-[#DFDCD4]"
     : "border-[#EAE6DD] bg-[#FAF9F5] text-[#2B2924]";
   const mutedText = isNight ? "text-[#9D9890]" : "text-[#6E6A63]";
+
+  const handleCompleteAction = async () => {
+    triggerTactileFeedback("success");
+    setBusy(true);
+    setShowBlockerChips(false);
+    try {
+      const res = await onCompleteWinddown({ action: "complete" });
+      setSuppressedUntil({
+        snoozedUntil: tonightPlan.snoozedUntil,
+        leisureAllowanceUntil: tonightPlan.leisureAllowanceUntil,
+      });
+      setOptimisticUntil(null);
+      setNowMs(Date.now());
+      setStatusNotice(res.message || "今晚收尾已完成");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const reasonOptions = notifications.morningPlanPrompt.reasons;
   const activeReason =
@@ -245,55 +315,52 @@ export function NotificationFlowDrawer({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-3 sm:items-center"
-      role="dialog"
-      aria-modal="true"
-      data-testid="notification-flow-drawer"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <TactileSheetFrame
+      open={open}
+      theme={theme}
+      onClose={onClose}
+      testId="notification-flow-drawer"
+      ariaLabelledBy="notification-flow-drawer-title"
+      closeLabel="关闭"
+      header={
+        <div>
+          <h3 id="notification-flow-drawer-title" className="text-base font-semibold">
+            每日 4 次消息陪伴流程
+          </h3>
+          <p className={`text-xs ${mutedText}`}>按一天时间顺序体验手环感知与睡前收尾弹窗</p>
+        </div>
+      }
     >
-      <div className={`max-h-[90dvh] w-full max-w-[420px] overflow-x-clip overflow-y-auto rounded-2xl border p-4 shadow-xl ${panelStyle}`}>
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-base font-semibold">每日 4 次消息陪伴流程</h3>
-            <p className={`text-xs ${mutedText}`}>按一天时间顺序体验手环感知与睡前收尾弹窗</p>
-          </div>
-          <button type="button" onClick={onClose} aria-label="关闭" className="p-1 opacity-70">
-            <X className="h-4 w-4" />
+      <div className="mt-1 grid grid-cols-4 gap-1.5 text-[11px]">
+        {[
+          { id: 1 as const, label: "1. 晨起夸奖" },
+          { id: 2 as const, label: "2. 晨起设动作" },
+          { id: 3 as const, label: "3. DDL 提醒" },
+          { id: 4 as const, label: "4. 睡前陪伴" },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => {
+              triggerTactileFeedback("light");
+              setStage(tab.id);
+              setStatusNotice(null);
+            }}
+            data-testid={`flow-stage-btn-${tab.id}`}
+            className={`sleep-press rounded-xl border px-1.5 py-2 font-medium ${
+              stage === tab.id
+                ? isNight
+                  ? "border-[#5D8A6B] bg-[#1A3528] text-[#C4F0D2]"
+                  : "border-[#4B7958] bg-[#E8F4EB] text-[#1C472A]"
+                : isNight
+                  ? "border-[#2D323C] bg-[#14171C] text-[#BDB8AF]"
+                  : "border-[#E5E1D8] bg-[#FAF9F5] text-[#5B554C]"
+            }`}
+          >
+            {tab.label}
           </button>
-        </div>
-
-        <div className="mt-3 grid grid-cols-4 gap-1.5 text-[11px]">
-          {[
-            { id: 1 as const, label: "1. 晨起夸奖" },
-            { id: 2 as const, label: "2. 晨起设动作" },
-            { id: 3 as const, label: "3. DDL 提醒" },
-            { id: 4 as const, label: "4. 睡前陪伴" },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => {
-                setStage(tab.id);
-                setStatusNotice(null);
-              }}
-              data-testid={`flow-stage-btn-${tab.id}`}
-              className={`rounded-xl border px-1.5 py-2 font-medium transition ${
-                stage === tab.id
-                  ? isNight
-                    ? "border-[#5D8A6B] bg-[#1A3528] text-[#C4F0D2]"
-                    : "border-[#4B7958] bg-[#E8F4EB] text-[#1C472A]"
-                  : isNight
-                    ? "border-[#2D323C] bg-[#14171C] text-[#BDB8AF]"
-                    : "border-[#E5E1D8] bg-[#FAF9F5] text-[#5B554C]"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        ))}
+      </div>
 
         {/* Stage 1: Morning Wakeup & Emotional Support */}
         {stage === 1 && (
@@ -319,6 +386,7 @@ export function NotificationFlowDrawer({
                   type="button"
                   disabled={busy}
                   onClick={async () => {
+                    triggerTactileFeedback("light");
                     setBusy(true);
                     try {
                       await onSimulateWake({
@@ -331,7 +399,7 @@ export function NotificationFlowDrawer({
                     }
                   }}
                   data-testid="sim-wake-good-btn"
-                  className={`rounded-xl border px-3 py-2 text-left transition ${subCard}`}
+                  className={`sleep-press rounded-xl border px-3 py-2 text-left ${subCard}`}
                 >
                   Apple Watch - 睡得很好
                 </button>
@@ -339,6 +407,7 @@ export function NotificationFlowDrawer({
                   type="button"
                   disabled={busy}
                   onClick={async () => {
+                    triggerTactileFeedback("light");
                     setBusy(true);
                     try {
                       await onSimulateWake({
@@ -351,7 +420,7 @@ export function NotificationFlowDrawer({
                     }
                   }}
                   data-testid="sim-wake-effort-btn"
-                  className={`rounded-xl border px-3 py-2 text-left transition ${subCard}`}
+                  className={`sleep-press rounded-xl border px-3 py-2 text-left ${subCard}`}
                 >
                   小米手环 - 没睡沉但收尾了
                 </button>
@@ -359,6 +428,7 @@ export function NotificationFlowDrawer({
                   type="button"
                   disabled={busy}
                   onClick={async () => {
+                    triggerTactileFeedback("light");
                     setBusy(true);
                     try {
                       await onSimulateWake({
@@ -371,7 +441,7 @@ export function NotificationFlowDrawer({
                     }
                   }}
                   data-testid="sim-wake-experience-btn"
-                  className={`rounded-xl border px-3 py-2 text-left transition ${subCard}`}
+                  className={`sleep-press rounded-xl border px-3 py-2 text-left ${subCard}`}
                 >
                   华为手环 - 偏晚入睡记下经验
                 </button>
@@ -380,14 +450,15 @@ export function NotificationFlowDrawer({
 
             <button
               type="button"
-              onClick={() =>
-                triggerExternalPush(
+              onClick={() => {
+                triggerTactileFeedback("light");
+                void triggerExternalPush(
                   "morning_wake",
                   notifications.morningWake.title,
                   notifications.morningWake.body,
-                )
-              }
-              className={`inline-flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium ${subCard}`}
+                );
+              }}
+              className={`sleep-press inline-flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium ${subCard}`}
             >
               <Bell className="h-3.5 w-3.5" />
               <span>发送一条测试晨起通知到当前设备</span>
@@ -410,8 +481,11 @@ export function NotificationFlowDrawer({
                 <button
                   key={r.id}
                   type="button"
-                  onClick={() => setSelectedReasonId(r.id)}
-                  className={`rounded-xl border px-2.5 py-1.5 text-xs transition ${
+                  onClick={() => {
+                    triggerTactileFeedback("light");
+                    setSelectedReasonId(r.id);
+                  }}
+                  className={`sleep-press rounded-xl border px-2.5 py-1.5 text-xs ${
                     activeReason?.id === r.id
                       ? isNight
                         ? "border-[#5D8A6B] bg-[#1A3528] text-[#C4F0D2]"
@@ -436,10 +510,12 @@ export function NotificationFlowDrawer({
                       await onSelectTonightPlan(activeReason.id, act.id);
                       setStatusNotice(`已选好今晚小动作：${act.label}`);
                     }}
-                    className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-xs ${subCard}`}
+                    className={`sleep-press-subtle flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-xs ${subCard}`}
                   >
                     <span className="min-w-0 break-words">{act.label}</span>
-                    {isChosen && <Check className="h-3.5 w-3.5 text-[#4E7A5B]" />}
+                    {isChosen && (
+                      <Check className="sleep-check-pop h-3.5 w-3.5 shrink-0 text-[#4E7A5B]" />
+                    )}
                   </button>
                 );
               })}
@@ -466,7 +542,7 @@ export function NotificationFlowDrawer({
                   await onScheduleDdlToday(notifications.ddlNudge.ddlId!);
                   setStatusNotice("已帮你把这项 DDL 标记为「今天先做」");
                 }}
-                className={`w-full rounded-xl px-4 py-2.5 text-xs font-medium text-white ${
+                className={`sleep-press w-full rounded-xl px-4 py-2.5 text-xs font-medium text-white ${
                   isNight ? "bg-[#3C6E4D]" : "bg-[#2F5E40]"
                 }`}
               >
@@ -478,8 +554,11 @@ export function NotificationFlowDrawer({
 
         {/* Stage 4: Cross-Platform Bedtime Companion */}
         {stage === 4 && (() => {
-          const breathPhase = describeBreathPhase(breathElapsedSec);
-          const breathRemain = Math.max(0, BREATH_TOTAL_SECONDS - breathElapsedSec);
+          const breathPhase = describeBreathPhase(breathElapsedMs);
+          const breathRemain = Math.max(
+            0,
+            Math.ceil((BREATH_TOTAL_MS - breathElapsedMs) / 1000),
+          );
           const adaptive = notifications.adaptiveWindow;
           return (
           <div className="mt-4 space-y-3" data-testid="flow-stage-4">
@@ -547,16 +626,19 @@ export function NotificationFlowDrawer({
                 aria-expanded={breathingOpen}
                 onClick={() => {
                   if (breathingOpen) {
+                    triggerTactileFeedback("soft");
+                    lastBreathPhaseRef.current = null;
                     setBreathingOpen(false);
-                    setBreathAnimReady(false);
-                    setBreathElapsedSec(0);
+                    setBreathElapsedMs(0);
                   } else {
-                    setBreathElapsedSec(0);
-                    setBreathAnimReady(false);
+                    triggerTactileFeedback("soft");
+                    lastBreathPhaseRef.current = "inhale";
+                    setBreathElapsedMs(0);
+                    setBreathRunId((id) => id + 1);
                     setBreathingOpen(true);
                   }
                 }}
-                className="flex min-h-[48px] w-full items-center justify-between gap-2.5 px-3.5 py-2.5 text-left"
+                className="sleep-press-subtle flex min-h-[48px] w-full items-center justify-between gap-2.5 px-3.5 py-2.5 text-left"
               >
                 <span className="flex min-w-0 flex-1 items-start gap-2.5">
                   <span
@@ -591,53 +673,151 @@ export function NotificationFlowDrawer({
               {breathingOpen && (
                 <div
                   data-testid="breathing-ramp-panel"
-                  className={`flex flex-col items-center border-t px-3 py-4 text-center ${
+                  className={`sleep-detail-fade flex flex-col items-center border-t px-3 py-4 text-center ${
                     isNight ? "border-[#382E1E]" : "border-[#EDE0C8]"
                   }`}
                 >
-                  <div className="flex h-32 w-full items-center justify-center">
+                  {/* Dual concentric smooth breathing aura rings */}
+                  <div className="relative flex h-36 w-full items-center justify-center">
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        transform: `scale(${breathPhase.outerScale.toFixed(4)})`,
+                        opacity: breathPhase.outerOpacity,
+                        transition: "transform 110ms linear, opacity 110ms linear",
+                      }}
+                      className={`pointer-events-none absolute h-24 w-24 rounded-full border ${
+                        isNight
+                          ? "border-[#D4A76A]/45 bg-[#D4A76A]/12"
+                          : "border-[#D49B54]/45 bg-[#F8DFB4]/45"
+                      }`}
+                    />
                     <div
                       style={{
-                        transform: `scale(${breathAnimReady ? breathPhase.scale : 0.88})`,
-                        transitionProperty: "transform, opacity, box-shadow",
-                        transitionDuration: `${breathPhase.durationMs}ms`,
-                        transitionTimingFunction: "ease-in-out",
+                        transform: `scale(${breathPhase.coreScale.toFixed(4)})`,
+                        transition: "transform 110ms linear, box-shadow 240ms ease-out",
                       }}
-                      className={`flex h-24 w-24 flex-col items-center justify-center rounded-full border px-2 shadow-inner ${
+                      className={`relative flex h-24 w-24 flex-col items-center justify-center rounded-full border px-2 shadow-inner ${
                         isNight
-                          ? "border-[#D4A76A]/60 bg-[#D4A76A]/20 text-[#F8E7C8] shadow-[#D4A76A]/20"
-                          : "border-[#D49B54]/60 bg-[#FDEFD6] text-[#5B401B] shadow-[#E9C58D]/40"
+                          ? "border-[#D4A76A]/65 bg-[#D4A76A]/22 text-[#F8E7C8] shadow-[#D4A76A]/20"
+                          : "border-[#D49B54]/65 bg-[#FDEFD6] text-[#5B401B] shadow-[#E9C58D]/40"
                       } ${
                         breathPhase.holdGlow
                           ? isNight
-                            ? "ring-4 ring-[#D4A76A]/35 shadow-[0_0_24px_rgba(212,167,106,0.38)]"
-                            : "ring-4 ring-[#D49B54]/35 shadow-[0_0_24px_rgba(212,155,84,0.34)]"
+                            ? "ring-4 ring-[#D4A76A]/35 shadow-[0_0_24px_rgba(212,167,106,0.4)]"
+                            : "ring-4 ring-[#D49B54]/35 shadow-[0_0_24px_rgba(212,155,84,0.36)]"
                           : ""
                       }`}
                     >
                       <span className="text-[11px] font-semibold leading-tight break-words">
                         {breathPhase.label}
                       </span>
-                      <span className="mt-0.5 text-[11px] opacity-80">
+                      <span className="mt-0.5 text-[11px] tabular-nums opacity-85">
                         {breathPhase.done ? "15s" : `${breathRemain}s`}
                       </span>
                     </div>
                   </div>
 
-                  <p className={`mt-1 text-xs leading-relaxed break-words ${mutedText}`}>
+                  {/* Continuous smooth progress bar with 4-4-7 phase dividers */}
+                  <div className="mt-1 w-full max-w-[260px] space-y-1">
+                    <div
+                      className={`relative h-1.5 w-full overflow-hidden rounded-full ${
+                        isNight ? "bg-[#31281B]" : "bg-[#EEDFC2]"
+                      }`}
+                    >
+                      <div
+                        className={`h-full rounded-full ${
+                          breathPhase.done
+                            ? isNight
+                              ? "bg-[#6FA480]"
+                              : "bg-[#2F5E40]"
+                            : isNight
+                              ? "bg-[#D4A76A]"
+                              : "bg-[#C7893B]"
+                        }`}
+                        style={{
+                          width: `${breathPhase.progressPct.toFixed(2)}%`,
+                          transition: "width 100ms linear, background-color 220ms ease",
+                        }}
+                      />
+                      <span
+                        aria-hidden="true"
+                        style={{ left: "26.67%" }}
+                        className={`absolute top-0 bottom-0 w-px ${
+                          isNight ? "bg-[#1D1812]/80" : "bg-[#FDF8EE]/90"
+                        }`}
+                      />
+                      <span
+                        aria-hidden="true"
+                        style={{ left: "53.33%" }}
+                        className={`absolute top-0 bottom-0 w-px ${
+                          isNight ? "bg-[#1D1812]/80" : "bg-[#FDF8EE]/90"
+                        }`}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span
+                        className={
+                          breathPhase.phaseKey === "inhale"
+                            ? "font-semibold opacity-100"
+                            : "opacity-55"
+                        }
+                      >
+                        吸 4s
+                      </span>
+                      <span
+                        className={
+                          breathPhase.phaseKey === "hold"
+                            ? "font-semibold opacity-100"
+                            : "opacity-55"
+                        }
+                      >
+                        停 4s
+                      </span>
+                      <span
+                        className={
+                          breathPhase.phaseKey === "exhale"
+                            ? "font-semibold opacity-100"
+                            : "opacity-55"
+                        }
+                      >
+                        呼 7s
+                      </span>
+                    </div>
+                  </div>
+
+                  <p className={`mt-2 text-xs leading-relaxed break-words ${mutedText}`}>
                     随时可停；做完这 15 秒 4-4-7 慢呼吸，现在去睡还是再留会儿都由你决定
                   </p>
+
+                  {breathPhase.done && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleCompleteAction}
+                      data-testid="breath-finish-complete-btn"
+                      className={`sleep-press sleep-detail-fade mt-3 inline-flex min-h-[40px] w-full max-w-[260px] items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium text-white ${
+                        isNight
+                          ? "bg-[#3C6E4D] hover:bg-[#477F5A]"
+                          : "bg-[#2F5E40] hover:bg-[#274F36]"
+                      }`}
+                    >
+                      <Check className="sleep-check-pop h-3.5 w-3.5 shrink-0" />
+                      <span>呼吸完了，顺手完成今晚收尾</span>
+                    </button>
+                  )}
 
                   <div className="mt-2.5 flex flex-wrap items-center justify-center gap-3 text-[11px]">
                     {breathPhase.done && (
                       <button
                         type="button"
                         onClick={() => {
-                          setBreathAnimReady(false);
-                          setBreathElapsedSec(0);
-                          window.setTimeout(() => setBreathAnimReady(true), 40);
+                          triggerTactileFeedback("soft");
+                          lastBreathPhaseRef.current = "inhale";
+                          setBreathElapsedMs(0);
+                          setBreathRunId((id) => id + 1);
                         }}
-                        className="underline underline-offset-2 opacity-85"
+                        className="sleep-press underline underline-offset-2 opacity-85"
                       >
                         再来 15 秒
                       </button>
@@ -645,11 +825,12 @@ export function NotificationFlowDrawer({
                     <button
                       type="button"
                       onClick={() => {
+                        triggerTactileFeedback("soft");
+                        lastBreathPhaseRef.current = null;
                         setBreathingOpen(false);
-                        setBreathAnimReady(false);
-                        setBreathElapsedSec(0);
+                        setBreathElapsedMs(0);
                       }}
-                      className="underline underline-offset-2 opacity-75"
+                      className="sleep-press underline underline-offset-2 opacity-75"
                     >
                       跳过，由我自己决定
                     </button>
@@ -690,24 +871,9 @@ export function NotificationFlowDrawer({
               <button
                 type="button"
                 disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  setShowBlockerChips(false);
-                  try {
-                    const res = await onCompleteWinddown({ action: "complete" });
-                    setSuppressedUntil({
-                      snoozedUntil: tonightPlan.snoozedUntil,
-                      leisureAllowanceUntil: tonightPlan.leisureAllowanceUntil,
-                    });
-                    setOptimisticUntil(null);
-                    setNowMs(Date.now());
-                    setStatusNotice(res.message || "今晚收尾已完成");
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
+                onClick={handleCompleteAction}
                 data-testid="complete-winddown-yes-btn"
-                className={`min-h-[44px] w-full rounded-xl px-3 py-2.5 text-sm font-medium text-white transition ${
+                className={`sleep-press min-h-[44px] w-full rounded-xl px-3 py-2.5 text-sm font-medium text-white ${
                   isNight ? "bg-[#3C6E4D] hover:bg-[#477F5A]" : "bg-[#2F5E40] hover:bg-[#274F36]"
                 }`}
               >
@@ -718,6 +884,7 @@ export function NotificationFlowDrawer({
                 type="button"
                 disabled={busy}
                 onClick={async () => {
+                  triggerTactileFeedback("light");
                   setBusy(true);
                   setShowBlockerChips(false);
                   try {
@@ -743,7 +910,7 @@ export function NotificationFlowDrawer({
                   }
                 }}
                 data-testid="guilt-free-20m-btn"
-                className={`inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                className={`sleep-press inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium ${
                   isNight
                     ? "border-[#4A3D28] bg-[#241E15] text-[#F5E1BE] hover:bg-[#2D261A]"
                     : "border-[#E9D9B8] bg-[#FDF7E8] text-[#5B451D] hover:bg-[#F9EFD6]"
@@ -758,6 +925,7 @@ export function NotificationFlowDrawer({
                   type="button"
                   disabled={busy}
                   onClick={async () => {
+                    triggerTactileFeedback("light");
                     setBusy(true);
                     setShowBlockerChips(false);
                     try {
@@ -777,7 +945,7 @@ export function NotificationFlowDrawer({
                     }
                   }}
                   data-testid="snooze-winddown-btn"
-                  className={`min-h-[42px] rounded-xl border px-2.5 py-2 text-xs font-medium ${subCard}`}
+                  className={`sleep-press min-h-[42px] rounded-xl border px-2.5 py-2 text-xs font-medium ${subCard}`}
                 >
                   给我 10 分钟
                 </button>
@@ -786,6 +954,7 @@ export function NotificationFlowDrawer({
                   type="button"
                   disabled={busy}
                   onClick={async () => {
+                    triggerTactileFeedback("soft");
                     setBusy(true);
                     try {
                       const res = await onCompleteWinddown({ action: "experience" });
@@ -802,7 +971,7 @@ export function NotificationFlowDrawer({
                     }
                   }}
                   data-testid="complete-winddown-exp-btn"
-                  className={`min-h-[42px] rounded-xl border px-2.5 py-2 text-xs font-medium ${subCard}`}
+                  className={`sleep-press min-h-[42px] rounded-xl border px-2.5 py-2 text-xs font-medium ${subCard}`}
                 >
                   先积累经验
                 </button>
@@ -832,6 +1001,7 @@ export function NotificationFlowDrawer({
                       disabled={busy}
                       data-testid={`blocker-chip-${chip.id}`}
                       onClick={async () => {
+                        triggerTactileFeedback("light");
                         setBusy(true);
                         try {
                           const res = await onCompleteWinddown({
@@ -844,7 +1014,7 @@ export function NotificationFlowDrawer({
                           setBusy(false);
                         }
                       }}
-                      className={`rounded-full border px-2.5 py-1 text-xs transition ${
+                      className={`sleep-press rounded-full border px-2.5 py-1 text-xs ${
                         isNight
                           ? "border-[#3E4554] bg-[#1B1E24] hover:border-[#6FA480]"
                           : "border-[#DDD7CB] bg-white hover:border-[#4B7958]"
@@ -860,14 +1030,15 @@ export function NotificationFlowDrawer({
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
               <button
                 type="button"
-                onClick={() =>
-                  triggerExternalPush(
+                onClick={() => {
+                  triggerTactileFeedback("light");
+                  void triggerExternalPush(
                     "bedtime",
                     notifications.bedtimeCompanion.title,
                     `${notifications.bedtimeCompanion.actionLabel} - ${notifications.bedtimeCompanion.wishLine}`,
-                  )
-                }
-                className="inline-flex items-center gap-1 underline underline-offset-2 opacity-80"
+                  );
+                }}
+                className="sleep-press-subtle inline-flex items-center gap-1 underline underline-offset-2 opacity-80"
               >
                 <Bell className="h-3.5 w-3.5" />
                 <span>推送到手机/电脑/平板</span>
@@ -876,7 +1047,8 @@ export function NotificationFlowDrawer({
               <a
                 href="/api/sleep-app/push/alarm.ics"
                 download="sleep-bedtime-reminder.ics"
-                className="inline-flex items-center gap-1 underline underline-offset-2 opacity-80"
+                onClick={() => triggerTactileFeedback("light")}
+                className="sleep-press-subtle inline-flex items-center gap-1 underline underline-offset-2 opacity-80"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>导出跨设备每日闹钟 .ics</span>
@@ -889,7 +1061,7 @@ export function NotificationFlowDrawer({
         {statusNotice && (
           <div
             data-testid="flow-status-notice"
-            className={`mt-3 rounded-xl border px-3 py-2 text-xs ${
+            className={`sleep-detail-fade mt-3 rounded-xl border px-3 py-2 text-xs ${
               isNight
                 ? "border-[#29533E] bg-[#1A3528] text-[#BBF7D0]"
                 : "border-[#BBF7D0] bg-[#DCFCE7] text-[#14532D]"
@@ -898,7 +1070,6 @@ export function NotificationFlowDrawer({
             {statusNotice}
           </div>
         )}
-      </div>
-    </div>
+    </TactileSheetFrame>
   );
 }

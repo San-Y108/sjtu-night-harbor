@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, RotateCcw, Smartphone, X } from "lucide-react";
+import { Plus, RotateCcw, Smartphone } from "lucide-react";
+import { triggerTactileFeedback } from "@/lib/sleep-app/haptics";
 import type {
   AppTheme,
   NavScheme,
@@ -10,6 +11,7 @@ import type {
   SleepAppState,
   WearableSource,
 } from "@/lib/sleep-app/types";
+import { TactileSheetFrame } from "./TactileSheetFrame";
 
 interface SettingsSheetProps {
   open: boolean;
@@ -60,9 +62,6 @@ export function SettingsSheet({
   if (!open) return null;
 
   const isNight = profile.theme === "night";
-  const panelStyle = isNight
-    ? "border-[#2B303A] bg-[#181B21] text-[#EFECE6]"
-    : "border-[#E5E1D8] bg-white text-[#1C1B18]";
   const subCard = isNight
     ? "border-[#2D323C] bg-[#13161B] text-[#DFDCD4]"
     : "border-[#EAE6DD] bg-[#FAF9F5] text-[#2B2924]";
@@ -72,6 +71,7 @@ export function SettingsSheet({
   const mutedText = isNight ? "text-[#9D9890]" : "text-[#6E6A63]";
 
   const handleSaveTimesAndPush = async () => {
+    triggerTactileFeedback("light");
     const res = await onSaveSettings({
       windDownTime,
       targetBedtime,
@@ -82,6 +82,7 @@ export function SettingsSheet({
       },
     });
     if (res.ok) {
+      triggerTactileFeedback("success");
       setSavedError(false);
       setSavedMsg("设置已保存");
     } else {
@@ -123,23 +124,20 @@ export function SettingsSheet({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-3 sm:items-center"
-      role="dialog"
-      aria-modal="true"
-      data-testid="settings-sheet"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <TactileSheetFrame
+      open={open}
+      theme={profile.theme}
+      onClose={onClose}
+      testId="settings-sheet"
+      ariaLabelledBy="settings-sheet-title"
+      closeLabel="关闭"
+      bodyClassName="mt-1 space-y-4"
+      header={
+        <h3 id="settings-sheet-title" className="text-base font-semibold">
+          偏好与预设小动作
+        </h3>
+      }
     >
-      <div className={`max-h-[90dvh] w-full max-w-[420px] space-y-4 overflow-x-clip overflow-y-auto rounded-2xl border p-4 shadow-xl ${panelStyle}`}>
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-semibold">偏好与预设小动作</h3>
-          <button type="button" onClick={onClose} aria-label="关闭" className="p-1 opacity-70">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
         {/* Navigation Scheme Comparison A vs B */}
         <section className={`space-y-2 rounded-2xl border p-3.5 ${subCard}`}>
           <p className="text-xs font-medium">页面切换方式（可随时切换对比体验）</p>
@@ -148,7 +146,7 @@ export function SettingsSheet({
               type="button"
               onClick={() => onSaveSettings({ navScheme: "dots" })}
               data-testid="choose-nav-dots"
-              className={`rounded-xl border px-3 py-2 text-left transition ${
+              className={`sleep-press rounded-xl border px-3 py-2 text-left ${
                 profile.navScheme === "dots"
                   ? isNight
                     ? "border-[#5D8A6B] bg-[#1A3528] text-[#C4F0D2]"
@@ -162,7 +160,7 @@ export function SettingsSheet({
               type="button"
               onClick={() => onSaveSettings({ navScheme: "sidebar" })}
               data-testid="choose-nav-sidebar"
-              className={`rounded-xl border px-3 py-2 text-left transition ${
+              className={`sleep-press rounded-xl border px-3 py-2 text-left ${
                 profile.navScheme === "sidebar"
                   ? isNight
                     ? "border-[#5D8A6B] bg-[#1A3528] text-[#C4F0D2]"
@@ -182,7 +180,7 @@ export function SettingsSheet({
             <button
               type="button"
               onClick={() => onSaveSettings({ theme: "warm" })}
-              className={`rounded-lg border px-2.5 py-1 ${
+              className={`sleep-press rounded-lg border px-2.5 py-1 ${
                 profile.theme === "warm"
                   ? "border-[#4B7958] bg-[#E8F4EB] text-[#1C472A] font-medium"
                   : inputStyle
@@ -193,7 +191,7 @@ export function SettingsSheet({
             <button
               type="button"
               onClick={() => onSaveSettings({ theme: "night" })}
-              className={`rounded-lg border px-2.5 py-1 ${
+              className={`sleep-press rounded-lg border px-2.5 py-1 ${
                 profile.theme === "night"
                   ? "border-[#5D8A6B] bg-[#1A3528] text-[#C4F0D2] font-medium"
                   : inputStyle
@@ -206,11 +204,12 @@ export function SettingsSheet({
           <button
             type="button"
             onClick={() => {
+              triggerTactileFeedback("light");
               onClose();
               onReplaySplash();
             }}
             data-testid="replay-splash-btn"
-            className="text-xs underline underline-offset-2 opacity-80"
+            className="sleep-press-subtle text-xs underline underline-offset-2 opacity-80"
           >
             重播 5 秒开屏日历
           </button>
@@ -254,7 +253,7 @@ export function SettingsSheet({
                   key={b.id}
                   type="button"
                   onClick={() => onSaveSettings({ wearableBrand: b.id })}
-                  className={`rounded-xl border px-2.5 py-1.5 text-left ${
+                  className={`sleep-press rounded-xl border px-2.5 py-1.5 text-left ${
                     profile.wearableBrand === b.id
                       ? isNight
                         ? "border-[#5D8A6B] bg-[#1A3528] text-[#C4F0D2]"
@@ -295,7 +294,7 @@ export function SettingsSheet({
               type="button"
               onClick={handleAddPreset}
               disabled={!customActionLabel.trim()}
-              className={`inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40 ${
+              className={`sleep-press inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40 ${
                 isNight ? "bg-[#3C6E4D]" : "bg-[#2F5E40]"
               }`}
             >
@@ -310,11 +309,12 @@ export function SettingsSheet({
           <button
             type="button"
             onClick={() => {
+              triggerTactileFeedback("light");
               onClose();
               onOpenAndroidInstall();
             }}
             data-testid="settings-open-android-install-btn"
-            className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left transition ${inputStyle}`}
+            className={`sleep-press-subtle flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left ${inputStyle}`}
           >
             <div className="min-w-0">
               <p className="flex items-center gap-1.5 text-xs font-medium">
@@ -371,7 +371,7 @@ export function SettingsSheet({
                   }
                 }}
                 data-testid="start-fresh-btn"
-                className={`text-xs underline underline-offset-2 ${
+                className={`sleep-press-subtle text-xs underline underline-offset-2 ${
                   isNight ? "text-[#9AD4AD]" : "text-[#2F5E40]"
                 }`}
               >
@@ -380,7 +380,7 @@ export function SettingsSheet({
               <button
                 type="button"
                 onClick={handleResetDemo}
-                className={`inline-flex items-center gap-1 text-xs underline underline-offset-2 ${mutedText}`}
+                className={`sleep-press-subtle inline-flex items-center gap-1 text-xs underline underline-offset-2 ${mutedText}`}
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>恢复默认示例</span>
@@ -389,7 +389,7 @@ export function SettingsSheet({
             <button
               type="button"
               onClick={handleSaveTimesAndPush}
-              className={`rounded-xl px-4 py-1.5 text-xs font-medium text-white ${
+              className={`sleep-press rounded-xl px-4 py-1.5 text-xs font-medium text-white ${
                 isNight ? "bg-[#3C6E4D]" : "bg-[#2F5E40]"
               }`}
             >
@@ -402,7 +402,7 @@ export function SettingsSheet({
           <p
             role={savedError ? "alert" : "status"}
             data-testid="settings-feedback-msg"
-            className={`text-center text-xs font-medium break-words ${
+            className={`sleep-detail-fade text-center text-xs font-medium break-words ${
               savedError
                 ? isNight
                   ? "text-[#F3C6BA]"
@@ -415,7 +415,6 @@ export function SettingsSheet({
             {savedMsg}
           </p>
         )}
-      </div>
-    </div>
+    </TactileSheetFrame>
   );
 }

@@ -951,6 +951,91 @@ async function run() {
     assert.equal(afterState.text.includes("\u00b7"), false, "State must stay free of U+00B7");
   });
 
+  await check("13. Tactile UX hooks, 3-segment capsule dock, tactile.css asset & zero U+00B7 across routes", async () => {
+    const stateRes = await api("/api/sleep-app/state");
+    assert.equal(stateRes.status, 200);
+    const todayDate = stateRes.json.state.tonightPlan.date;
+
+    const homeRes = await fetch(`${BASE}/sleep`, {
+      headers: { Cookie: `sleep_app_splash_date=${todayDate}` },
+    });
+    assert.equal(homeRes.status, 200);
+    const homeHtml = await homeRes.text();
+    assert.equal(homeHtml.includes("\u00b7"), false, "/sleep home SSR must contain zero U+00B7");
+    assert.ok(homeHtml.includes("sleep-press"), "/sleep home SSR must include sleep-press tactile hook");
+    assert.ok(homeHtml.includes("nav-scheme-dots"), "/sleep home SSR must include nav-scheme-dots");
+    assert.ok(homeHtml.includes("dot-nav-0"), "/sleep home SSR must include dot-nav-0");
+    assert.ok(homeHtml.includes("dot-nav-1"), "/sleep home SSR must include dot-nav-1");
+    assert.ok(homeHtml.includes("dot-nav-2"), "/sleep home SSR must include dot-nav-2");
+
+    const navMatch = homeHtml.match(/<nav[^>]*data-testid="nav-scheme-dots"[^>]*>[\s\S]*?<\/nav>/);
+    assert.ok(navMatch, "Bottom 3-segment nav markup missing from /sleep SSR");
+    const navHtml = navMatch[0];
+    assert.ok(navHtml.includes("今晚"), "3-segment bottom nav must always show 今晚");
+    assert.ok(navHtml.includes("日历"), "3-segment bottom nav must always show 日历");
+    assert.ok(navHtml.includes("待办"), "3-segment bottom nav must always show 待办");
+    assert.ok(navHtml.includes("min-h-[40px]"), "3-segment bottom nav buttons must have min-h-[40px]");
+    assert.ok(navHtml.includes("sleep-press"), "3-segment bottom nav buttons must include sleep-press");
+
+    const splashRes = await fetch(`${BASE}/sleep`);
+    assert.equal(splashRes.status, 200);
+    const splashHtml = await splashRes.text();
+    assert.equal(splashHtml.includes("\u00b7"), false, "/sleep splash SSR must contain zero U+00B7");
+    assert.ok(splashHtml.includes("splash-calendar"), "/sleep splash SSR must include splash-calendar");
+    assert.ok(splashHtml.includes("skip-splash-btn"), "/sleep splash SSR must include skip-splash-btn");
+    assert.ok(splashHtml.includes("sleep-press"), "/sleep splash SSR must include sleep-press");
+
+    const cssHrefs = Array.from(
+      new Set(
+        Array.from(homeHtml.matchAll(/href="([^"]*\/_next\/static\/[^"]+\.css[^"]*)"/g)).map(
+          (m) => m[1],
+        ),
+      ),
+    );
+    assert.ok(cssHrefs.length > 0, "Expected at least one compiled CSS stylesheet linked in /sleep");
+
+    let combinedCss = "";
+    for (const href of cssHrefs) {
+      const cssUrl = href.startsWith("http") ? href : `${BASE}${href}`;
+      const cssRes = await fetch(cssUrl);
+      assert.equal(cssRes.status, 200, `Stylesheet ${href} must return 200`);
+      const cssText = await cssRes.text();
+      assert.equal(cssText.includes("\u00b7"), false, `Stylesheet ${href} must contain zero U+00B7`);
+      combinedCss += `\n${cssText}`;
+    }
+
+    for (const selector of [
+      ".sleep-press",
+      ".sleep-press-subtle",
+      ".sleep-sheet-backdrop",
+      ".sleep-sheet-panel",
+      ".sleep-page-slide-left",
+      ".sleep-page-slide-right",
+      ".sleep-toast-enter",
+      ".sleep-check-pop",
+      "prefers-reduced-motion",
+    ]) {
+      assert.ok(
+        combinedCss.includes(selector),
+        `Compiled /sleep CSS missing required tactile rule: ${selector}`,
+      );
+    }
+
+    const extraRoutes = [
+      "/sleep?install=android",
+      "/sleep/manifest.webmanifest",
+      "/sleep-sw.js",
+      "/api/sleep-app/android-apk?meta=1",
+      "/api/sleep-app/push/alarm.ics",
+    ];
+    for (const route of extraRoutes) {
+      const res = await fetch(`${BASE}${route}`);
+      assert.equal(res.status, 200, `Route ${route} must return 200`);
+      const text = await res.text();
+      assert.equal(text.includes("\u00b7"), false, `Route ${route} must contain zero U+00B7`);
+    }
+  });
+
   console.log(`\nALL_SLEEP_APP_SUITES_PASSED: ${passed}/${passed}`);
 }
 

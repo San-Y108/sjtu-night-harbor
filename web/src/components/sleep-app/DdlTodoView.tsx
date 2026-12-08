@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Check, Download, Plus, Trash2 } from "lucide-react";
 import { formatDueRelativeLabel } from "@/lib/sleep-app/copy-engine";
+import { triggerTactileFeedback } from "@/lib/sleep-app/haptics";
 import { getShanghaiDateStr } from "@/lib/sleep-metrics";
 import type { AppDdlItem, AppTheme, DdlSource } from "@/lib/sleep-app/types";
 
@@ -118,9 +119,12 @@ export function DdlTodoView({
           </div>
           <button
             type="button"
-            onClick={onOpenImport}
+            onClick={() => {
+              triggerTactileFeedback("light");
+              onOpenImport();
+            }}
             data-testid="open-import-ddl-btn"
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium transition ${
+            className={`sleep-press inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium ${
               isNight
                 ? "bg-[#2C352E] text-[#C8EDD3] hover:bg-[#364239]"
                 : "bg-[#2F5E40] text-white hover:bg-[#274F36]"
@@ -136,7 +140,7 @@ export function DdlTodoView({
             type="button"
             onClick={() => onToggleDeleteOnComplete(!deleteOnComplete)}
             data-testid="toggle-delete-on-complete-btn"
-            className={`rounded-full border px-3 py-1 text-xs transition ${
+            className={`sleep-press rounded-full border px-3 py-1 text-xs ${
               deleteOnComplete
                 ? isNight
                   ? "border-[#4A3D28] bg-[#241E15] text-[#F5E1BE]"
@@ -154,7 +158,7 @@ export function DdlTodoView({
               type="button"
               onClick={() => onClearCompleted()}
               data-testid="clear-completed-ddl-btn"
-              className={`text-xs underline underline-offset-2 ${mutedText}`}
+              className={`sleep-press-subtle text-xs underline underline-offset-2 ${mutedText}`}
             >
               清除已划掉 ({completedCount})
             </button>
@@ -184,7 +188,7 @@ export function DdlTodoView({
             type="submit"
             disabled={busy || !newTitle.trim()}
             data-testid="quick-add-ddl-submit"
-            className={`inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-2 text-xs font-medium transition disabled:opacity-40 ${
+            className={`sleep-press inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-2 text-xs font-medium disabled:opacity-40 ${
               isNight ? "bg-[#3C6E4D] text-white" : "bg-[#2F5E40] text-white"
             }`}
           >
@@ -203,8 +207,11 @@ export function DdlTodoView({
             <button
               key={opt.offset}
               type="button"
-              onClick={() => setDayOffset(opt.offset)}
-              className={`rounded-full px-2.5 py-0.5 transition ${
+              onClick={() => {
+                triggerTactileFeedback("light");
+                setDayOffset(opt.offset);
+              }}
+              className={`sleep-press rounded-full px-2.5 py-0.5 ${
                 dayOffset === opt.offset
                   ? isNight
                     ? "bg-[#2B323D] text-[#EFECE6] font-medium"
@@ -243,12 +250,12 @@ export function DdlTodoView({
                     onClick={() => onToggleDdl(item.id)}
                     aria-label={`标记完成：${item.title}`}
                     data-testid={`ddl-toggle-${item.id}`}
-                    className="-m-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+                    className="sleep-press -m-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
                   >
                     <span
                       className={`flex h-5 w-5 items-center justify-center rounded-full border transition ${
                         item.completed
-                          ? "border-[#4E7A5B] bg-[#4E7A5B] text-white"
+                          ? "sleep-check-pop border-[#4E7A5B] bg-[#4E7A5B] text-white"
                           : isNight
                             ? "border-[#4A505E] hover:border-[#7EA98C]"
                             : "border-[#C5BFB4] hover:border-[#4E7A5B]"
@@ -294,7 +301,7 @@ export function DdlTodoView({
                       <button
                         type="button"
                         onClick={() => onScheduleToday(item.id)}
-                        className={`rounded-lg border px-2 py-1 text-[11px] transition ${
+                        className={`sleep-press rounded-lg border px-2 py-1 text-[11px] ${
                           isNight
                             ? "border-[#303540] text-[#D8D4CC] hover:bg-[#242830]"
                             : "border-[#E3DFD6] text-[#4A463F] hover:bg-[#F5F2EA]"
@@ -309,7 +316,7 @@ export function DdlTodoView({
                       onClick={() => onDeleteDdl(item.id)}
                       aria-label={`删除 ${item.title}`}
                       data-testid={`ddl-delete-${item.id}`}
-                      className={`rounded-lg p-1.5 transition ${mutedText} hover:text-[#8C3B28]`}
+                      className={`sleep-press rounded-lg p-1.5 ${mutedText} hover:text-[#8C3B28]`}
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>

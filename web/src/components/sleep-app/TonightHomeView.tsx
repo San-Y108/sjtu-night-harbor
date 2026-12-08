@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, Clock, Coffee, Gift, Moon, Watch } from "lucide-react";
+import { triggerTactileFeedback } from "@/lib/sleep-app/haptics";
 import {
   MORNING_CAPSULE_PRESETS,
   MORNING_ENERGY_OPTIONS,
@@ -78,14 +79,12 @@ export function TonightHomeView({
 }: TonightHomeViewProps) {
   const [editingPlan, setEditingPlan] = useState(false);
   const [draftReasonId, setDraftReasonId] = useState(tonightPlan.reasonId);
-  const [saving, setSaving] = useState(false);
   const [switchingCapsule, setSwitchingCapsule] = useState(false);
   const [showCustomCapsule, setShowCustomCapsule] = useState(false);
   const [customCapsuleText, setCustomCapsuleText] = useState("");
   const [capsuleBusy, setCapsuleBusy] = useState(false);
   const [unsealBusy, setUnsealBusy] = useState(false);
   const [unsealPrompt, setUnsealPrompt] = useState<string | null>(null);
-  const [feelBusy, setFeelBusy] = useState(false);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
   const hasActiveTimers = Boolean(
@@ -146,16 +145,12 @@ export function TonightHomeView({
   );
 
   const handleChooseAction = async (reasonId: string, actionId: string) => {
-    setSaving(true);
-    try {
-      await onSelectTonightPlan(reasonId, actionId);
-      setEditingPlan(false);
-    } finally {
-      setSaving(false);
-    }
+    setEditingPlan(false);
+    await onSelectTonightPlan(reasonId, actionId);
   };
 
   const handlePickPresetCapsule = async (capsuleId: string) => {
+    triggerTactileFeedback("light");
     setCapsuleBusy(true);
     try {
       const res = await onSetCapsule({ capsuleId });
@@ -171,6 +166,7 @@ export function TonightHomeView({
   const handleSaveCustomCapsule = async () => {
     const trimmed = customCapsuleText.trim();
     if (!trimmed) return;
+    triggerTactileFeedback("light");
     setCapsuleBusy(true);
     try {
       const res = await onSetCapsule({ label: trimmed });
@@ -185,6 +181,7 @@ export function TonightHomeView({
   };
 
   const handleUnsealMorning = async () => {
+    triggerTactileFeedback("medium");
     setUnsealBusy(true);
     try {
       const res = await onUnsealCapsule("pending");
@@ -197,12 +194,7 @@ export function TonightHomeView({
   };
 
   const handlePickEnergy = async (energy: MorningEnergyLevel) => {
-    setFeelBusy(true);
-    try {
-      await onRecordMorningFeel(energy);
-    } finally {
-      setFeelBusy(false);
-    }
+    await onRecordMorningFeel(energy);
   };
 
   const showSavedCapsule = Boolean(tonightCapsule && !switchingCapsule);
@@ -225,11 +217,12 @@ export function TonightHomeView({
           <button
             type="button"
             onClick={() => {
+              triggerTactileFeedback("light");
               setDraftReasonId(tonightPlan.reasonId);
               setEditingPlan((v) => !v);
             }}
             data-testid="toggle-edit-plan-btn"
-            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-xs font-medium transition ${
+            className={`sleep-press inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-xs font-medium ${
               isNight
                 ? "text-[#A7D8B6] hover:bg-[#232A26]"
                 : "text-[#3D6A4B] hover:bg-[#EDF5EF]"
@@ -299,7 +292,7 @@ export function TonightHomeView({
         {editingPlan && (
           <div
             data-testid="plan-inline-editor"
-            className={`mt-4 space-y-3 rounded-xl border p-3 ${
+            className={`sleep-detail-fade mt-4 space-y-3 rounded-xl border p-3 ${
               isNight ? "border-[#2D323D] bg-[#14171C]" : "border-[#EAE6DD] bg-[#FAF9F5]"
             }`}
           >
@@ -314,8 +307,11 @@ export function TonightHomeView({
                     <button
                       key={preset.id}
                       type="button"
-                      onClick={() => setDraftReasonId(preset.id)}
-                      className={`rounded-xl border px-2.5 py-1.5 text-left text-xs transition ${
+                      onClick={() => {
+                        triggerTactileFeedback("light");
+                        setDraftReasonId(preset.id);
+                      }}
+                      className={`sleep-press rounded-xl border px-2.5 py-1.5 text-left text-xs ${
                         active
                           ? isNight
                             ? "border-[#6FA480] bg-[#1B3527] text-[#C4F0D2]"
@@ -345,9 +341,8 @@ export function TonightHomeView({
                     <button
                       key={act.id}
                       type="button"
-                      disabled={saving}
                       onClick={() => handleChooseAction(draftPreset.id, act.id)}
-                      className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition ${
+                      className={`sleep-press-subtle flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs ${
                         selected
                           ? isNight
                             ? "border-[#6FA480] bg-[#1B3527] text-[#D7F7E1]"
@@ -358,7 +353,7 @@ export function TonightHomeView({
                       }`}
                     >
                       <span className="min-w-0 break-words">{act.label}</span>
-                      {selected && <Check className="h-3.5 w-3.5 shrink-0" />}
+                      {selected && <Check className="sleep-check-pop h-3.5 w-3.5 shrink-0" />}
                     </button>
                   );
                 })}
@@ -383,10 +378,11 @@ export function TonightHomeView({
               <button
                 type="button"
                 onClick={() => {
+                  triggerTactileFeedback("soft");
                   setSwitchingCapsule((v) => !v);
                   setShowCustomCapsule(false);
                 }}
-                className={`shrink-0 text-[11px] underline underline-offset-2 ${mutedText}`}
+                className={`sleep-press shrink-0 text-[11px] underline underline-offset-2 ${mutedText}`}
               >
                 {switchingCapsule ? "取消" : "换一个"}
               </button>
@@ -396,7 +392,7 @@ export function TonightHomeView({
           {showSavedCapsule && tonightCapsule ? (
             <div
               data-testid="tonight-capsule-saved"
-              className={`mt-2.5 flex items-start justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs ${
+              className={`sleep-detail-fade mt-2.5 flex items-start justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs ${
                 isNight
                   ? "border-[#2D503C] bg-[#193023] text-[#C4F0D2]"
                   : "border-[#C7E7CF] bg-[#EFF8F1] text-[#1C472A]"
@@ -408,7 +404,7 @@ export function TonightHomeView({
                   {tonightCapsule.label}
                 </p>
               </div>
-              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <Check className="sleep-check-pop mt-0.5 h-3.5 w-3.5 shrink-0" />
             </div>
           ) : (
             <div data-testid="tonight-capsule-picker" className="mt-2.5 space-y-2">
@@ -423,7 +419,7 @@ export function TonightHomeView({
                       onClick={() => handlePickPresetCapsule(preset.id)}
                       title={preset.label}
                       data-testid={`capsule-preset-${preset.id}`}
-                      className={`min-h-[38px] min-w-0 rounded-lg border px-2.5 py-1.5 text-left text-xs transition ${
+                      className={`sleep-press min-h-[38px] min-w-0 rounded-lg border px-2.5 py-1.5 text-left text-xs ${
                         isCurrent
                           ? isNight
                             ? "border-[#6FA480] bg-[#1B3527] text-[#C4F0D2] font-medium"
@@ -463,7 +459,7 @@ export function TonightHomeView({
                     type="button"
                     disabled={capsuleBusy || !customCapsuleText.trim()}
                     onClick={handleSaveCustomCapsule}
-                    className={`shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-45 ${
+                    className={`sleep-press shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-medium text-white disabled:opacity-45 ${
                       isNight ? "bg-[#3C6E4D]" : "bg-[#2F5E40]"
                     }`}
                   >
@@ -473,8 +469,11 @@ export function TonightHomeView({
               ) : (
                 <button
                   type="button"
-                  onClick={() => setShowCustomCapsule(true)}
-                  className={`text-[11px] underline underline-offset-2 ${mutedText}`}
+                  onClick={() => {
+                    triggerTactileFeedback("light");
+                    setShowCustomCapsule(true);
+                  }}
+                  className={`sleep-press-subtle text-[11px] underline underline-offset-2 ${mutedText}`}
                 >
                   或者自己写一句小盼头
                 </button>
@@ -493,13 +492,16 @@ export function TonightHomeView({
               }`}
             >
               <span className="inline-flex min-w-0 items-center gap-2 font-medium">
-                <Check className="h-4 w-4 shrink-0" />
+                <Check className="sleep-check-pop h-4 w-4 shrink-0" />
                 <span className="truncate">今晚收尾动作已完成，放心去睡吧</span>
               </span>
               <button
                 type="button"
-                onClick={onOpenBedtimeModal}
-                className="shrink-0 text-xs underline underline-offset-2 opacity-80"
+                onClick={() => {
+                  triggerTactileFeedback("light");
+                  onOpenBedtimeModal();
+                }}
+                className="sleep-press shrink-0 text-xs underline underline-offset-2 opacity-80"
               >
                 再看一眼
               </button>
@@ -507,9 +509,12 @@ export function TonightHomeView({
           ) : (
             <button
               type="button"
-              onClick={onOpenBedtimeModal}
+              onClick={() => {
+                triggerTactileFeedback("medium");
+                onOpenBedtimeModal();
+              }}
               data-testid="start-winddown-btn"
-              className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-medium transition ${
+              className={`sleep-press flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-medium ${
                 isNight
                   ? "bg-[#3C6E4D] text-[#F4F9F5] hover:bg-[#477F5A]"
                   : "bg-[#2F5E40] text-white hover:bg-[#274F36]"
@@ -538,7 +543,7 @@ export function TonightHomeView({
             <button
               type="button"
               onClick={() => onScheduleUrgentDdl(ddlNudge.ddlId!)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
+              className={`sleep-press rounded-lg px-3 py-1.5 text-xs font-medium ${
                 isNight ? "bg-[#5D4C2D] text-[#FFF4DE]" : "bg-[#6C542A] text-white"
               }`}
             >
@@ -547,7 +552,7 @@ export function TonightHomeView({
             <button
               type="button"
               onClick={onGoToDdlPage}
-              className="rounded-lg px-2.5 py-1.5 text-xs underline underline-offset-2 opacity-80"
+              className="sleep-press-subtle rounded-lg px-2.5 py-1.5 text-xs underline underline-offset-2 opacity-80"
             >
               去待办列表看
             </button>
@@ -605,7 +610,7 @@ export function TonightHomeView({
                   disabled={unsealBusy}
                   onClick={handleUnsealMorning}
                   data-testid="unseal-morning-capsule-btn"
-                  className={`min-h-[38px] w-full rounded-lg px-3 py-2 text-xs font-medium transition ${
+                  className={`sleep-press min-h-[38px] w-full rounded-lg px-3 py-2 text-xs font-medium ${
                     isNight
                       ? "bg-[#6C542A] text-[#FFF4DE] hover:bg-[#7D6232]"
                       : "bg-[#6C542A] text-white hover:bg-[#5B451D]"
@@ -669,11 +674,10 @@ export function TonightHomeView({
                 <button
                   key={opt.id}
                   type="button"
-                  disabled={feelBusy}
                   onClick={() => handlePickEnergy(opt.id)}
                   data-testid={`morning-feel-${opt.id}`}
                   aria-pressed={active}
-                  className={`min-h-[40px] rounded-xl border px-2 py-2 text-center text-xs font-medium transition ${
+                  className={`sleep-press inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl border px-2 py-2 text-center text-xs font-medium ${
                     active
                       ? isNight
                         ? "border-[#6FA480] bg-[#1B3527] text-[#C4F0D2]"
@@ -683,7 +687,13 @@ export function TonightHomeView({
                         : "border-[#E3DFD6] bg-[#FAF9F5] text-[#3F3B34] hover:border-[#4B7958]"
                   }`}
                 >
-                  {opt.label}
+                  {active && (
+                    <Check
+                      key={`check-${opt.id}`}
+                      className="sleep-check-pop h-3.5 w-3.5 shrink-0"
+                    />
+                  )}
+                  <span>{opt.label}</span>
                 </button>
               );
             })}
@@ -710,9 +720,12 @@ export function TonightHomeView({
         <div className="pt-1 text-center">
           <button
             type="button"
-            onClick={() => onStartFresh()}
+            onClick={() => {
+              triggerTactileFeedback("soft");
+              void onStartFresh();
+            }}
             data-testid="home-start-fresh-btn"
-            className={`text-xs underline underline-offset-2 ${mutedText}`}
+            className={`sleep-press-subtle text-xs underline underline-offset-2 ${mutedText}`}
           >
             当前为体验示例，点此清空并开始我的第一晚
           </button>
