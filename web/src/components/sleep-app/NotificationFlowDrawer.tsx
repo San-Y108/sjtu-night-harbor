@@ -347,6 +347,62 @@ export function NotificationFlowDrawer({
     onClose();
   };
 
+  const handleExportAlarmIcs = async (event: React.MouseEvent<HTMLAnchorElement>) => {
+    triggerTactileFeedback("light");
+    if (typeof window === "undefined" || typeof window.WananNative?.exportFile !== "function") {
+      return;
+    }
+    event.preventDefault();
+    try {
+      const res = await fetch("/api/sleep-app/push/alarm.ics", { cache: "no-store" });
+      const icsText = await res.text();
+      if (!res.ok || !icsText.includes("BEGIN:VCALENDAR")) {
+        setStatusNotice("生成日历提醒文件失败，请稍后再试");
+        return;
+      }
+      const nativeOk = window.WananNative.exportFile(
+        "sleep-bedtime-reminder.ics",
+        "text/calendar",
+        icsText,
+      );
+      if (nativeOk !== false) {
+        triggerTactileFeedback("success");
+        setStatusNotice("已唤起系统保存每日闹钟日历文件 (.ics)");
+        return;
+      }
+      let fallbackDone = false;
+      try {
+        const blob = new Blob([icsText], { type: "text/calendar;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "sleep-bedtime-reminder.ics";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        fallbackDone = true;
+      } catch {
+        fallbackDone = false;
+      }
+      if (!fallbackDone) {
+        try {
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(icsText);
+            triggerTactileFeedback("success");
+            setStatusNotice("已复制每日闹钟 .ics 内容到剪贴板");
+            return;
+          }
+        } catch {
+          // Ignore clipboard fallback failure
+        }
+      }
+      setStatusNotice(fallbackDone ? "已下载每日闹钟日历文件 (.ics)" : "未能唤起系统保存，请稍后再试");
+    } catch {
+      setStatusNotice("导出日历提醒文件失败，请稍后再试");
+    }
+  };
+
   return (
     <TactileSheetFrame
       open={open}
@@ -1091,7 +1147,9 @@ export function NotificationFlowDrawer({
               <a
                 href="/api/sleep-app/push/alarm.ics"
                 download="sleep-bedtime-reminder.ics"
-                onClick={() => triggerTactileFeedback("light")}
+                onClick={(event) => {
+                  void handleExportAlarmIcs(event);
+                }}
                 className="sleep-press-subtle inline-flex items-center gap-1 underline underline-offset-2 opacity-80"
               >
                 <Download className="h-3.5 w-3.5" />

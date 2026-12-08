@@ -138,7 +138,7 @@ export function AndroidInstallSheet({
             <span>安卓手机下载与安装</span>
           </h3>
           <p className={`mt-0.5 text-xs ${mutedText}`}>
-            {ANDROID_APK_META.appName} v{ANDROID_APK_META.version}，支持安装包直装或免安装放桌面
+            {ANDROID_APK_META.appName} v{ANDROID_APK_META.version}，国内免翻墙离线可用，支持安装包直装或放桌面
           </p>
         </div>
       }
@@ -166,7 +166,7 @@ export function AndroidInstallSheet({
                 isNight ? "bg-[#1A3528] text-[#9AD4AD]" : "bg-[#E8F4EB] text-[#2F5E40]"
               }`}
             >
-              不到 1MB
+              免翻墙离线版
             </span>
           </div>
 
@@ -183,9 +183,11 @@ export function AndroidInstallSheet({
             <span>下载晚安小记安卓安装包 (.apk)</span>
           </a>
 
-          <p className={`text-[11px] leading-relaxed ${mutedText}`}>
-            小米澎湃 / 华为鸿蒙安装小提示：轻量包不到 1MB，仅需联网权限，无敏感权限，遇系统提示选继续安装即可。
-          </p>
+          <ul className={`space-y-1 text-[11px] leading-relaxed ${mutedText}`}>
+            <li>- 国内离线优先：免翻墙直开，宿舍断网或飞行模式也能照常记录与做慢呼吸。</li>
+            <li>- 按需同步：可选坚果云换机加密同步，以及小米运动健康云端睡眠自动同步。</li>
+            <li>- 极简权限：仅申请 2 项基础网络权限，无敏感权限；小米澎湃 / 华为鸿蒙安装时如遇提示选继续安装即可。</li>
+          </ul>
 
           <a
             href={ANDROID_APK_META.releasePageUrl}

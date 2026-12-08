@@ -1,13 +1,39 @@
 export type TactileFeedbackKind = "light" | "medium" | "success" | "soft";
 
+export interface WananNativeHttpResult {
+  ok?: boolean;
+  status?: number;
+  statusText?: string;
+  headers?: Record<string, string>;
+  body?: string;
+  text?: string;
+  error?: string;
+}
+
 export interface WananNativeBridge {
   hapticTick?: (kind: string) => void;
   setTheme?: (isNight: boolean) => void;
+  loadState?: () => string | null | undefined;
+  saveState?: (nextJson: string, prevJson: string) => boolean;
+  request?: (
+    reqId: string,
+    url: string,
+    method: string,
+    headersJson: string,
+    body: string,
+  ) => void;
+  exportFile?: (filename: string, mimeType: string, text: string) => boolean | void;
+  openCloud?: () => void;
+  cloudSummary?: () => string | null | undefined;
+  openXiaomi?: () => void;
+  xiaomiSummary?: () => string | null | undefined;
 }
 
 declare global {
   interface Window {
     WananNative?: WananNativeBridge;
+    WananRecordsChanged?: () => void;
+    WananResult?: (reqId: string, payload: string | WananNativeHttpResult) => void;
     __wananHandleBack?: () => boolean;
   }
 }

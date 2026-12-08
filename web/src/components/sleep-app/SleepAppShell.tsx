@@ -46,6 +46,7 @@ interface BeforeInstallPromptEvent extends Event {
 
 function getIsInstalledAndroidOrStandalone(): boolean {
   if (typeof window === "undefined") return false;
+  if (window.WananNative) return true;
   const ua = navigator.userAgent || "";
   if (ua.includes("WananXiaojiAndroid")) return true;
   if (window.matchMedia?.("(display-mode: standalone)").matches) return true;
@@ -222,7 +223,47 @@ export function SleepAppShell({
   }, [androidInstallOpen, flowOpen, importOpen, settingsOpen, sidebarOpen, activePage]);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    let cancelled = false;
+    let refreshSeq = 0;
+
+    const handleRecordsChanged = () => {
+      const currentRefreshSeq = ++refreshSeq;
+      const capturedMutationSeq = mutationSeqRef.current;
+      void fetch("/api/sleep-app/state", { cache: "no-store" })
+        .then(async (res) => {
+          if (!res.ok || cancelled) return;
+          const data = (await res.json().catch(() => null)) as {
+            ok?: boolean;
+            state?: SleepAppState;
+            notifications?: SleepAppNotificationsBundle;
+          } | null;
+          if (
+            cancelled ||
+            !data?.ok ||
+            currentRefreshSeq !== refreshSeq ||
+            capturedMutationSeq !== mutationSeqRef.current
+          ) {
+            return;
+          }
+          if (data.state) setState(data.state);
+          if (data.notifications) setNotifications(data.notifications);
+        })
+        .catch(() => {
+          // Silent fallback: keep current visible state if refresh fails
+        });
+    };
+
+    window.addEventListener("wanan-records-changed", handleRecordsChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("wanan-records-changed", handleRecordsChanged);
+    };
+  }, []);
+
+  useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+    if (window.WananNative?.loadState) return;
     navigator.serviceWorker
       ?.register("/sleep-sw.js", { scope: "/sleep" })
       .catch(() => {

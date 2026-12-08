@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Download, Plus, RotateCcw, Smartphone } from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
+import { Cloud, Download, Plus, RotateCcw, Smartphone, Watch } from "lucide-react";
 import { triggerTactileFeedback } from "@/lib/sleep-app/haptics";
 import type {
   AppTheme,
@@ -40,6 +40,48 @@ interface SettingsSheetProps {
   onReplaySplash: () => void;
 }
 
+function subscribeNativeSyncEvents(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const handleVisibility = () => {
+    if (document.visibilityState === "visible") {
+      onStoreChange();
+    }
+  };
+  window.addEventListener("focus", onStoreChange);
+  window.addEventListener("wanan-records-changed", onStoreChange);
+  document.addEventListener("visibilitychange", handleVisibility);
+  return () => {
+    window.removeEventListener("focus", onStoreChange);
+    window.removeEventListener("wanan-records-changed", onStoreChange);
+    document.removeEventListener("visibilitychange", handleVisibility);
+  };
+}
+
+function getHasNativeCloud(): boolean {
+  if (typeof window === "undefined") return false;
+  return typeof window.WananNative?.openCloud === "function";
+}
+
+function getNativeCloudSummary(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    const raw = window.WananNative?.cloudSummary?.();
+    return typeof raw === "string" ? raw.trim() : "";
+  } catch {
+    return "";
+  }
+}
+
+function getNativeXiaomiSummary(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    const raw = window.WananNative?.xiaomiSummary?.();
+    return typeof raw === "string" ? raw.trim() : "";
+  } catch {
+    return "";
+  }
+}
+
 export function SettingsSheet({
   open,
   profile,
@@ -59,6 +101,21 @@ export function SettingsSheet({
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [savedError, setSavedError] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
+  const hasNativeCloud = useSyncExternalStore(
+    subscribeNativeSyncEvents,
+    getHasNativeCloud,
+    () => false,
+  );
+  const nativeCloudSummary = useSyncExternalStore(
+    subscribeNativeSyncEvents,
+    getNativeCloudSummary,
+    () => "",
+  );
+  const nativeXiaomiSummary = useSyncExternalStore(
+    subscribeNativeSyncEvents,
+    getNativeXiaomiSummary,
+    () => "",
+  );
 
   if (!open) return null;
 
@@ -126,6 +183,24 @@ export function SettingsSheet({
       }
       const jsonText = JSON.stringify(data, null, 2);
       const filename = `wanan-stage2-anon-${data.userHash || "export"}.json`;
+
+      if (typeof window !== "undefined" && typeof window.WananNative?.exportFile === "function") {
+        try {
+          const nativeOk = window.WananNative.exportFile(
+            filename,
+            "application/json",
+            jsonText,
+          );
+          if (nativeOk !== false) {
+            triggerTactileFeedback("success");
+            setSavedError(false);
+            setSavedMsg("已唤起系统保存匿名科研试用数据包（已隐去昵称、推送地址与待办文字）");
+            return;
+          }
+        } catch {
+          // Fall back to web Blob/clipboard below if native export throws.
+        }
+      }
 
       let downloaded = false;
       try {
@@ -369,6 +444,81 @@ export function SettingsSheet({
           </div>
         </section>
 
+        {/* Android Native Offline Storage & Optional Sync */}
+        {hasNativeCloud && (
+          <section
+            data-testid="android-native-sync-card"
+            className={`space-y-2.5 rounded-2xl border p-3.5 ${subCard}`}
+          >
+            <div className="space-y-0.5">
+              <p className="text-xs font-semibold">手机离线保存与同步（安卓端）</p>
+              <p className={`text-[11px] leading-relaxed ${mutedText}`}>
+                记录默认保存在本机，宿舍断网或飞行模式也能照常使用；换机或想自动拉取手环睡眠时再按需开启即可。
+              </p>
+            </div>
+
+            <div className={`space-y-1 rounded-xl border px-3 py-2 text-[11px] ${inputStyle}`}>
+              <p className="flex items-start justify-between gap-2">
+                <span className={mutedText}>坚果云同步：</span>
+                <span data-testid="native-cloud-summary" className="min-w-0 text-right break-words">
+                  {nativeCloudSummary || "仅保存在本机（未开启）"}
+                </span>
+              </p>
+              <p className="flex items-start justify-between gap-2">
+                <span className={mutedText}>小米睡眠同步：</span>
+                <span data-testid="native-xiaomi-summary" className="min-w-0 text-right break-words">
+                  {nativeXiaomiSummary || "未开启（可随时手动或自动同步）"}
+                </span>
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+              <button
+                type="button"
+                data-testid="native-open-cloud-btn"
+                onClick={() => {
+                  triggerTactileFeedback("light");
+                  try {
+                    window.WananNative?.openCloud?.();
+                  } catch {
+                    setSavedError(true);
+                    setSavedMsg("未能打开坚果云同步页面，请稍后再试");
+                  }
+                }}
+                className={`sleep-press inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border px-3 py-2 font-medium ${inputStyle}`}
+              >
+                <Cloud
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    isNight ? "text-[#7EA98C]" : "text-[#2F5E40]"
+                  }`}
+                />
+                <span>坚果云同步与换机</span>
+              </button>
+              <button
+                type="button"
+                data-testid="native-open-xiaomi-btn"
+                onClick={() => {
+                  triggerTactileFeedback("light");
+                  try {
+                    window.WananNative?.openXiaomi?.();
+                  } catch {
+                    setSavedError(true);
+                    setSavedMsg("未能打开小米睡眠同步页面，请稍后再试");
+                  }
+                }}
+                className={`sleep-press inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border px-3 py-2 font-medium ${inputStyle}`}
+              >
+                <Watch
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    isNight ? "text-[#7EA98C]" : "text-[#2F5E40]"
+                  }`}
+                />
+                <span>小米睡眠自动同步</span>
+              </button>
+            </div>
+          </section>
+        )}
+
         {/* Android APK Download & Classmate Share */}
         <section className={`rounded-2xl border p-3.5 ${subCard}`}>
           <button
@@ -391,7 +541,7 @@ export function SettingsSheet({
                 <span>下载安卓安装包 (.apk) / 分享给同学</span>
               </p>
               <p className={`mt-0.5 text-[11px] ${mutedText}`}>
-                轻量包不到 1MB，也支持免安装 3 秒装到桌面
+                免翻墙离线可用，也支持免安装 3 秒装到桌面
               </p>
             </div>
             <span
