@@ -89,7 +89,7 @@ export function SplashCalendarGate({
     <div
       data-testid="splash-calendar"
       onClick={onFinish}
-      className={`flex min-h-[100dvh] cursor-pointer flex-col justify-between px-5 py-7 ${
+      className={`flex min-h-[100dvh] w-full cursor-pointer flex-col justify-between overflow-x-clip px-5 py-7 ${
         isNight ? "bg-[#131519] text-[#EFECE6]" : "bg-[#FAF9F5] text-[#1C1B18]"
       }`}
     >
@@ -120,16 +120,34 @@ export function SplashCalendarGate({
 
         <div className="mt-4 flex flex-wrap items-center gap-3 text-xs">
           <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#86EFAC]" />
-            <span>早睡整格</span>
+            <span
+              className={`inline-block h-2.5 w-2.5 rounded-sm border ${
+                isNight
+                  ? "border-[#2C5B42] bg-[#1A3528]"
+                  : "border-[#86EFAC] bg-[#DCFCE7]"
+              }`}
+            />
+            <span>早睡达标</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-2.5 rounded-sm border border-[#4E7A5B] bg-[#FFE4E6]" />
-            <span>晚睡但完成动作</span>
+            <span
+              className={`inline-block h-2.5 w-2.5 rounded-sm border ${
+                isNight
+                  ? "border-[#4A7C59] bg-[#2A2418]"
+                  : "border-[#6FA480] bg-[#FEF7E6]"
+              }`}
+            />
+            <span>顺势前移或已收尾</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-2.5 rounded-sm bg-[#FCA5A5]" />
-            <span>晚睡积累经验</span>
+            <span
+              className={`inline-block h-2.5 w-2.5 rounded-sm border ${
+                isNight
+                  ? "border-[#3D352E] bg-[#26221E]"
+                  : "border-[#E6DCCD] bg-[#F5EFE6]"
+              }`}
+            />
+            <span>记下经验</span>
           </span>
         </div>
 
@@ -154,16 +172,16 @@ export function SplashCalendarGate({
             if (rec) {
               if (rec.isEarlySleep) {
                 cellStyle = isNight
-                  ? "bg-[#1A3528] border-[#29533E] text-[#BBF7D0]"
-                  : "bg-[#DCFCE7] border-[#BBF7D0] text-[#14532D]";
-              } else if (rec.actionCompleted) {
+                  ? "bg-[#1A3528] border-[#2C5B42] text-[#BBF7D0]"
+                  : "bg-[#DCFCE7] border-[#A7F3D0] text-[#14532D]";
+              } else if (rec.actionCompleted || rec.isGentleShiftWin) {
                 cellStyle = isNight
-                  ? "bg-[#362026] border-[#3F7A59] text-[#FECDD3]"
-                  : "bg-[#FFF1F2] border-[#86EFAC] text-[#881337]";
+                  ? "bg-[#2A2418] border-[#4A7C59] text-[#F5E1BE]"
+                  : "bg-[#FEF7E6] border-[#6FA480] text-[#5B451D]";
               } else {
                 cellStyle = isNight
-                  ? "bg-[#3C1F24] border-[#5D2E36] text-[#FECACA]"
-                  : "bg-[#FEE2E2] border-[#FECACA] text-[#7F1D1D]";
+                  ? "bg-[#26221E] border-[#3D352E] text-[#E6D7C3]"
+                  : "bg-[#F5EFE6] border-[#E6DCCD] text-[#5C4B3B]";
               }
             }
 
@@ -202,7 +220,7 @@ export function SplashCalendarGate({
               : "border-[#E6E2D8] bg-white text-[#4A463F]"
           }`}
         >
-          红格子不是失败，只是提醒我们又积累了一次经验。每晚能多照顾自己一点就很好。
+          深浅暖色都在记录你的真实节奏，每晚顺势收尾一点点就很好
         </div>
 
         <div className="space-y-1.5">

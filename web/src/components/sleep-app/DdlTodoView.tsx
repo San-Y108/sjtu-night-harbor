@@ -106,7 +106,7 @@ export function DdlTodoView({
   };
 
   return (
-    <div className="space-y-3.5 pb-6" data-testid="ddl-page">
+    <div className="min-w-0 space-y-3.5 pb-6" data-testid="ddl-page">
       {/* Top Toolbar */}
       <section className={`rounded-2xl border p-4 ${cardBase}`}>
         <div className="flex items-center justify-between gap-2">
@@ -139,8 +139,8 @@ export function DdlTodoView({
             className={`rounded-full border px-3 py-1 text-xs transition ${
               deleteOnComplete
                 ? isNight
-                  ? "border-[#5D4347] bg-[#362226] text-[#FBC5C5]"
-                  : "border-[#E9C4C4] bg-[#FEF2F2] text-[#8E2929]"
+                  ? "border-[#4A3D28] bg-[#241E15] text-[#F5E1BE]"
+                  : "border-[#E9D9B8] bg-[#FDF7E8] text-[#5B451D]"
                 : isNight
                   ? "border-[#2D323B] bg-[#14171C] text-[#CFCAC2]"
                   : "border-[#E4E0D6] bg-[#FAF9F5] text-[#4A463F]"
@@ -260,7 +260,7 @@ export function DdlTodoView({
 
                   <div className="min-w-0 flex-1">
                     <p
-                      className={`text-sm font-medium leading-snug ${
+                      className={`text-sm font-medium leading-snug break-words ${
                         item.completed ? "line-through" : ""
                       }`}
                     >
@@ -309,7 +309,7 @@ export function DdlTodoView({
                       onClick={() => onDeleteDdl(item.id)}
                       aria-label={`删除 ${item.title}`}
                       data-testid={`ddl-delete-${item.id}`}
-                      className={`rounded-lg p-1.5 transition ${mutedText} hover:text-[#B91C1C]`}
+                      className={`rounded-lg p-1.5 transition ${mutedText} hover:text-[#8C3B28]`}
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>

@@ -127,7 +127,7 @@ export function ImportDdlModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className={`w-full max-w-[420px] rounded-2xl border p-4 shadow-xl ${panelStyle}`}>
+      <div className={`max-h-[90dvh] w-full max-w-[420px] overflow-x-clip overflow-y-auto rounded-2xl border p-4 shadow-xl ${panelStyle}`}>
         <div className="flex items-center justify-between">
           <h3 className="text-base font-semibold">导入 DDL 与日历待办</h3>
           <button type="button" onClick={onClose} aria-label="关闭" className="p-1 opacity-70">
@@ -168,7 +168,7 @@ export function ImportDdlModal({
 
         {tab === "canvas" ? (
           <div className="mt-4 space-y-3">
-            <div className="flex gap-2 text-xs">
+            <div className="flex flex-wrap gap-2 text-xs">
               <button
                 type="button"
                 onClick={() => setCanvasMode("ics")}
@@ -245,8 +245,8 @@ export function ImportDdlModal({
           </div>
         ) : (
           <div className="mt-4 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <p className={`text-xs ${mutedText}`}>
+            <div className="flex items-center justify-between gap-2">
+              <p className={`min-w-0 break-words text-xs ${mutedText}`}>
                 {tab === "apple" && "支持苹果提醒事项清单、iOS 快捷指令 JSON 或 .ics 日历文本"}
                 {tab === "xiaomi" && "支持小米待办 / 笔记勾选清单，或小米日历 .ics 文本"}
                 {tab === "huawei" && "支持华为备忘录待办清单，或华为日历 .ics 文本"}
@@ -274,11 +274,11 @@ export function ImportDdlModal({
         {feedback && (
           <div
             data-testid="import-feedback-banner"
-            className={`mt-3 rounded-xl border px-3 py-2 text-xs ${
+            className={`mt-3 rounded-xl border px-3 py-2 text-xs break-words ${
               isError
                 ? isNight
-                  ? "border-[#5D2E36] bg-[#3C1F24] text-[#FECACA]"
-                  : "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]"
+                  ? "border-[#5A342B] bg-[#2B1B18] text-[#F3C6BA]"
+                  : "border-[#E5B8A8] bg-[#FDF3EF] text-[#8C3B28]"
                 : isNight
                   ? "border-[#29533E] bg-[#1A3528] text-[#BBF7D0]"
                   : "border-[#BBF7D0] bg-[#DCFCE7] text-[#14532D]"

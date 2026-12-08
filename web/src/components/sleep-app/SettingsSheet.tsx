@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, RotateCcw, X } from "lucide-react";
+import { Plus, RotateCcw, Smartphone, X } from "lucide-react";
 import type {
   AppTheme,
   NavScheme,
@@ -30,7 +30,11 @@ interface SettingsSheetProps {
     resetDemo?: boolean;
     startFresh?: boolean;
   }) => Promise<{ ok: boolean; state?: SleepAppState; error?: string }>;
-  onAddCustomPresetAction: (reasonId: string, label: string) => Promise<void>;
+  onAddCustomPresetAction: (
+    reasonId: string,
+    label: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onOpenAndroidInstall: () => void;
   onReplaySplash: () => void;
 }
 
@@ -41,6 +45,7 @@ export function SettingsSheet({
   onClose,
   onSaveSettings,
   onAddCustomPresetAction,
+  onOpenAndroidInstall,
   onReplaySplash,
 }: SettingsSheetProps) {
   const [windDownTime, setWindDownTime] = useState(profile.windDownTime);
@@ -104,10 +109,17 @@ export function SettingsSheet({
   const handleAddPreset = async () => {
     const clean = customActionLabel.trim();
     if (!clean) return;
-    await onAddCustomPresetAction(customReasonId, clean);
-    setCustomActionLabel("");
-    setSavedError(false);
-    setSavedMsg(`已添加到「${reasonPresets.find((r) => r.id === customReasonId)?.shortLabel}」预设动作`);
+    const res = await onAddCustomPresetAction(customReasonId, clean);
+    if (res.ok) {
+      setCustomActionLabel("");
+      setSavedError(false);
+      const targetName =
+        reasonPresets.find((r) => r.id === customReasonId)?.shortLabel || "当前";
+      setSavedMsg(`已添加到「${targetName}」预设动作`);
+    } else {
+      setSavedError(true);
+      setSavedMsg(res.error || "添加失败，请换一句更自然的表达");
+    }
   };
 
   return (
@@ -120,7 +132,7 @@ export function SettingsSheet({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className={`max-h-[90dvh] w-full max-w-[420px] space-y-4 overflow-y-auto rounded-2xl border p-4 shadow-xl ${panelStyle}`}>
+      <div className={`max-h-[90dvh] w-full max-w-[420px] space-y-4 overflow-x-clip overflow-y-auto rounded-2xl border p-4 shadow-xl ${panelStyle}`}>
         <div className="flex items-center justify-between">
           <h3 className="text-base font-semibold">偏好与预设小动作</h3>
           <button type="button" onClick={onClose} aria-label="关闭" className="p-1 opacity-70">
@@ -207,22 +219,22 @@ export function SettingsSheet({
         {/* Bedtime Times & Wearable Source */}
         <section className={`space-y-3 rounded-2xl border p-3.5 ${subCard}`}>
           <div className="grid grid-cols-2 gap-2.5 text-xs">
-            <label className="space-y-1">
+            <label className="min-w-0 space-y-1">
               <span className={mutedText}>收拾上床提醒时间</span>
               <input
                 type="time"
                 value={windDownTime}
                 onChange={(e) => setWindDownTime(e.target.value)}
-                className={`w-full rounded-xl border px-2.5 py-1.5 text-xs ${inputStyle}`}
+                className={`w-full min-w-0 rounded-xl border px-2.5 py-1.5 text-xs ${inputStyle}`}
               />
             </label>
-            <label className="space-y-1">
+            <label className="min-w-0 space-y-1">
               <span className={mutedText}>早睡标绿截止线</span>
               <input
                 type="time"
                 value={targetBedtime}
                 onChange={(e) => setTargetBedtime(e.target.value)}
-                className={`w-full rounded-xl border px-2.5 py-1.5 text-xs ${inputStyle}`}
+                className={`w-full min-w-0 rounded-xl border px-2.5 py-1.5 text-xs ${inputStyle}`}
               />
             </label>
           </div>
@@ -263,7 +275,7 @@ export function SettingsSheet({
           <select
             value={customReasonId}
             onChange={(e) => setCustomReasonId(e.target.value)}
-            className={`w-full rounded-xl border px-2.5 py-2 text-xs ${inputStyle}`}
+            className={`w-full min-w-0 max-w-full rounded-xl border px-2.5 py-2 text-xs ${inputStyle}`}
           >
             {reasonPresets.map((r) => (
               <option key={r.id} value={r.id}>
@@ -293,6 +305,40 @@ export function SettingsSheet({
           </div>
         </section>
 
+        {/* Android APK Download & Classmate Share */}
+        <section className={`rounded-2xl border p-3.5 ${subCard}`}>
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenAndroidInstall();
+            }}
+            data-testid="settings-open-android-install-btn"
+            className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-left transition ${inputStyle}`}
+          >
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-xs font-medium">
+                <Smartphone
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    isNight ? "text-[#7EA98C]" : "text-[#2F5E40]"
+                  }`}
+                />
+                <span>下载安卓安装包 (.apk) / 分享给同学</span>
+              </p>
+              <p className={`mt-0.5 text-[11px] ${mutedText}`}>
+                轻量包不到 1MB，也支持免安装 3 秒装到桌面
+              </p>
+            </div>
+            <span
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                isNight ? "bg-[#1A3528] text-[#9AD4AD]" : "bg-[#E8F4EB] text-[#2F5E40]"
+              }`}
+            >
+              打开
+            </span>
+          </button>
+        </section>
+
         {/* Cross-platform Push Endpoints */}
         <section className={`space-y-2.5 rounded-2xl border p-3.5 ${subCard}`}>
           <p className="text-xs font-medium">全端睡前推送配置（手机 / 平板 / 电脑，可选）</p>
@@ -319,6 +365,9 @@ export function SettingsSheet({
                   if (res.ok) {
                     setSavedMsg("已清空示例数据，今晚就是你的第一晚");
                     setSavedError(false);
+                  } else {
+                    setSavedError(true);
+                    setSavedMsg(res.error || "清空示例失败");
                   }
                 }}
                 data-testid="start-fresh-btn"
@@ -351,11 +400,13 @@ export function SettingsSheet({
 
         {savedMsg && (
           <p
-            className={`text-center text-xs font-medium ${
+            role={savedError ? "alert" : "status"}
+            data-testid="settings-feedback-msg"
+            className={`text-center text-xs font-medium break-words ${
               savedError
                 ? isNight
-                  ? "text-[#FECACA]"
-                  : "text-[#991B1B]"
+                  ? "text-[#F3C6BA]"
+                  : "text-[#8C3B28]"
                 : isNight
                   ? "text-[#9AD4AD]"
                   : "text-[#2F5E40]"

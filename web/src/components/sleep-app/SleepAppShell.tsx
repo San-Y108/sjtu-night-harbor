@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   Bell,
   Calendar,
@@ -8,18 +8,21 @@ import {
   Menu,
   Moon,
   Settings,
+  Smartphone,
   Sun,
   X,
 } from "lucide-react";
 import type {
   AppTheme,
   ExperienceBlockerId,
+  MorningEnergyLevel,
   NavScheme,
   SleepAppNotificationsBundle,
   SleepAppState,
   WearableSource,
 } from "@/lib/sleep-app/types";
 import { resolveCompanionStage } from "@/lib/sleep-app/validation";
+import { AndroidInstallSheet } from "./AndroidInstallSheet";
 import { DdlTodoView } from "./DdlTodoView";
 import { ImportDdlModal } from "./ImportDdlModal";
 import { NotificationFlowDrawer } from "./NotificationFlowDrawer";
@@ -28,10 +31,37 @@ import { SleepCalendarView } from "./SleepCalendarView";
 import { SplashCalendarGate } from "./SplashCalendarGate";
 import { TonightHomeView } from "./TonightHomeView";
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+}
+
+function getIsInstalledAndroidOrStandalone(): boolean {
+  if (typeof window === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  if (ua.includes("WananXiaojiAndroid")) return true;
+  if (window.matchMedia?.("(display-mode: standalone)").matches) return true;
+  if ((navigator as Navigator & { standalone?: boolean }).standalone === true) return true;
+  if (document.referrer.startsWith("android-app://")) return true;
+  return false;
+}
+
+function subscribeInstalledState(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const mq = window.matchMedia?.("(display-mode: standalone)");
+  mq?.addEventListener?.("change", onStoreChange);
+  window.addEventListener("appinstalled", onStoreChange);
+  return () => {
+    mq?.removeEventListener?.("change", onStoreChange);
+    window.removeEventListener("appinstalled", onStoreChange);
+  };
+}
+
 interface SleepAppShellProps {
   initialState: SleepAppState;
   initialNotifications: SleepAppNotificationsBundle;
   initialShowSplash?: boolean;
+  initialInstallPrompt?: boolean;
 }
 
 const PAGE_LABELS = ["今晚", "日历", "待办"] as const;
@@ -40,6 +70,7 @@ export function SleepAppShell({
   initialState,
   initialNotifications,
   initialShowSplash = true,
+  initialInstallPrompt = false,
 }: SleepAppShellProps) {
   const [state, setState] = useState<SleepAppState>(initialState);
   const [notifications, setNotifications] =
@@ -51,11 +82,80 @@ export function SleepAppShell({
   const [flowInitialStage, setFlowInitialStage] = useState<1 | 2 | 3 | 4>(4);
   const [importOpen, setImportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [androidInstallOpen, setAndroidInstallOpen] = useState(false);
+  const [canPromptPwaInstall, setCanPromptPwaInstall] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   const touchStartX = useRef<number | null>(null);
+  const deferredInstallPromptRef = useRef<BeforeInstallPromptEvent | null>(null);
+  const didAutoOpenInstallRef = useRef(false);
+
+  const isInstalledAndroidOrStandalone = useSyncExternalStore(
+    subscribeInstalledState,
+    getIsInstalledAndroidOrStandalone,
+    () => false,
+  );
 
   const isNight = state.profile.theme === "night";
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+    navigator.serviceWorker
+      ?.register("/sleep-sw.js", { scope: "/sleep" })
+      .catch(() => {
+        // Silent fallback in restricted WebViews or unsupported environments
+      });
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      deferredInstallPromptRef.current = event as BeforeInstallPromptEvent;
+      setCanPromptPwaInstall(true);
+    };
+    const onAppInstalled = () => {
+      deferredInstallPromptRef.current = null;
+      setCanPromptPwaInstall(false);
+      setAndroidInstallOpen(false);
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+    window.addEventListener("appinstalled", onAppInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", onAppInstalled);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || didAutoOpenInstallRef.current) return;
+    const wantsInstall =
+      initialInstallPrompt ||
+      new URLSearchParams(window.location.search).get("install") === "android";
+    if (!wantsInstall || getIsInstalledAndroidOrStandalone()) return;
+    const timer = window.setTimeout(() => {
+      if (didAutoOpenInstallRef.current) return;
+      didAutoOpenInstallRef.current = true;
+      setAndroidInstallOpen(true);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [initialInstallPrompt]);
+
+  const handleTriggerPwaInstall = useCallback(async () => {
+    const promptEvent = deferredInstallPromptRef.current;
+    if (!promptEvent) return "unavailable" as const;
+    try {
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      deferredInstallPromptRef.current = null;
+      setCanPromptPwaInstall(false);
+      return choice.outcome === "accepted" ? ("accepted" as const) : ("dismissed" as const);
+    } catch {
+      deferredInstallPromptRef.current = null;
+      setCanPromptPwaInstall(false);
+      return "unavailable" as const;
+    }
+  }, []);
 
   const handleFinishSplash = useCallback(() => {
     try {
@@ -76,14 +176,15 @@ export function SleepAppShell({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (flowOpen) setFlowOpen(false);
+      if (androidInstallOpen) setAndroidInstallOpen(false);
+      else if (flowOpen) setFlowOpen(false);
       else if (importOpen) setImportOpen(false);
       else if (settingsOpen) setSettingsOpen(false);
       else if (sidebarOpen) setSidebarOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [flowOpen, importOpen, settingsOpen, sidebarOpen]);
+  }, [androidInstallOpen, flowOpen, importOpen, settingsOpen, sidebarOpen]);
 
   const applyServerPayload = (data: {
     state?: SleepAppState;
@@ -131,17 +232,63 @@ export function SleepAppShell({
     if (data.ok) applyServerPayload(data);
   };
 
-  const handleAddCustomPresetAction = async (reasonId: string, label: string) => {
+  const handleAddCustomPresetAction = async (
+    reasonId: string,
+    label: string,
+  ): Promise<{ ok: boolean; error?: string }> => {
     const data = await postJson("/api/sleep-app/plan", {
       mode: "update_preset",
       reasonId,
       customActionLabel: label,
     });
+    if (data.ok) {
+      applyServerPayload(data);
+      return { ok: true };
+    }
+    return {
+      ok: false,
+      error: typeof data.error === "string" && data.error ? data.error : "添加预设动作失败",
+    };
+  };
+
+  const handleSetCapsule = async (payload: {
+    capsuleId?: string;
+    label?: string;
+    shortTag?: string;
+  }) => {
+    const data = await postJson("/api/sleep-app/plan", {
+      mode: "set_capsule",
+      ...payload,
+    });
+    if (data.ok) applyServerPayload(data);
+    return {
+      ok: Boolean(data.ok),
+      message: typeof data.message === "string" ? data.message : undefined,
+    };
+  };
+
+  const handleUnsealCapsule = async (target: "pending" | "tonight" = "pending") => {
+    const data = await postJson("/api/sleep-app/plan", {
+      mode: "unseal_capsule",
+      target,
+    });
+    if (data.ok) applyServerPayload(data);
+    return {
+      ok: Boolean(data.ok),
+      message: typeof data.message === "string" ? data.message : undefined,
+    };
+  };
+
+  const handleRecordMorningFeel = async (energy: MorningEnergyLevel) => {
+    const data = await postJson("/api/sleep-app/plan", {
+      mode: "record_morning_feel",
+      energy,
+    });
     if (data.ok) applyServerPayload(data);
   };
 
   const handleCompleteWinddown = async (payload: {
-    action: "complete" | "experience" | "snooze_10m";
+    action: "complete" | "experience" | "snooze_10m" | "guilt_free_20m";
     experienceBlocker?: ExperienceBlockerId;
   }) => {
     const data = await postJson("/api/sleep-app/winddown", payload);
@@ -153,6 +300,12 @@ export function SleepAppShell({
           : typeof data.error === "string"
             ? data.error
             : undefined,
+      isGentleShiftWin:
+        typeof data.isGentleShiftWin === "boolean" ? data.isGentleShiftWin : undefined,
+      leisureAllowanceUntil:
+        typeof data.leisureAllowanceUntil === "string"
+          ? data.leisureAllowanceUntil
+          : undefined,
     };
   };
 
@@ -264,11 +417,11 @@ export function SleepAppShell({
   if (showSplash) {
     return (
       <div
-        className={`min-h-[100dvh] ${
+        className={`min-h-[100dvh] w-full overflow-x-clip ${
           isNight ? "bg-[#0D0F13]" : "bg-[#EFECE4]"
         }`}
       >
-        <div className="mx-auto max-w-[430px] shadow-sm">
+        <div className="mx-auto w-full max-w-[430px] overflow-x-clip shadow-sm">
           <SplashCalendarGate
             calendarDays={state.calendarDays}
             theme={state.profile.theme}
@@ -282,48 +435,64 @@ export function SleepAppShell({
   return (
     <div
       data-testid="sleep-app-shell"
-      className={`min-h-[100dvh] transition-colors ${
+      className={`min-h-[100dvh] w-full overflow-x-clip transition-colors ${
         isNight ? "bg-[#0D0F13]" : "bg-[#EFECE4]"
       }`}
     >
       <div
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
-        className={`relative mx-auto flex min-h-[100dvh] max-w-[430px] flex-col ${
+        className={`relative mx-auto flex min-h-[100dvh] w-full max-w-[430px] flex-col overflow-x-clip ${
           isNight ? "bg-[#131519] text-[#EFECE6]" : "bg-[#FAF9F5] text-[#1C1B18]"
         }`}
       >
         {/* Minimalist Top Bar */}
         <header
-          className={`sticky top-0 z-20 flex items-center justify-between border-b px-4 py-3 backdrop-blur-sm ${
+          className={`sticky top-0 z-20 flex items-center justify-between gap-1.5 border-b px-3 py-3 backdrop-blur-sm sm:px-4 ${
             isNight
               ? "border-[#242832] bg-[#131519]/90"
               : "border-[#EAE6DD] bg-[#FAF9F5]/90"
           }`}
         >
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {state.profile.navScheme === "sidebar" && (
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
                 aria-label="打开左侧导航"
                 data-testid="open-sidebar-btn"
-                className={`rounded-xl border p-1.5 transition ${
+                className={`shrink-0 rounded-xl border p-1.5 transition ${
                   isNight ? "border-[#2D323C] hover:bg-[#1E222A]" : "border-[#E3DFD6] hover:bg-white"
                 }`}
               >
                 <Menu className="h-4 w-4" />
               </button>
             )}
-            <div>
-              <h1 className="text-sm font-semibold tracking-tight">晚安小记</h1>
-              <p className={`text-[11px] ${isNight ? "text-[#9D9890]" : "text-[#6E6A63]"}`}>
+            <div className="shrink-0">
+              <h1 className="whitespace-nowrap text-sm font-semibold tracking-tight">晚安小记</h1>
+              <p className={`whitespace-nowrap text-[11px] ${isNight ? "text-[#9D9890]" : "text-[#6E6A63]"}`}>
                 {PAGE_LABELS[activePage]}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+            {!isInstalledAndroidOrStandalone && (
+              <button
+                type="button"
+                onClick={() => setAndroidInstallOpen(true)}
+                data-testid="open-android-install-btn"
+                className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-1 text-[11px] font-medium transition ${
+                  isNight
+                    ? "border-[#365C43] bg-[#172B1F] text-[#B7E6C7] hover:bg-[#1E3728]"
+                    : "border-[#C6DACB] bg-[#EEF6F0] text-[#265035] hover:bg-[#E2EFE6]"
+                }`}
+              >
+                <Smartphone className="h-3.5 w-3.5 shrink-0" />
+                <span>安卓版</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => {
@@ -331,13 +500,13 @@ export function SleepAppShell({
                 setFlowOpen(true);
               }}
               data-testid="open-notification-flow-btn"
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition ${
+              className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-1 text-[11px] transition sm:px-2.5 sm:text-xs ${
                 isNight
                   ? "border-[#2D323C] bg-[#1B1E24] text-[#DFDCD4] hover:bg-[#242830]"
                   : "border-[#E3DFD6] bg-white text-[#4A463F] hover:bg-[#F3EFE6]"
               }`}
             >
-              <Bell className="h-3.5 w-3.5" />
+              <Bell className="h-3.5 w-3.5 shrink-0" />
               <span>消息预览</span>
             </button>
 
@@ -349,7 +518,7 @@ export function SleepAppShell({
                 })
               }
               aria-label="切换日夜色调"
-              className={`rounded-full border p-1.5 transition ${
+              className={`shrink-0 rounded-full border p-1.5 transition ${
                 isNight ? "border-[#2D323C] bg-[#1B1E24]" : "border-[#E3DFD6] bg-white"
               }`}
             >
@@ -361,7 +530,7 @@ export function SleepAppShell({
               onClick={() => setSettingsOpen(true)}
               aria-label="打开设置"
               data-testid="open-settings-btn"
-              className={`rounded-full border p-1.5 transition ${
+              className={`shrink-0 rounded-full border p-1.5 transition ${
                 isNight ? "border-[#2D323C] bg-[#1B1E24]" : "border-[#E3DFD6] bg-white"
               }`}
             >
@@ -371,15 +540,15 @@ export function SleepAppShell({
         </header>
 
         {/* Active Core Page Content */}
-        <main className="flex-1 px-4 pt-4 pb-24">
+        <main className="min-w-0 flex-1 px-4 pt-4 pb-24">
           {errorBanner && (
             <div
               role="alert"
               data-testid="sleep-app-error-banner"
               className={`mb-3 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
                 isNight
-                  ? "border-[#5D2E36] bg-[#3C1F24] text-[#FECACA]"
-                  : "border-[#FECACA] bg-[#FEF2F2] text-[#7F1D1D]"
+                  ? "border-[#5A342B] bg-[#2B1B18] text-[#F3C6BA]"
+                  : "border-[#E5B8A8] bg-[#FDF3EF] text-[#8C3B28]"
               }`}
             >
               <span>{errorBanner}</span>
@@ -399,9 +568,15 @@ export function SleepAppShell({
               profile={state.profile}
               reasonPresets={state.reasonPresets}
               tonightPlan={state.tonightPlan}
+              calendarDays={state.calendarDays}
+              tonightCapsule={state.tonightCapsule ?? null}
+              pendingMorningCapsule={state.pendingMorningCapsule ?? null}
               latestWakeEvent={state.latestWakeEvent}
               ddlNudge={notifications.ddlNudge}
               onSelectTonightPlan={handleSelectTonightPlan}
+              onSetCapsule={handleSetCapsule}
+              onUnsealCapsule={handleUnsealCapsule}
+              onRecordMorningFeel={handleRecordMorningFeel}
               onOpenBedtimeModal={() => {
                 setFlowInitialStage(4);
                 setFlowOpen(true);
@@ -575,6 +750,7 @@ export function SleepAppShell({
             theme={state.profile.theme}
             profile={state.profile}
             tonightPlan={state.tonightPlan}
+            tonightCapsule={state.tonightCapsule ?? null}
             latestWakeTime={state.latestWakeEvent.wakeTime}
             notifications={notifications}
             onClose={() => setFlowOpen(false)}
@@ -605,7 +781,19 @@ export function SleepAppShell({
             onClose={() => setSettingsOpen(false)}
             onSaveSettings={handleSaveSettings}
             onAddCustomPresetAction={handleAddCustomPresetAction}
+            onOpenAndroidInstall={() => setAndroidInstallOpen(true)}
             onReplaySplash={() => setShowSplash(true)}
+          />
+        )}
+
+        {androidInstallOpen && (
+          <AndroidInstallSheet
+            open={androidInstallOpen}
+            theme={state.profile.theme}
+            canPromptPwaInstall={canPromptPwaInstall}
+            isStandaloneOrApk={isInstalledAndroidOrStandalone}
+            onTriggerPwaInstall={handleTriggerPwaInstall}
+            onClose={() => setAndroidInstallOpen(false)}
           />
         )}
       </div>
