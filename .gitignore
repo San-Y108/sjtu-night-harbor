@@ -24,3 +24,10 @@ pnpm-debug.log*
 
 # Local multi-agent-mesh runtime state & signing keys
 explorations/
+
+# Android offline bundle & Gradle build artifacts
+android-app/app/src/main/assets/app/
+android-app/.gradle/
+android-app/build/
+android-app/app/build/
+web/.android-bundle-dist/

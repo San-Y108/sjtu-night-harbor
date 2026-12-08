@@ -1,0 +1,44 @@
+WananXiaoji (Android v1.5.0) - Third-Party Open Source Notices
+==============================================================
+
+This application is an independent campus sleep-support project and is not
+affiliated with, endorsed by, or officially sponsored by Xiaomi Corporation
+or Jianguoyun (Nutstore).
+
+The Android native shell has zero third-party Gradle/Maven runtime libraries.
+The optional Xiaomi sleep cloud synchronization client (XiaomiWire.java and
+XiaomiSleep.java) re-implements the Xiaomi Mi Fitness (miothealth) transport
+and protocol design documented by the following MIT-licensed projects:
+
+1. Jenwein/mifit
+   Repository: https://github.com/Jenwein/mifit
+   Commit:     0fe503c
+   License:    MIT License
+   Full text:  assets/licenses/mifit-MIT.txt
+   Upstream:   assets/licenses/mifit-THIRD-PARTY.txt
+   Scope:      Xiaomi account browser-confirmed long-polling login
+               (longPolling/loginUrl), pass/serviceLogin session renewal,
+               STS serviceToken exchange (clientSign), RC4-drop1024 request
+               signing/encryption, and aggregated daily_report sleep record
+               query/normalization protocol (region_tag: cn).
+
+2. kevinkwee/Mi-Fitness-Sync
+   Repository: https://github.com/kevinkwee/Mi-Fitness-Sync
+   Author:     Kevin Kwee (kevinkwee)
+   License:    MIT License
+   Full text:  assets/licenses/mifit-THIRD-PARTY.txt
+   Scope:      Upstream protocol inspiration credited by Jenwein/mifit for
+               Xiaomi Mi Fitness cloud transport, STS token exchange, request
+               signing, and RC4-drop1024 encryption.
+
+Local modifications in WananXiaoji:
+- Clean-room Java 17 implementation using only Android SDK / standard JDK APIs.
+- Strict HTTPS + public IP SSRF filtering (NativeHttp.publicHttps) and exact
+  host allowlists for Xiaomi account, long-polling, STS, and CN health APIs.
+- Hardware-backed Android Keystore AES/GCM/NoPadding storage for local renewal
+  credentials (never uploaded to Jianguoyun WebDAV or anonymous research JSON).
+- Asia/Shanghai 05:00 sleep-cycle date attribution aligned with the web app.
+
+For complete license texts, see:
+- licenses/mifit-MIT.txt
+- licenses/mifit-THIRD-PARTY.txt
