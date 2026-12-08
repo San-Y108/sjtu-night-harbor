@@ -1,15 +1,15 @@
-# 晚安小记（`/sleep`）第二阶段完整迭代编年史（`#26 v2.6.0` -> `#31 v3.1.0`）
+# 晚安小记（`/sleep`）第二阶段完整迭代编年史（`#26 v2.6.0` -> `#32 v3.2.0`）
 
-> 本文档延续 `docs/00` - `docs/20` 编号体系，接续 [20-product-evolution-chronicle.md](./20-product-evolution-chronicle.md)（第一阶段「夜泊 Night Harbor」`#01 v0.1.0` -> `#25 v2.5.0`），完整记录第二阶段主线 **「晚安小记」** 从立项到触感交互与安卓原生 App 落地的每一步迭代。
+> 本文档延续 `docs/00` - `docs/20` 编号体系，接续 [20-product-evolution-chronicle.md](./20-product-evolution-chronicle.md)（第一阶段「夜泊 Night Harbor」`#01 v0.1.0` -> `#25 v2.5.0`），完整记录第二阶段主线 **「晚安小记」** 从立项到触感交互、微心理在线学习与 Stage 2 反事实评估管线落地的每一步迭代。
 >
 > - **公开仓库**：https://github.com/San-Y108/sjtu-night-harbor
 > - **线上主入口**：https://sjtu-sleep-app.vercel.app （自动跳转 `/sleep`）
 > - **安卓安装引导页**：https://sjtu-sleep-app.vercel.app/sleep?install=android
-> - **配套进度手册**：[TEAM_PROGRESS_OVERVIEW.md](./TEAM_PROGRESS_OVERVIEW.md) | **工程流水账**：[evolution-log.md](./evolution-log.md)
+> - **配套文档**：[TEAM_PROGRESS_OVERVIEW.md](./TEAM_PROGRESS_OVERVIEW.md) | [evolution-log.md](./evolution-log.md) | [22-micro-psychology-and-model-roadmap.md](./22-micro-psychology-and-model-roadmap.md) | [23-campus-7day-trial-protocol.md](./23-campus-7day-trial-protocol.md)
 
 ---
 
-## 六步演进总览表（`#26 v2.6.0` -> `#31 v3.1.0`）
+## 七步演进总览表（`#26 v2.6.0` -> `#32 v3.2.0`）
 
 | 序号 / 版本 | 日期与波次 | 参考提交 / 产物 | 核心里程碑 | 测试与终审 |
 |---|---|---|---|---|
@@ -17,10 +17,11 @@
 | **#27 `v2.7.0`** | `2026-12-06` | `7f32a8b`（本地 Git 已归档） | 抗心理逆反（Anti-Reactance）留存升级、Upstash Redis 持久化、独立上线 `sjtu-sleep-app.vercel.app` | `verify-sleep-app.mjs` **6/6** + 旧版 **30/30** |
 | **#28 `v2.8.0`** | `2026-12-07 ~ 12-08` (Waves 1-2) | 3 份深度研究手册（共 1,309 行） | 逆人性机制 + 18 款跨行业软件闭环图谱、深夜 `00:15` 断点审计、30 天长期接受飞轮 | 静态核验全通、零 `U+00B7` 中点 |
 | **#29 `v2.9.0`** | `2026-12-08` (Wave 3 `psych-loop-v4`) | `b8517a1` / `4647af5` / `e1b277b`（发布流水） | 四大顺人性闭环落地（`05:00` 切日、跨夜胶囊、20m 纯玩、15s `4-4-7` 呼吸、阶梯窗、诚实 6 晚体感账本）+ 6 项盲审缺陷清零 | `verify-sleep-app.mjs` **10/10** / 终审 **96/100 (`strong`)** |
-| **#30 `v3.0.0`** | `2026-12-08` (Wave 4 `android-trial-v5`) | `f6f861d`（发布流水）/ APK `v1.3.0` | 安卓双通道试用交付：25 KB 零依赖签名 WebView 壳、离线呼吸页、GitHub Actions 云端自动编签、动态 PNG 图标与 `/sleep-sw.js` | `verify-sleep-app.mjs` **12/12** / 终审 **96/100 (`strong`)** |
+| **#30 `v3.0.0`** | `2026-12-08` (Wave 4 `android-trial-v5`) | `f6f861d`（发布流水）/ APK `v1.3.0` | 安卓双通道试用交付：零依赖签名 WebView 壳（约 25-29 KB）、离线呼吸页、GitHub Actions 云端自动编签、动态 PNG 图标与 `/sleep-sw.js` | `verify-sleep-app.mjs` **12/12** / 终审 **96/100 (`strong`)** |
 | **#31 `v3.1.0`** | `2026-12-08` (Wave 5 `tactile-ux-v6` + Wave 6 P2 收口) | 已同步 `main` 主分支 | 全链路触感微交互（轴锁横滑、三胶囊底栏、`<16ms` 乐观更新、下拉抽屉）+ 安卓 `WananNativeBridge` 零权限微震/状态栏/返回手势 + 3 项 P2 清零 | `verify-sleep-app.mjs` **13/13** / 终审 **95/100 (`strong`)** + `390x844` 零溢出 |
+| **#32 `v3.2.0`** | `2026-12-08` (Wave 7 `micro-psych-bandit-v7`) | 蓝图 `docs/22` + 引擎 + 试用手册 `docs/23` + `scripts/stage2_offline_eval.py` | `05:00` 睡眠切日全链路统一、挂心 DDL 一键暂存明早、Stage 1 在线 Contextual Bandit 与静默退避、零隐私 `wanan-stage2-anon-v1` 导出与 Stage 2 反事实评估管线 | `verify-sleep-app.mjs` **15/15** + 旧版 **30/30** + `stage2_offline_eval.py --self-test` **11/11** / 终审 **96/100 (`strong`)** |
 
-> **版本记录说明**：`#26`（`c268e0a`）与 `#27`（`7f32a8b`）已归档于仓库历史提交；`#28`-`#31` 的提交号（`b8517a1` / `4647af5` / `e1b277b` / `f6f861d`）对应各波次独立发布记录，当前仓库主分支已整合全部最新源码、团队文档与验证脚本，旧版「夜泊」基线保持零侵入。
+> **版本记录说明**：`#26`（`c268e0a`）与 `#27`（`7f32a8b`）已归档于仓库历史提交；`#28`-`#31` 的提交号（`b8517a1` / `4647af5` / `e1b277b` / `f6f861d`）对应各波次独立发布记录，`#32 v3.2.0`（Wave 7）整合微心理在线学习与 Stage 2 离线评估管线，已通过独立异构复审 `96/100 (strong)` 并全量同步至公开仓库 `main` 分支与 Vercel 线上环境；旧版「夜泊」基线保持零侵入。
 
 ---
 
@@ -158,7 +159,7 @@
   - **智能边缘返回与防误触退出**：按返回键或曲面屏侧滑时，按优先级执行：`window.__wananHandleBack()` 关抽屉或回「今晚」页 -> `webView.canGoBack()` -> 回到首页（或离线页）后首次提示「再按一次退出晚安小记」，**`1800ms`（1.8 秒）内** 再次按返回才退出。
   - 离线 `4-4-7` 呼吸页按钮补齐 `:active scale(0.97)` 回弹与轻触感。
 - **Wave 6 P2 细节收口（3 项 Web P2 已实装清零）**：
-  Wave 5 终审（95/100）指出 3 项不影响上线的 Web 手感细节，在 Wave 6（`l1-w6-p2-polish`，仅改 2 个文件）已全部清零并通过 `tsc` + `pnpm lint` + `pnpm build`（0 错 0 警告）：
+  Wave 5 终审（95/100）指出 3 项不影响上线的 Web 手感细节，在 Wave 6（`l1-w6-p2-polish`，仅改 2 个文件）已全部清零并通过 `tsc` + `pnpm lint`（0 错 0 警告）：
   1. `TactileSheetFrame.tsx` 改为纵向 `flex` 布局，顶部拖拽条与关闭按钮固定置顶，内容区独立滚动并防滚动穿透；拖拽状态拆入仅 `open` 时挂载的内部组件，重开自动归零。
   2. `SleepAppShell.tsx` 轻提示 `Toast` 层级由 `z-40` 提升至 `z-[60]`，打开底部抽屉时不再被遮罩（`z-50`）挡住。
   3. `SleepAppShell.tsx` 新增 `shouldSnapBack` 状态（仅未翻页/取消时做 `220ms` 回弹，成功翻页立即归零，避免与入场滑页动画反向叠加），并放宽横滑起手区（不再拦截日历格等普通按钮与链接，仅排除输入框、可编辑区与 `data-no-page-swipe`，水平移动 `>= 10px` 且 `|dx| > |dy| * 1.25` 才锁定翻页）。
@@ -167,7 +168,44 @@
 
 ---
 
-## 附录：13 套自动化验收套件清单（`web/scripts/verify-sleep-app.mjs`）
+## 第 7 章 `#32 v3.2.0`：7 切面微心理承接、Stage 1 在线 Contextual Bandit 与 Stage 2 反事实评估管线
+
+- **日期与波次**：`2026-12-08`，Wave 7 `micro-psych-bandit-v7`（前置蓝图 [22-micro-psychology-and-model-roadmap.md](./22-micro-psychology-and-model-roadmap.md)，由双并行 L1 分支 `l1-w7-psych-bandit-engine` 与 `l1-w7-trial-and-stage2-pipeline` 协同交付，经独立异构盲审抓出并清零 1 项 P1 + 3 项 P2 后终审 **96/100 `strong`**）
+- **痛点起因**：
+  1. 在进入校园试用前，团队明确否决了“微调深夜劝睡聊天大模型（LLM）”路线（睡前打字聊天会抬高认知唤醒、小样本易出塑料模板且存在深夜情绪安全边界），转向 **“零打字微心理精准承接 + 个体干预时机小模型”**。
+  2. 既有代码中，`tonightCapsule` 已按上海 `05:00` 切日，但 `store.ts` 与 `winddown/route.ts` 仍残留 `00:00` 自然日逻辑，导致 `01:30` 点“完成了 / 记经验”会落入新一天日历格并让次日奖励错位。
+  3. 不同同学在 22:30 自由补偿、23:30 DDL 反刍、00:30 刷屏瘫痪时卡点完全不同，需要个体在线学习卡片排序与静默退避，同时具备零隐私匿名导出与离线反事实评估（OPE）管线，把校园 7-14 天试用数据直接变成可答辩的实证证据。
+- **四大核心升级内容**：
+  1. **`05:00` 睡眠切日全链路统一**
+     - 将 `store.ts`（`tonightPlan.date`）、`winddown/route.ts` 与 `plan/route.ts` 全部对齐至 `getSleepCycleDateStr(now, 5)`，过零点 `00:00 - 04:59` 的收尾动作、记经验、胶囊与 `usedLeisure20mTonight` / `snoozeCountTonight` 计数稳稳归属“今晚”周期日。
+  2. **挂心 DDL 一键暂存明早（`park_ddl`，缓解蔡格尼克反刍）**
+     - `AppDdlItem` 新增 `parkedForMorningDate` / `parkedFromCycleDate`；`POST /api/sleep-app/plan` 新增 `mode: "park_ddl"`（配合 `ddl/route.ts`），支持深夜 1 键把最挂心的未完成待办暂存交给明早，次日晨起卡片温和提醒（`isMorningParkedReminder`），无需写长复盘。
+  3. **Stage 1 在线 Contextual Bandit 与静默退避**
+     - `web/src/lib/sleep-app/types.ts` 新增全套可选向后兼容契约（`MicroPsychPhaseId`、`NightCardArmId`、`BanditContextBucket`、`WindowShiftDecision`、`SilenceMode`、`BetaArmPosterior`、`ZeroTypingPsychFeatures`、`BanditDecisionLog`、`MicroPsychRoutingRecommendation`、`AnonymousResearchExportBundle`）。
+     - `web/src/lib/sleep-app/psychology-loop.ts` 落地零打字特征提取与在线分桶 Beta-Bernoulli Thompson Sampling 纯函数族：`extractZeroTypingFeatures`、`classifyMicroPsychPhase`、`evaluateMicroPsychRouting`、`ensureDecisionLogForRouting`、`settleBanditRewardsForDate`（`autonomy_window` / `ddl_rumination` / `scroll_paralysis` 三大探索桶 + 心理学强先验 `BANDIT_ARM_PRIORS` 和为 4 + 观测分量衰减 `BANDIT_DECAY_GAMMA = 0.92` + `BANDIT_EPSILON_FLOOR = 0.10` 保底探索 + 128 次采样估算 `propensity` + 同一 `cycleDate` 同桶确定性复用防刷新乱跳 + `decisionLogs` 60 条 FIFO 截断控制 KV 体积）。
+     - `POST /api/sleep-app/plan` 新增 `mode: "log_micro_signal"`，并在 `record_morning_feel` 后幂等结算 `0..1` 延迟复合奖励；`push/test/route.ts` 接入 `silenceMode` / `silent_backoff` 静默退避保护；`copy-engine.ts`、`TonightHomeView.tsx`、`NotificationFlowDrawer.tsx`、`SleepAppShell.tsx` 接入 `psychRouting` 首屏主推排序与已解锁 `>=6` 且双组 `>=2` 个人体感晚间轻回显（`personalProofEcho`），全程守住三页零打字、零红格与“我们又积累了一次经验”兜底文案。
+  4. **零隐私试用导出契约 + Stage 2 离线反事实评估管线 + 7 天试用手册**
+     - 新增第 11 条后端路由 `GET /api/sleep-app/research-export`（契约 `wanan-stage2-anon-v1`，支持 `?download=1` 下载 `wanan-stage2-anon-<userHash>.json`、`Cache-Control: no-store`），采用加盐 `SHA-256` 12 位 `anon_` 哈希与严格字段白名单，彻底剥离 `displayName`、`barkUrl`、`ntfyTopic`、DDL 标题/课程/链接及所有自由文本（自定义原因折叠为 `custom_reason`）；`SettingsSheet.tsx` 新增 1 键按钮「导出匿名科研试用数据包（不含昵称与待办文字）」（自动下载并复制剪贴板）。
+     - 新建纯 Python 3 标准库离线建模脚本 `scripts/stage2_offline_eval.py`（自动探测可选 `numpy` / `lightgbm` / `shap`，零强依赖）：
+       - 递归 **PII 防火墙**（拒绝 `displayName` / `barkUrl` / `ntfyTopic` / `title` / `url` / `userId` / `courseOrGroup` 等敏感键及 URL/邮箱/Bearer Token 字符串值，违规退出码 `2`）；
+       - **OPE 离线反事实评估**：基于真实日志 `propensity` 与按 `userHash` 跨折拟合奖励模型，计算 **IPS**、**SNIPS**、**截断 Doubly Robust（`w_max = 10`）**、**有效样本量 ESS** 及 **500 次按 `userHash` 聚类 Bootstrap 95% CI**，对比静态固定卡片基线 vs Stage 1 分桶 Thompson Sampling vs Stage 2 L2 逻辑回归 Contextual Bandit，并内置配对 DR 下界上线闸门；
+       - **4 状态睡眠心理转移模型**：输出 `S0`（稳态顺轨）/ `S1`（自由补偿拖延）/ `S2`（DDL 应激熬夜）/ `S3`（倦怠疏离风险）的经验 4x4 Markov 矩阵与 log 空间 Baum-Welch EM 4x4 隐状态 HMM 矩阵，以及 **首次晚睡后 48h 温和回访率 / 恢复率 / 未滑入 S3 比例**；
+       - **GroupKFold（by `userHash`）零泄漏交叉验证 + 特征归因表**：评估 `fresh` 与 `gentle_shift_win` 的折外 `ROC-AUC / LogLoss / Brier / BalAcc` 及标准化权重，支持 `--export-policy <path.json>` 导出 `wanan-stage2-policy-v1` 轻量权重 JSON 回灌 TypeScript；
+       - **内置 `--self-test`**：内存中构造 `24` 名交大同学 x `14` 晚（`336` 条轨迹）仿真队列，11 项全自动校验。
+     - 新建面向同学与组员的 [23-campus-7day-trial-protocol.md](./23-campus-7day-trial-protocol.md)：3 条不同风格微信邀请文案（直带 `?install=android` 与 29KB 仅联网权限/不锁屏/不打分/随时卸载说明）、知情同意与字段白名单、Day 1 / Day 3-4 / Day 7 观测清单与 3 道 60 秒轻访谈问题、以及 1 行命令生成答辩实证报告的 SOP。
+- **异构盲审抓出并清零的 4 项关键细节（`86/100 -> 96/100 strong`）**：
+  - `[P1 修复]` 无手环用户第 2 晚起在首页点晨起体感（不传 `date`）时，因 `latestWakeEvent.date` 仍停留在第 1 晚，误写第 1 晚且导致第 2 晚 Bandit 奖励未结算 -> 在 `store.ts` `05:00` 跨日滚动时自动用最新一晚日历记录同步 `latestWakeEvent`，并在 `plan/route.ts` 优先解析昨晚未结算周期日，新增 Probe C / Probe D 回归断言锁死。
+  - `[P2 修复]` 消除前端点击主推卡片时并发 `card_tap` KV 写竞态，并防止 `breath_447` / `morning_capsule` 尚未完成前误标 `acceptedTonight=true`；`guilt_free_20m` 与 `park_ddl` 原子补建当晚决策日志。
+  - `[P2 修复]` 修复 `00:00-00:29` 跨午夜时段 `openNightMin >= 23*60+30` 连续分钟判定。
+  - `[P2 修复]` 对齐试用手册与团队看板中的真实按钮文案为「清空示例，开始真实记录」。
+- **测试演进与验证状态**：
+  - Web 端：`tsc --noEmit`、`pnpm lint`、`pnpm build` 均退出码 `0`；`web/scripts/verify-sleep-app.mjs` 扩至 **15/15 PASS**（新增 Suites 14-15 与 Probe C/D 回归），旧版 `verify-api.mjs` 保持 **30/30 PASS**（合计 **45/45**），21 个改动文件 `0` 个 `U+00B7` 中点，`connectors.ts` 零改动。
+  - Stage 2 离线管线：`python3 -B -W error::ResourceWarning scripts/stage2_offline_eval.py --self-test` **11/11 PASS**（退出码 `0`），真实磁盘 `--input-dir` / 去重 / 多桶同夜 / `--export-policy` / PII 拦截全通，已通过复审 `96/100 (strong)` 并全量同步至 GitHub 与 Vercel 线上环境。
+  - *已知局限*：奖励结算当前随晨起体感提交触发（暂未建后台定时补结任务）。
+
+---
+
+## 附录：15 套自动化验收套件清单（`web/scripts/verify-sleep-app.mjs`）
 
 | 套件 | 引入版本 | 验证内容 |
 |---|---|---|
@@ -184,3 +222,5 @@
 | **11** | `v3.0.0` | Android WebAPK manifest、3 个动态 PNG 图标真实魔数与 `/sleep-sw.js` 缓存隔离卫生 |
 | **12** | `v3.0.0` | `/api/sleep-app/android-apk` `302` 直链 / `?meta=1` 元数据与 `settings.reasonPresets` 禁词拦截 |
 | **13** | `v3.1.0` | 触感微交互钩子、常驻三段胶囊底栏、`tactile.css` 编译规则与全路由零 `U+00B7` |
+| **14** | `v3.2.0` | `05:00` 睡眠切日全链路统一：过零点状态持久化、`01:30` 记经验日期归属与 `park_ddl` 次日晨起提醒 |
+| **15** | `v3.2.0` | Stage 1 Contextual Bandit 同晚确定性复用、`silent_backoff` 推送拦截、无手环跨夜体感结算与零 PII `research-export` 导出 |

@@ -2,7 +2,7 @@
 
 **上海交通大学大学生早睡陪伴项目（公开仓库：https://github.com/San-Y108/sjtu-night-harbor ）**
 
-> **给小组成员的一句话**：本仓库完整记录了从 `v0.1.0` 到 `v3.1.0` 共 **31 个版本** 的连续迭代。现在直接发给同学体验的是第二阶段主线 **「晚安小记」**（`/sleep`，`v3.1.0` / 安卓 APK `v1.3.0`），第一阶段完整图表版 **「夜泊 Night Harbor」**（`/` 根目录，`v0.1.0 - v2.5.0`）也原样保留在仓库和独立网址中，方便对照汇报和复盘。
+> **给小组成员的一句话**：本仓库完整记录了从 `v0.1.0` 到 `v3.2.0` 共 **32 个版本** 的连续迭代。现在直接发给同学体验的是第二阶段主线 **「晚安小记」**（`/sleep`，`#32 v3.2.0` / 安卓 APK `v1.3.0`），第一阶段完整图表版 **「夜泊 Night Harbor」**（`/` 根目录，`v0.1.0 - v2.5.0`）也原样保留在仓库和独立网址中，方便对照汇报和复盘。
 
 ---
 
@@ -10,47 +10,58 @@
 
 项目包含两个连续演进阶段，在同一套代码库内按目录隔离、互不干扰：
 
-- **当前主线 - 第二阶段「晚安小记」**：路由 `/sleep`，版本 `v3.1.0`（安卓签名 APK `v1.3.0` / `versionCode 103`）。砍掉复杂图表和断签焦虑，主打 3 个主页面、零红格日历、凌晨 `05:00` 睡眠切日、跨夜小确幸胶囊、睡前 `4-4-7` 慢呼吸与原生触感微交互。自动化验收 `13/13` 全绿。
-- **保留基线 - 第一阶段「夜泊 Night Harbor」**：路由 `/` 根目录，版本 `v0.1.0 - v2.5.0`（25 个历史版本 + 7 个独立部署对比站）。保留 24 小时精力与褪黑素曲线、咖啡因半衰期、14 天 DDL 热力图、午睡计时器、确定性睡眠教练与 `?pilot=1` 科研量表。自动化验收 `30/30` 全绿。
+- **当前主线 - 第二阶段「晚安小记」**：路由 `/sleep`，最新版本 **`#32 v3.2.0`**（Wave 7 `micro-psych-bandit-v7`，安卓签名 APK `v1.3.0` / `versionCode 103`）。砍掉复杂图表和断签焦虑，主打 3 个主页面、零红格日历、全链路凌晨 `05:00` 睡眠切日、跨夜小确幸胶囊、睡前 `4-4-7` 慢呼吸、原生触感微交互与零打字微心理在线路由。
+- **保留基线 - 第一阶段「夜泊 Night Harbor」**：路由 `/` 根目录，版本 `v0.1.0 - v2.5.0`（25 个历史版本 + 7 个独立部署对比站）。保留 24 小时精力与褪黑素曲线、咖啡因半衰期、14 天 DDL 热力图、午睡计时器、确定性睡眠教练与 `?pilot=1` 科研量表。
+
+### 当前版本进度卡片（`#32 v3.2.0` / Wave 7 `micro-psych-bandit-v7`）
+
+| 维度 | 最新状态（`2026-12-08`） |
+|---|---|
+| **核心版本** | **`#32 v3.2.0`**（Wave 7 异构盲审 `96/100 strong` 通过，已全量同步上线 GitHub 与 Vercel；安卓 APK 维持 `v1.3.0` / `versionCode 103`） |
+| **Wave 7 五项升级** | 1. **`05:00` 睡眠切日全链路统一**：过零点 `00:00-04:59` 的收尾、记经验、留白倒计时与胶囊统一归属昨晚睡眠周期。<br>2. **挂心 DDL 一键「先交给明早清醒的我」（`park_ddl`）**：睡前把最挂心的待办暂存明早，次日晨起温和提醒。<br>3. **Stage 1 零打字微心理路由与在线选臂**：分桶 Contextual Thompson Sampling（同夜复用不乱跳）+ 凌晨 `01:30` / 连续忽略 `>=2` 天静默退避。<br>4. **设置页一键零隐私试用导出**：新增 `GET /api/sleep-app/research-export`（契约 `wanan-stage2-anon-v1`），白名单脱敏，不含昵称、推送地址与待办文字。<br>5. **Stage 2 离线反事实评估脚本**：新增纯 Python 3 标准库 [scripts/stage2_offline_eval.py](scripts/stage2_offline_eval.py)（PII 防火墙 + SNIPS/DR + 4 状态转移矩阵 + GroupKFold）。 |
+| **回归验证** | Web 自动化 **`45/45`**（`verify-sleep-app.mjs` **`15/15`** + `verify-api.mjs` **`30/30`**）；`python3 scripts/stage2_offline_eval.py --self-test` **`11/11` PASS**；独立复审 **`96/100 strong`**。 |
+| **当前推进重点** | 按 [docs/23-campus-7day-trial-protocol.md](docs/23-campus-7day-trial-protocol.md) 启动 7 天交大同学轻试用与匿名数据回收。 |
 
 所有线上地址均已关闭登录保护，手机和电脑点开就能用：
 
 | 入口用途 | 免登录直达链接 | 说明 |
 |---|---|---|
-| **主力在线体验（推荐）** | https://sjtu-sleep-app.vercel.app | 手机/电脑免登录直开，自动直达 `/sleep` 主线（`v3.1.0`） |
+| **主力在线体验（推荐）** | https://sjtu-sleep-app.vercel.app | 手机/电脑免登录直开，自动直达 `/sleep` 主线（当前仓库 `#32 v3.2.0`） |
 | **安卓同学一站式安装引导页** | https://sjtu-sleep-app.vercel.app/sleep?install=android | 含签名 APK 下载、3 秒放到桌面引导、微信群转发文案 |
-| **安卓轻量签名安装包直链** | https://sjtu-sleep-app.vercel.app/api/sleep-app/android-apk | 自动跳转最新 `wanan-xiaoji.apk`（约 25 KB，零第三方库，仅联网权限） |
+| **安卓轻量签名安装包直链** | https://sjtu-sleep-app.vercel.app/api/sleep-app/android-apk | 自动跳转最新 `wanan-xiaoji.apk`（约 25-29 KB，零第三方库，仅联网权限） |
 | **GitHub Releases 安装包发布页** | https://github.com/San-Y108/sjtu-night-harbor/releases/tag/android-latest | 查看发布说明与 `SHA-256` 校验值，支持手动下载 |
 | **早期阶段对比入口（夜泊 `v2.5.0`）** | https://sjtu-harbor-v25.vercel.app | 第一阶段完整图表版（可附 `?density=studio` / `?density=zen` / `?pilot=1`） |
 
-> 想看一页式团队进度快照、架构图与接下来 7 天校园试用分工，直接打开 [docs/TEAM_PROGRESS_OVERVIEW.md](docs/TEAM_PROGRESS_OVERVIEW.md)。
+> 想看一页式团队进度快照与架构图，打开 [docs/TEAM_PROGRESS_OVERVIEW.md](docs/TEAM_PROGRESS_OVERVIEW.md)；准备直接拉交大同学做 7 天试用（含 3 套微信邀请模板、隐私白名单与 1 行跑数命令），打开 [docs/23-campus-7day-trial-protocol.md](docs/23-campus-7day-trial-protocol.md)。
 
 ---
 
-## 二、 为什么从复杂图表转向「晚安小记」顺人性陪伴（6 大核心机制大白话速览）
+## 二、 为什么从复杂图表转向「晚安小记」顺人性陪伴（7 大核心机制大白话速览）
 
 前期调研和同学实测暴露了一个很现实的问题：**大学生深夜 00:15 刷手机不想睡，不是不懂早睡的道理，也不是缺一张褪黑素曲线图。** 相反，一旦 App 在第一晚赶 DDL 后把连续打卡清零、标满刺眼红格子，或者弹出长篇大论的“睡眠评分不及格”，同学就会本能逆反，3 到 7 天内直接卸载。
 
-所以第二阶段「晚安小记」把所有“靠意志力硬扛、靠内疚逼自己睡”的设计全拆掉，改成了 **6 大顺人性核心机制**：
+所以第二阶段「晚安小记」把所有“靠意志力硬扛、靠内疚逼自己睡”的设计全拆掉，改成了 **7 大顺人性核心机制**：
 
 1. **每日 4 时段轻陪伴 + 一行预设睡前小动作（零打字、不弹窗打扰）**
    按 `05:00-08:59`（晨起安抚与体感）、`09:00-11:59`（早间选今晚小动作）、`12:00-21:29`（午后静默 DDL 轻提醒）、`21:30-04:59`（睡前收尾）4 个时段温和衔接。小动作全是一行话免打字点选（对应 4 类常见晚睡原因，内置 12 个一行预设短动作并支持自定义，核心快捷动作精简直白，不强行弹窗打扰）。就算今晚没完成，界面也只固定给一句 **“我们又积累了一次经验”**，绝不扣分说教。
-2. **凌晨 `05:00` 睡眠周期切日 + 跨夜「明早小确幸胶囊」**
-   大学生熬到 `01:30` 很常见，按自然日 `00:00` 切日会把昨晚和今早搅乱。晚安小记改用上海时间 **凌晨 `05:00` 切日**：`00:00-04:59` 仍算昨晚睡眠周期。睡前把没刷够的视频、热早饭、喜欢的歌或 5 分钟赖床额度存进「明早小确幸胶囊」，熬过零点不翻篇，早上 `05:00` 以后自动转到晨起待拆区——用“明早有好东西拆”的正向诱惑，替代“现在必须结束快乐”的剥夺感。
+2. **全链路凌晨 `05:00` 睡眠周期切日 + 跨夜「明早小确幸胶囊」**
+   大学生熬到 `01:30` 很常见，按自然日 `00:00` 切日会把昨晚和今早搅乱。晚安小记全链路统一采用上海时间 **凌晨 `05:00` 切日**：`00:00-04:59` 的计划、收尾、记经验、留白计时与胶囊全部归属昨晚睡眠周期。睡前把没刷够的视频、热早饭、喜欢的歌或 5 分钟赖床额度存进「明早小确幸胶囊」，熬过零点不翻篇，早上 `05:00` 以后自动转到晨起待拆区——用“明早有好东西拆”的正向诱惑，替代“现在必须结束快乐”的剥夺感。
 3. **睡前「先留 20 分钟纯玩留白」+ 15 秒 `4-4-7` 双环慢呼吸降频**
    想玩手机时越禁止越上头。睡前抽屉允许你光明正大先点 **「先留 20 分钟纯玩」**（倒计时写入状态，关掉抽屉重开也会按截止时间继续倒数，不丢失）或 **「10 分钟贪睡缓冲」**，全程不锁屏；准备收尾时跟着 **15 秒完整一轮 `4-4-7` 双环慢呼吸**（吸气 4 秒、停稳 4 秒、慢呼 7 秒，随时可停）把兴奋度降下来，呼吸完一键顺手收尾。
 4. **顺势前移阶梯窗口 + 零红格三态日历 + 诚实个人证据账本**
-   如果你最近 5 晚中位数是 `00:45` 睡，逼你今晚 `23:00` 上床只会失败。系统按近 5 晚中位数 **每次只温和前移 15-20 分钟**，给出跳一跳够得着的阶梯窗口。全站彻底清零 `#EF4444` 红色警告，日历和开屏门禁统一用 **三态暖色**（早睡达标柔绿 / 顺势前移或已收尾暖琥珀配绿边 / 记下经验柔陶暖沙色）。早上花 1 秒点一下体感（精神 / 还行 / 发沉），**总样本满 6 晚且早收尾与晚睡两组各满 2 晚** 才出本人对照百分比，样本不够就老实显示进度条，绝不用 1 晚对 2 晚的假数据糊弄同学。
-5. **交大校园 DDL 与多品牌穿戴同步**
-   支持导入 SJTU Canvas（`oc.sjtu.edu.cn` Token / `.ics` 订阅）以及小米 / 苹果 / 华为手环待办与睡眠数据，待办页支持划掉、删除、一键安排进今天先做，把“怕忘事不敢睡”的压力卸在睡前；没有手环也能靠 1 秒体感和手动记录完整使用。
-6. **全链路触感微交互 + 25 KB 零依赖原生安卓 App**
-   Web 端配备轴锁阻尼跟手横滑切页（防竖滑误触）、底部常驻三段胶囊导航（`今晚` / `日历` / `待办`）、小于 `16ms` 乐观响应与失败自动回滚、置顶拖拽条下拉关闭抽屉（4 类弹窗复用 `TactileSheetFrame`）。安卓端提供仅约 **25 KB**（零第三方库）的签名 APK，**仅申请联网与网络状态 2 项权限**，内置 `WananNativeBridge`（挂载为 `window.WananNative`）实现零 `VIBRATE` 权限系统微震、日夜状态栏自动联动、边缘侧滑返回优先级与 `1.8s` 双击防误触退出，宿舍断网时自动切暖色离线 `4-4-7` 呼吸页。
+   如果你最近 5 晚中位数是 `00:45` 睡，逼你今晚 `23:00` 上床只会失败。系统按近 5 晚中位数 **每次只温和前移 15-20 分钟**，给出跳一跳够得着的阶梯窗口。全站彻底清零 `#EF4444` 红色警告，日历和开屏门禁统一用 **三态暖色**（早睡达标柔绿 / 顺势前移或已收尾暖琥珀配绿边 / 记下经验柔陶暖沙色）。早上花 1 秒点一下体感（精神 / 还行 / 发沉），**总样本满 6 晚且早收尾与晚睡两组各满 2 晚** 才出本人对照百分比并在晚间轻回显，样本不够就老实显示进度条，绝不用 1 晚对 2 晚的假数据糊弄同学。
+5. **交大校园 DDL、一键暂存明早与多品牌穿戴同步**
+   支持导入 SJTU Canvas（`oc.sjtu.edu.cn` Token / `.ics` 订阅）以及小米 / 苹果 / 华为手环待办与睡眠数据；待办页支持划掉、删除、一键安排进今天先做，首页支持把最挂心的 DDL 一键点 **「先交给明早清醒的我」**（`park_ddl`），次日晨起温和提醒，把“怕忘事不敢睡”的压力卸在睡前；没有手环也能靠 1 秒体感和手动记录完整使用。
+6. **全链路触感微交互 + 25-29 KB 零依赖原生安卓 App**
+   Web 端配备轴锁阻尼跟手横滑切页（防竖滑误触）、底部常驻三段胶囊导航（`今晚` / `日历` / `待办`）、小于 `16ms` 乐观响应与失败自动回滚、置顶拖拽条下拉关闭抽屉（4 类弹窗复用 `TactileSheetFrame`）。安卓端提供仅约 **25-29 KB**（零第三方库）的签名 APK，**仅申请联网与网络状态 2 项权限**，内置 `WananNativeBridge`（挂载为 `window.WananNative`）实现零 `VIBRATE` 权限系统微震、日夜状态栏自动联动、边缘侧滑返回优先级与 `1.8s` 双击防误触退出，宿舍断网时自动切暖色离线 `4-4-7` 呼吸页。
+7. **Stage 1 零打字微心理路由 + 静默退避与匿名离线评估闭环（`v3.2.0` 新增）**
+   明确否决“深夜劝睡聊天大模型”（睡前打字反而提神），改用 7 切面微心理路由与分桶在线 **Contextual Thompson Sampling** 选臂（同夜确定性复用不乱跳，晨起体感触发延迟奖励结算），自动把低阻力出口排到最顺手的位置；凌晨 `01:30` 后或连续忽略 `>= 2` 天自动进入 `silent_backoff` 静默退避不连环催促。设置页提供一键零隐私试用导出（`GET /api/sleep-app/research-export`，`wanan-stage2-anon-v1`），配合 [scripts/stage2_offline_eval.py](scripts/stage2_offline_eval.py) 直接产出反事实评估与心理转移证据。
 
 ---
 
-## 三、 完整 31 步迭代总览与对应文档索引
+## 三、 完整 32 步迭代总览与对应文档索引
 
-### 第二阶段主线：「晚安小记」6 步连续迭代（`#26 v2.6.0` -> `#31 v3.1.0`）
+### 第二阶段主线：「晚安小记」7 步连续迭代（`#26 v2.6.0` -> `#32 v3.2.0`）
 
 | 迭代序号与版本 | 日期与阶段 | 解决的核心问题与上线功能 | 关键代码路径 | 对应详录文档 |
 |---|---|---|---|---|
@@ -59,7 +70,8 @@
 | **#28 `v2.8.0`** | `2026-12-07 ~ 12-08` (Waves 1-2) | 深度心理学与 18 款跨行业软件闭环调研：拆解大学生 `00:15` 划掉提醒的 4 大断点、制定防臃肿红线与「第 1 晚到第 30 晚」三阶自愿接受飞轮及 7 天内测访谈执行单。 | 调研与设计规格文档（零侵入代码基线） | [心理学闭环图谱](docs/SLEEP_PSYCHOLOGY_LOOP_ATLAS.md) / [反意志力审计](docs/ANTI_WILLPOWER_CRITIQUE.md) / [长期接受手册](docs/LONG_TERM_ACCEPTANCE_PLAYBOOK.md) / [21 第3章](docs/21-wanan-xiaoji-iteration-chronicle.md#第-3-章-28-v280心理学机制与跨行业软件回环深研) |
 | **#29 `v2.9.0`** | `2026-12-08` (Wave 3 `psych-loop-v4`, 终审 `96/100`) | 四大顺人性闭环落地并清零 6 项盲审缺陷：上海 `05:00` 睡眠切日 + 跨夜明早小确幸胶囊、持久化 20 分钟纯玩留白 + 完整 15 秒 `4-4-7` 慢呼吸、顺势前移阶梯窗口（每次 15-20m）、晨起 1 秒体感 + `>=6` 晚且双组 `>=2` 晚诚实证据账本、旧档后悔词自动清洗、开屏日历彻底去红。验收 `10/10`。 | `web/src/lib/sleep-app/psychology-loop.ts`, `store.ts`, `validation.ts`, `seed.ts`, `SplashCalendarGate.tsx`, `TonightHomeView.tsx`, `NotificationFlowDrawer.tsx` | [21 晚安小记编年史 第4章](docs/21-wanan-xiaoji-iteration-chronicle.md#第-4-章-29-v290四大顺人性闭环与-6-项盲审缺陷清零) / [evolution-log](docs/evolution-log.md) |
 | **#30 `v3.0.0`** | `2026-12-08` (Wave 4 `android-trial-v5`, APK `v1.3.0`, 终审 `96/100`) | 安卓双通道试用交付：零依赖 25 KB 签名 WebView 壳（15 个纯文本文件，仅 2 项权限）、暖色离线 `4-4-7` 呼吸页、GitHub Actions 云端自动编签发布 `android-latest`、`/api/sleep-app/android-apk` 直链、`AndroidInstallSheet` 一站式分享页、动态 PNG 图标路由与 `/sleep-sw.js`。验收 `12/12`。 | `android-app/*`, `.github/workflows/build-android-apk.yml`, `web/src/app/api/sleep-app/android-apk/route.ts`, `AndroidInstallSheet.tsx`, `web/public/sleep-sw.js`, `icon-*.png/route.tsx` | [安卓试用与分发指南](docs/ANDROID_TRIAL_GUIDE.md) / [21 晚安小记编年史 第5章](docs/21-wanan-xiaoji-iteration-chronicle.md#第-5-章-30-v300安卓双通道试用交付与云端自动编签) / [evolution-log](docs/evolution-log.md) |
-| **#31 `v3.1.0`** | `2026-12-08` (Wave 5 `tactile-ux-v6` + Wave 6 P2 收口, 终审 `95/100`) | 全链路触感微交互 + 原生桥接升级：轴锁跟手横滑切页、常驻三段胶囊底栏、`<16ms` 乐观响应与失败回滚、`TactileSheetFrame` 下拉关闭与置顶拖拽条、`z-[60]` 顶层轻提示、100ms 平滑双环呼吸与一键收尾；安卓 `WananNativeBridge` 零权限系统微震、日夜状态栏同步、边缘返回手势与 `1.8s` 双击退出。验收 `13/13` + `390x844` 零溢出。 | `web/src/lib/sleep-app/haptics.ts`, `web/src/app/sleep/tactile.css`, `TactileSheetFrame.tsx`, `SleepAppShell.tsx`, `NotificationFlowDrawer.tsx`, `android-app/.../MainActivity.java` | [21 晚安小记编年史 第6章](docs/21-wanan-xiaoji-iteration-chronicle.md#第-6-章-31-v310全链路触感微交互与安卓原生桥接升级) / [安卓指南 第7节](docs/ANDROID_TRIAL_GUIDE.md#7-安卓客户端迭代记录v100---v130) / [22 微心理与小模型路线](docs/22-micro-psychology-and-model-roadmap.md) / [evolution-log](docs/evolution-log.md) |
+| **#31 `v3.1.0`** | `2026-12-08` (Wave 5 `tactile-ux-v6` + Wave 6 P2 收口, 终审 `95/100`) | 全链路触感微交互 + 原生桥接升级：轴锁跟手横滑切页、常驻三段胶囊底栏、`<16ms` 乐观响应与失败回滚、`TactileSheetFrame` 下拉关闭与置顶拖拽条、`z-[60]` 顶层轻提示、100ms 平滑双环呼吸与一键收尾；安卓 `WananNativeBridge` 零权限系统微震、日夜状态栏同步、边缘返回手势与 `1.8s` 双击退出。验收 `13/13` + `390x844` 零溢出。 | `web/src/lib/sleep-app/haptics.ts`, `web/src/app/sleep/tactile.css`, `TactileSheetFrame.tsx`, `SleepAppShell.tsx`, `NotificationFlowDrawer.tsx`, `android-app/.../MainActivity.java` | [21 晚安小记编年史 第6章](docs/21-wanan-xiaoji-iteration-chronicle.md#第-6-章-31-v310全链路触感微交互与安卓原生桥接升级) / [安卓指南 第7节](docs/ANDROID_TRIAL_GUIDE.md#7-安卓客户端迭代记录v100---v130) / [evolution-log](docs/evolution-log.md) |
+| **#32 `v3.2.0`** | `2026-12-08` (Wave 7 `micro-psych-bandit-v7`, 终审 `96/100`) | `05:00` 睡眠切日全链路统一、挂心 DDL 一键「先交给明早清醒的我」（`park_ddl`）、Stage 1 零打字微心理路由与在线 Contextual Thompson Sampling（含 `01:30`/连续忽略 `>=2` 天静默退避与延迟奖励结算）、设置页一键零隐私试用导出（`GET /api/sleep-app/research-export`, `wanan-stage2-anon-v1`）与 Stage 2 离线反事实评估管线。Web 回归 `45/45`（`15/15` + `30/30`）+ `--self-test` `11/11` PASS。 | `psychology-loop.ts`, `store.ts`, `types.ts`, `api/sleep-app/plan`, `api/sleep-app/research-export`, `TonightHomeView.tsx`, `SettingsSheet.tsx`, [scripts/stage2_offline_eval.py](scripts/stage2_offline_eval.py) | [21 第7章](docs/21-wanan-xiaoji-iteration-chronicle.md#第-7-章-32-v3207-切面微心理承接stage-1-在线-contextual-bandit-与-stage-2-反事实评估管线) / [22 微心理蓝图](docs/22-micro-psychology-and-model-roadmap.md) / [23 7天试用方案](docs/23-campus-7day-trial-protocol.md) / [evolution-log](docs/evolution-log.md) |
 
 <details>
 <summary>点击展开：第一阶段「夜泊 Night Harbor」25 个历史版本演进总表与 7 个对比网址（v0.1.0 -> v2.5.0）</summary>
@@ -120,25 +132,27 @@
 
 ---
 
-## 四、 小组成员分工导航：代码目录地图
+## 四、 小组成员分工导航：代码目录地图与关键资产
 
 | 路径 | 一句话职责说明 |
 |---|---|
 | `web/src/app/sleep/` | 「晚安小记」页面入口（`page.tsx`）、独立触感样式表（`tactile.css`）、PWA Manifest 与 3 个动态 PNG 图标路由（`icon-192` / `icon-512` / `icon-maskable-512`）。 |
-| `web/src/components/sleep-app/` | 全部前端视图与抽屉组件：主壳 `SleepAppShell`、开屏门禁 `SplashCalendarGate`、三主屏（`TonightHomeView` / `SleepCalendarView` / `DdlTodoView`）、复用下拉抽屉外壳 `TactileSheetFrame` 与 4 个业务抽屉（`NotificationFlowDrawer` / `SettingsSheet` / `ImportDdlModal` / `AndroidInstallSheet`）。 |
-| `web/src/lib/sleep-app/` | 核心业务与数据引擎：`psychology-loop.ts`（`05:00` 切日、胶囊、阶梯窗、诚实体感统计）、`copy-engine.ts`（4 时段文案与零羞辱兜底）、`store.ts`（Upstash Redis + 本地 JSON 持久化与旧档自动清洗）、`connectors.ts`（Canvas / 手机待办 / 穿戴解析）、`validation.ts`（入参校验与禁词/中点拦截）、`haptics.ts`（触感与原生桥接）、`android-release.ts`、`seed.ts`、`types.ts`。 |
-| `web/src/app/api/sleep-app/` | 10 条独立后端 API：`state`、`plan`、`winddown`、`ddl`、`ddl/import`、`wearables/ingest`、`settings`、`push/alarm.ics`、`push/test`、`android-apk`（支持 `?meta=1` 元数据与 `302` 直链跳转）。 |
-| `web/scripts/verify-sleep-app.mjs` | 「晚安小记」自动化验收套件（**13/13**），覆盖切日结转、诚实统计门槛、禁词拦截、PWA 图标魔数、APK 接口、触感钩子与全路由零中点检查。 |
+| `web/src/components/sleep-app/` | 全部前端视图与抽屉组件：主壳 `SleepAppShell`、开屏门禁 `SplashCalendarGate`、三主屏（`TonightHomeView` 含 `psychRouting` 与「先交给明早清醒的我」/ `SleepCalendarView` / `DdlTodoView`）、复用下拉抽屉外壳 `TactileSheetFrame` 与 4 个业务抽屉（`NotificationFlowDrawer` / `SettingsSheet` 含一键匿名试用导出 / `ImportDdlModal` / `AndroidInstallSheet`）。 |
+| `web/src/lib/sleep-app/` | 核心业务与数据引擎：`psychology-loop.ts`（`05:00` 切日、胶囊、阶梯窗、诚实体感统计、Stage 1 Contextual Thompson Sampling 与静默退避）、`copy-engine.ts`（4 时段文案与零羞辱兜底）、`store.ts`（Upstash Redis + 本地 JSON 持久化、全链路 `05:00` 切日与旧档自动清洗）、`connectors.ts`（Canvas / 手机待办 / 穿戴解析）、`validation.ts`（入参校验与禁词/中点拦截）、`haptics.ts`（触感与原生桥接）、`android-release.ts`、`seed.ts`、`types.ts`。 |
+| `web/src/app/api/sleep-app/` | **11 条**独立后端 API：`state`、`plan`（含 `park_ddl` 与 `log_micro_signal`）、`winddown`、`ddl`、`ddl/import`、`wearables/ingest`、`settings`、`push/alarm.ics`、`push/test`（含静默退避拦截）、`android-apk`（支持 `?meta=1` 元数据与 `302` 直链跳转）、`research-export`（`wanan-stage2-anon-v1` 零隐私匿名导出）。 |
+| `web/scripts/verify-sleep-app.mjs` | 「晚安小记」自动化验收套件（**15/15**），覆盖全链路 `05:00` 切日、`park_ddl`、Stage 1 Bandit 同夜复用、静默退避、零 PII 导出、诚实统计门槛、禁词拦截、PWA 图标魔数、APK 接口、触感钩子与全路由零中点检查。 |
+| [scripts/stage2_offline_eval.py](scripts/stage2_offline_eval.py) | Stage 2 离线反事实评估脚本（纯 Python 3 标准库，自动探测可选 `numpy`/`lightgbm`/`shap`）：内置递归 PII 防火墙、IPS/SNIPS/截断 DR 反事实评估（500 次聚类 Bootstrap 95% CI）、4 状态心理转移矩阵（Markov + EM HMM）与 GroupKFold 零泄漏归因，`--self-test` **11/11 PASS**。 |
+| [docs/23-campus-7day-trial-protocol.md](docs/23-campus-7day-trial-protocol.md) | **7 天交大同学试用方案与微信邀请模板**：含 3 套直接可转发的微信文案、知情同意与字段白名单、Day 1 / 3-4 / 7 观测清单、3 道 60 秒轻访谈问题与 1 行命令跑数 SOP。 |
 | `android-app/` | 零外部依赖原生 Android WebView 工程（15 个纯 UTF-8 文本文件，无二进制），`MainActivity.java` 内置 `WananNativeBridge` 微震/状态栏/智能返回与断网 `4-4-7` 离线呼吸页，仅申请 `INTERNET` 与 `ACCESS_NETWORK_STATE`。 |
 | `.github/workflows/build-android-apk.yml` | GitHub Actions 云端自动构建、签名（支持临时试用或固定 Secret keystore）、`zipalign` / `apksigner` 校验并发布到 `android-latest` Release。 |
-| `docs/` | 全量 **30 份** 项目文档（第一阶段 23 份 + 第二阶段 7 份进度总览、编年史、微心理与小模型蓝图、心理学图谱、反意志力审计、长期接受手册、安卓试用指南）。 |
+| `docs/` | 全量 **31 份** 项目文档（第一阶段 23 份 + 第二阶段 8 份：进度总览、编年史、`22` 微心理与小模型蓝图、`23` 7 天校园试用方案、心理学图谱、反意志力审计、长期接受手册、安卓试用指南）。 |
 | `ios-kit/` & `web/src/components/*.tsx` | 保留的 Mac + iPhone 局域网预览/快捷指令工具包，以及第一阶段「夜泊 `v2.5.0`」完整源码与 `web/scripts/verify-api.mjs`（**30/30**）。 |
 
 ---
 
 ## 五、 本地 3 步跑起来、自动化验收与云端自动编 APK
 
-环境要求：Node.js `20+` 与 `pnpm`。
+环境要求：Node.js `20+` 与 `pnpm`（运行 Stage 2 离线评估仅需 Python `3` 标准库，零额外依赖）。
 
 ```bash
 # 1. 安装依赖并启动本地开发服务
@@ -149,9 +163,14 @@ cd web && pnpm install && pnpm dev
 # 2. 类型、规范检查与生产构建
 pnpm lint && pnpm build
 
-# 3. 自动化全量回归验收（建议针对本地运行中的服务执行）
-node scripts/verify-sleep-app.mjs   # 第二阶段「晚安小记」13/13 套件
+# 3. Web 自动化全量回归验收（建议针对本地运行中的服务执行，合计 45/45）
+node scripts/verify-sleep-app.mjs   # 第二阶段「晚安小记」15/15 套件
 node scripts/verify-api.mjs         # 第一阶段「夜泊」30/30 套件
+
+# 4. Stage 2 离线反事实评估自检（仓库根目录执行，11/11 PASS）
+cd .. && python3 scripts/stage2_offline_eval.py --self-test
+# 回收真实匿名试用 JSON 后（./trial_exports 仅存本地，严禁提交公开仓库）：
+# python3 scripts/stage2_offline_eval.py --input-dir ./trial_exports --export-policy ./stage2_policy.json
 ```
 
 **云端自动编安卓 APK（无需本地装 Android Studio）**：
@@ -163,8 +182,9 @@ node scripts/verify-api.mjs         # 第一阶段「夜泊」30/30 套件
 ## 六、 小组成员推荐阅读顺序（按角色直达）
 
 - **刚进仓库的所有同学（3 分钟）**：本 `README.md` -> [团队进度与分工总览](docs/TEAM_PROGRESS_OVERVIEW.md) -> [晚安小记逐步编年史](docs/21-wanan-xiaoji-iteration-chronicle.md)
-- **产品调研 / 心理机制与小模型算法同学**：[早睡心理学与跨行业闭环图谱](docs/SLEEP_PSYCHOLOGY_LOOP_ATLAS.md) -> [反意志力深度审计](docs/ANTI_WILLPOWER_CRITIQUE.md) -> [长期自愿接受操作手册（含 7 天内测执行单与访谈题）](docs/LONG_TERM_ACCEPTANCE_PLAYBOOK.md) -> [全流程 7 大微心理切面与三阶段小模型演进蓝图](docs/22-micro-psychology-and-model-roadmap.md)
-- **前端交互与视觉同学**：[团队进度总览（架构图）](docs/TEAM_PROGRESS_OVERVIEW.md) -> [晚安小记编年史 第 4/6 章](docs/21-wanan-xiaoji-iteration-chronicle.md) -> `web/src/components/sleep-app/` 与 `web/src/app/sleep/tactile.css`
-- **后端数据 / Canvas 与穿戴同学**：[Canvas 与穿戴可行性](docs/03-tech-feasibility-canvas-wearables.md) -> `web/src/lib/sleep-app/`（`psychology-loop.ts` / `store.ts` / `connectors.ts` / `validation.ts`）-> `web/scripts/verify-sleep-app.mjs`
-- **安卓试用分发 / 群内邀测同学**：[安卓试用版分发与安装指南（含小米/华为/OPPO/vivo 放行图解与微信转发话术）](docs/ANDROID_TRIAL_GUIDE.md) -> 直接转发 https://sjtu-sleep-app.vercel.app/sleep?install=android
+- **产品调研 / 校园访谈同学**：[7 天交大同学试用方案与微信邀请模板](docs/23-campus-7day-trial-protocol.md) -> [早睡心理学与跨行业闭环图谱](docs/SLEEP_PSYCHOLOGY_LOOP_ATLAS.md) -> [反意志力深度审计](docs/ANTI_WILLPOWER_CRITIQUE.md) -> [长期自愿接受操作手册（15 分钟深访版 `Q1-Q5`）](docs/LONG_TERM_ACCEPTANCE_PLAYBOOK.md)
+- **算法建模 / 科研答辩同学**：[微心理图谱与个性化小模型演进蓝图](docs/22-micro-psychology-and-model-roadmap.md) -> [Stage 2 离线反事实评估脚本](scripts/stage2_offline_eval.py)（`--self-test` `11/11` PASS）-> [7 天交大同学试用方案与数据回收 SOP](docs/23-campus-7day-trial-protocol.md)
+- **前端交互与视觉同学**：[团队进度总览（架构图）](docs/TEAM_PROGRESS_OVERVIEW.md) -> [晚安小记编年史 第 4/6/7 章](docs/21-wanan-xiaoji-iteration-chronicle.md) -> `web/src/components/sleep-app/` 与 `web/src/app/sleep/tactile.css`
+- **后端数据 / Canvas 与穿戴同学**：[Canvas 与穿戴可行性](docs/03-tech-feasibility-canvas-wearables.md) -> `web/src/lib/sleep-app/`（`psychology-loop.ts` / `store.ts` / `connectors.ts` / `validation.ts`）-> `web/src/app/api/sleep-app/research-export/route.ts` -> `web/scripts/verify-sleep-app.mjs`（`15/15`）
+- **安卓试用分发 / 群内邀测同学**：[7 天交大同学试用方案与微信邀请模板](docs/23-campus-7day-trial-protocol.md) -> [安卓试用版分发与安装指南（含小米/华为/OPPO/vivo 放行图解）](docs/ANDROID_TRIAL_GUIDE.md) -> 直接转发 https://sjtu-sleep-app.vercel.app/sleep?install=android
 - **课程汇报 / 追溯早期基线**：[第一阶段演进编年史 (v0.1-v2.5)](docs/20-product-evolution-chronicle.md) -> [全量工程日志](docs/evolution-log.md)
