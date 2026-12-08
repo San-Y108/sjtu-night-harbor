@@ -7,6 +7,9 @@ import {
 } from "@/lib/sleep-app/copy-engine";
 import {
   computeAdaptiveSleepWindow,
+  ensureDecisionLogForRouting,
+  evaluateMicroPsychRouting,
+  getSleepCycleDateStr,
   isBedtimeInGentleWindow,
 } from "@/lib/sleep-app/psychology-loop";
 import { updateSleepAppState } from "@/lib/sleep-app/store";
@@ -21,7 +24,7 @@ import {
   isValidHHmm,
   parseOptionalIsoDate,
 } from "@/lib/sleep-app/validation";
-import { getShanghaiDateStr, getShanghaiHourMinute } from "@/lib/sleep-metrics";
+import { getShanghaiHourMinute } from "@/lib/sleep-metrics";
 import { attachVisitorCookie, resolveVisitorContext } from "@/lib/visitor";
 
 function isValidBlocker(val: unknown): val is ExperienceBlockerId {
@@ -65,7 +68,7 @@ export async function POST(request: NextRequest) {
     );
   }
   const bedtime = isValidHHmm(body.simulatedBedtime) ? body.simulatedBedtime : currentHHmm;
-  const todayStr = getShanghaiDateStr(now);
+  const cycleDateStr = getSleepCycleDateStr(now);
 
   if (body.action === "snooze_10m") {
     const snoozeUntilIso = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
@@ -76,8 +79,11 @@ export async function POST(request: NextRequest) {
         tonightPlan: {
           ...current.tonightPlan,
           snoozedUntil: snoozeUntilIso,
+          snoozeCountTonight: Math.max(0, Math.floor(current.tonightPlan.snoozeCountTonight ?? 0)) + 1,
           updatedAt: now.toISOString(),
         },
+        lastActiveCycleDate: cycleDateStr,
+        consecutiveIgnoredDays: 0,
       }),
       now,
     );
@@ -96,14 +102,32 @@ export async function POST(request: NextRequest) {
     const allowanceUntilIso = new Date(now.getTime() + 20 * 60 * 1000).toISOString();
     const nextState = await updateSleepAppState(
       visitor.userId,
-      (current) => ({
-        ...current,
-        tonightPlan: {
-          ...current.tonightPlan,
-          leisureAllowanceUntil: allowanceUntilIso,
-          updatedAt: now.toISOString(),
-        },
-      }),
+      (current) => {
+        const ensured = ensureDecisionLogForRouting(
+          current.decisionLogs ?? [],
+          evaluateMicroPsychRouting(current, now),
+          now,
+        );
+        const decisionLogs = ensured.logs.map((log) =>
+          log.cycleDate === cycleDateStr &&
+          !log.rewardSettled &&
+          log.chosenArm === "guilt_free_20m"
+            ? { ...log, acceptedTonight: true }
+            : log,
+        );
+        return {
+          ...current,
+          tonightPlan: {
+            ...current.tonightPlan,
+            leisureAllowanceUntil: allowanceUntilIso,
+            usedLeisure20mTonight: true,
+            updatedAt: now.toISOString(),
+          },
+          decisionLogs,
+          lastActiveCycleDate: cycleDateStr,
+          consecutiveIgnoredDays: 0,
+        };
+      },
       now,
     );
     const response = NextResponse.json({
@@ -127,8 +151,8 @@ export async function POST(request: NextRequest) {
   const nextState = await updateSleepAppState(
     visitor.userId,
     (current) => {
-      const existingToday = current.calendarDays.find((d) => d.date === todayStr);
-      const others = current.calendarDays.filter((d) => d.date !== todayStr);
+      const existingToday = current.calendarDays.find((d) => d.date === cycleDateStr);
+      const others = current.calendarDays.filter((d) => d.date !== cycleDateStr);
       const isEarlySleep = isBedtimeOnTime(bedtime, current.profile.targetBedtime);
       const adaptive = computeAdaptiveSleepWindow(others, current.profile.targetBedtime);
       evaluatedWindow = adaptive;
@@ -142,7 +166,7 @@ export async function POST(request: NextRequest) {
         : blocker ?? existingToday?.experienceBlocker ?? null;
 
       const record: SleepDayRecord = {
-        date: todayStr,
+        date: cycleDateStr,
         bedtime,
         wakeTime: current.profile.wakeTimeTarget,
         isEarlySleep,
@@ -165,6 +189,20 @@ export async function POST(request: NextRequest) {
           ? prioritizeReasonForBlocker(current.reasonPresets, blocker)
           : current.reasonPresets;
 
+      const decisionLogs = Array.isArray(current.decisionLogs)
+        ? current.decisionLogs.map((log) =>
+            log.cycleDate === cycleDateStr && !log.rewardSettled
+              ? {
+                  ...log,
+                  acceptedTonight: Boolean(log.acceptedTonight || isCompleted),
+                  outcomeBedtime: bedtime,
+                  outcomeActionCompleted: isCompleted,
+                  outcomeGentleShiftWin: isGentleShiftWin,
+                }
+              : log,
+          )
+        : current.decisionLogs;
+
       return {
         ...current,
         reasonPresets,
@@ -177,12 +215,15 @@ export async function POST(request: NextRequest) {
           updatedAt: now.toISOString(),
         },
         calendarDays,
+        decisionLogs,
+        lastActiveCycleDate: cycleDateStr,
+        consecutiveIgnoredDays: 0,
       };
     },
     now,
   );
 
-  const todayRecord = nextState.calendarDays.find((d) => d.date === todayStr);
+  const todayRecord = nextState.calendarDays.find((d) => d.date === cycleDateStr);
   const capsuleHint =
     todayRecord?.actionCompleted &&
     nextState.tonightCapsule &&

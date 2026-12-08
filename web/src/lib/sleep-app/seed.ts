@@ -1,6 +1,6 @@
 import { getShanghaiDateStr } from "@/lib/sleep-metrics";
 import { buildCalendarCellStatus, buildWakeSummaryFromRecord } from "./copy-engine";
-import { MORNING_CAPSULE_PRESETS } from "./psychology-loop";
+import { MORNING_CAPSULE_PRESETS, getSleepCycleDateStr } from "./psychology-loop";
 import type {
   AppDdlItem,
   MorningEnergyLevel,
@@ -239,7 +239,7 @@ function createSeedDdls(now = new Date()): AppDdlItem[] {
 }
 
 export function createInitialSleepAppState(userId: string, now = new Date()): SleepAppState {
-  const todayStr = getShanghaiDateStr(now);
+  const todayStr = getSleepCycleDateStr(now);
   const presets = createDefaultReasonPresets();
   const calendarDays = buildDemoCalendarDays(todayStr, presets);
   const latestDay = calendarDays[calendarDays.length - 1];
@@ -279,6 +279,10 @@ export function createInitialSleepAppState(userId: string, now = new Date()): Sl
       completedAt: null,
       snoozedUntil: null,
       leisureAllowanceUntil: null,
+      usedLeisure20mTonight: false,
+      snoozeCountTonight: 0,
+      parkedDdlId: null,
+      breathingCompletedAt: null,
     },
     tonightCapsule: null,
     pendingMorningCapsule: {
@@ -292,6 +296,10 @@ export function createInitialSleepAppState(userId: string, now = new Date()): Sl
     calendarDays,
     ddlItems: createSeedDdls(now),
     latestWakeEvent: buildWakeSummaryFromRecord(latestDay),
+    banditPosteriors: {},
+    decisionLogs: [],
+    lastActiveCycleDate: yesterdayStr,
+    consecutiveIgnoredDays: 0,
     updatedAt: now.toISOString(),
   };
 
@@ -303,7 +311,7 @@ export function createFreshSleepAppState(
   now = new Date(),
   preserveFrom?: SleepAppState,
 ): SleepAppState {
-  const todayStr = getShanghaiDateStr(now);
+  const todayStr = getSleepCycleDateStr(now);
   const presets = preserveFrom?.reasonPresets?.length
     ? preserveFrom.reasonPresets
     : createDefaultReasonPresets();
@@ -341,6 +349,10 @@ export function createFreshSleepAppState(
       completedAt: null,
       snoozedUntil: null,
       leisureAllowanceUntil: null,
+      usedLeisure20mTonight: false,
+      snoozeCountTonight: 0,
+      parkedDdlId: null,
+      breathingCompletedAt: null,
     },
     tonightCapsule: null,
     pendingMorningCapsule: null,
@@ -362,6 +374,10 @@ export function createFreshSleepAppState(
       achievementTag: "准备开始",
       morningEnergy: null,
     },
+    banditPosteriors: {},
+    decisionLogs: [],
+    lastActiveCycleDate: null,
+    consecutiveIgnoredDays: 0,
     updatedAt: now.toISOString(),
   };
 }

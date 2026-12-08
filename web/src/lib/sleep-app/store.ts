@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { getShanghaiDateStr } from "@/lib/sleep-metrics";
 import { DEFAULT_USER_ID, isVercelRuntime } from "@/lib/visitor";
-import { getSleepCycleDateStr } from "./psychology-loop";
+import { buildWakeSummaryFromRecord } from "./copy-engine";
+import { diffCycleDateDays, getSleepCycleDateStr } from "./psychology-loop";
 import {
   createDefaultReasonPresets,
   createFreshSleepAppState,
@@ -209,7 +209,6 @@ export function sanitizeLoadedSleepAppState(
 
 export function rollStateToTodayIfNeeded(state: SleepAppState, now = new Date()): SleepAppState {
   const sanitized = sanitizeLoadedSleepAppState(state, now);
-  const todayStr = getShanghaiDateStr(now);
   const currentSleepCycleDate = getSleepCycleDateStr(now);
 
   const tonightCapsule = sanitized.tonightCapsule ?? null;
@@ -221,7 +220,9 @@ export function rollStateToTodayIfNeeded(state: SleepAppState, now = new Date())
     capsuleCrossedCycle && tonightCapsule && !tonightCapsule.unsealedAt,
   );
 
-  if (sanitized.tonightPlan.date === todayStr) {
+  // Stay inside the same 05:00 Asia/Shanghai sleep cycle (including 00:00 - 04:59):
+  // keep all tonightPlan fields intact so midnight never wipes active plans or timers.
+  if (sanitized.tonightPlan.date === currentSleepCycleDate) {
     if (!capsuleCrossedCycle) {
       return sanitized;
     }
@@ -233,7 +234,8 @@ export function rollStateToTodayIfNeeded(state: SleepAppState, now = new Date())
     };
   }
 
-  // Day rolled over: only promote tonightCapsule once the 05:00 Asia/Shanghai sleep-cycle cutoff has passed
+  // Sleep cycle crossed 05:00 Asia/Shanghai cutoff: roll tonightPlan, promote unsealed capsule,
+  // and clear only expired parkedForMorningDate tags (< currentSleepCycleDate).
   const nextTonightCapsule = capsuleCrossedCycle ? null : tonightCapsule;
   const nextPendingCapsule = shouldPromoteTonightCapsule
     ? tonightCapsule
@@ -241,19 +243,72 @@ export function rollStateToTodayIfNeeded(state: SleepAppState, now = new Date())
       ? pendingCapsule
       : null;
 
+  const nextDdlItems = sanitized.ddlItems.map((item) => {
+    const morningExpired = Boolean(
+      item.parkedForMorningDate && item.parkedForMorningDate < currentSleepCycleDate,
+    );
+    const fromStaleWithoutMorning = Boolean(
+      !item.parkedForMorningDate &&
+        item.parkedFromCycleDate &&
+        item.parkedFromCycleDate < currentSleepCycleDate,
+    );
+    if (!morningExpired && !fromStaleWithoutMorning) {
+      return item;
+    }
+    return {
+      ...item,
+      parkedForMorningDate: morningExpired ? null : item.parkedForMorningDate ?? null,
+      parkedFromCycleDate: null,
+    };
+  });
+
+  let nextIgnoredDays = Math.max(0, Math.floor(sanitized.consecutiveIgnoredDays ?? 0));
+  const lastActive = sanitized.lastActiveCycleDate ?? null;
+  if (lastActive) {
+    if (currentSleepCycleDate > lastActive && currentSleepCycleDate > sanitized.tonightPlan.date) {
+      const missedDays = Math.max(0, diffCycleDateDays(lastActive, currentSleepCycleDate) - 1);
+      nextIgnoredDays = Math.max(nextIgnoredDays, missedDays);
+    } else if (currentSleepCycleDate < lastActive) {
+      nextIgnoredDays = 0;
+    }
+  }
+
+  const completedPriorNights = (sanitized.calendarDays ?? [])
+    .filter((d) => d.date < currentSleepCycleDate)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const latestCompletedNight = completedPriorNights[completedPriorNights.length - 1];
+  const shouldRefreshWakeEvent = Boolean(
+    latestCompletedNight &&
+      (!sanitized.latestWakeEvent ||
+        latestCompletedNight.date > sanitized.latestWakeEvent.date ||
+        (latestCompletedNight.date === sanitized.latestWakeEvent.date &&
+          sanitized.latestWakeEvent.sourceDeviceLabel === "准备就绪")),
+  );
+  const nextLatestWakeEvent =
+    shouldRefreshWakeEvent && latestCompletedNight
+      ? buildWakeSummaryFromRecord(latestCompletedNight)
+      : sanitized.latestWakeEvent;
+
   return {
     ...sanitized,
     tonightPlan: {
       ...sanitized.tonightPlan,
-      date: todayStr,
+      date: currentSleepCycleDate,
       completed: false,
       completedAt: null,
       snoozedUntil: null,
       leisureAllowanceUntil: null,
+      usedLeisure20mTonight: false,
+      snoozeCountTonight: 0,
+      parkedDdlId: null,
+      breathingCompletedAt: null,
       updatedAt: now.toISOString(),
     },
     tonightCapsule: nextTonightCapsule,
     pendingMorningCapsule: nextPendingCapsule,
+    ddlItems: nextDdlItems,
+    latestWakeEvent: nextLatestWakeEvent,
+    consecutiveIgnoredDays: nextIgnoredDays,
     updatedAt: now.toISOString(),
   };
 }

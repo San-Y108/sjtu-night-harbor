@@ -58,6 +58,9 @@ export async function POST(request: NextRequest) {
                       ...item,
                       completed: nextCompleted,
                       completedAt: nextCompleted ? now.toISOString() : null,
+                      ...(nextCompleted
+                        ? { parkedForMorningDate: null, parkedFromCycleDate: null }
+                        : {}),
                     }
                   : item,
               );
@@ -69,7 +72,14 @@ export async function POST(request: NextRequest) {
           ddlItems = ddlItems.filter((item) => !item.completed);
         } else if (body.action === "schedule_today" && typeof body.id === "string" && body.id.trim()) {
           ddlItems = ddlItems.map((item) =>
-            item.id === body.id ? { ...item, scheduledToday: true } : item,
+            item.id === body.id
+              ? {
+                  ...item,
+                  scheduledToday: true,
+                  parkedForMorningDate: null,
+                  parkedFromCycleDate: null,
+                }
+              : item,
           );
         } else {
           throw new Error("不支持的待办操作或缺少条目 ID");

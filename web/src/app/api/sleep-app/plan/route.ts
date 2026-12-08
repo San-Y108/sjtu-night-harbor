@@ -1,15 +1,32 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { buildAllDailyNotifications } from "@/lib/sleep-app/copy-engine";
 import {
+  buildAllDailyNotifications,
+  buildWakeSummaryFromRecord,
+} from "@/lib/sleep-app/copy-engine";
+import {
+  ALL_NIGHT_CARD_ARMS,
+  BANDIT_MAX_DECISION_LOGS,
   computePersonalBodyFeelProof,
+  ensureDecisionLogForRouting,
+  evaluateMicroPsychRouting,
   findMorningCapsulePreset,
   getCapsuleMorningPrompt,
   getMorningEnergyLabel,
   getSleepCycleDateStr,
+  settleBanditRewardsForDate,
+  shiftCycleDateStr,
 } from "@/lib/sleep-app/psychology-loop";
 import { updateSleepAppState } from "@/lib/sleep-app/store";
-import type { MorningEnergyLevel, TonightCapsuleState } from "@/lib/sleep-app/types";
+import type {
+  AppDdlItem,
+  BanditDecisionLog,
+  MicroSignalEventType,
+  MorningEnergyLevel,
+  NightCardArmId,
+  SleepDayRecord,
+  TonightCapsuleState,
+} from "@/lib/sleep-app/types";
 import {
   findSleepAppGuardrailViolations,
   isValidIsoDate,
@@ -18,10 +35,34 @@ import {
 } from "@/lib/sleep-app/validation";
 import { attachVisitorCookie, resolveVisitorContext } from "@/lib/visitor";
 
+const VALID_MICRO_SIGNALS = new Set<MicroSignalEventType>([
+  "route_exposure",
+  "breath_start",
+  "breath_complete_15s",
+  "breath_skip",
+  "card_tap",
+  "companion_dismiss",
+]);
+
+function isValidMicroSignal(val: unknown): val is MicroSignalEventType {
+  return typeof val === "string" && VALID_MICRO_SIGNALS.has(val as MicroSignalEventType);
+}
+
+function isValidNightCardArm(val: unknown): val is NightCardArmId {
+  return typeof val === "string" && (ALL_NIGHT_CARD_ARMS as readonly string[]).includes(val);
+}
+
 export async function POST(request: NextRequest) {
   const visitor = resolveVisitorContext(request);
   const body = (await request.json().catch(() => ({}))) as {
-    mode?: "select" | "update_preset" | "set_capsule" | "unseal_capsule" | "record_morning_feel";
+    mode?:
+      | "select"
+      | "update_preset"
+      | "set_capsule"
+      | "unseal_capsule"
+      | "record_morning_feel"
+      | "park_ddl"
+      | "log_micro_signal";
     reasonId?: string;
     actionId?: string;
     customActionLabel?: string;
@@ -31,14 +72,15 @@ export async function POST(request: NextRequest) {
     target?: "pending" | "tonight";
     energy?: MorningEnergyLevel;
     date?: string;
+    ddlId?: string;
+    event?: MicroSignalEventType;
+    arm?: NightCardArmId;
     simulatedNowIso?: string;
   };
 
   const parsedSimulatedNow = parseOptionalIsoDate(body.simulatedNowIso);
-  const effectiveNow =
-    (body.mode === "set_capsule" || body.mode === "unseal_capsule") && parsedSimulatedNow
-      ? parsedSimulatedNow
-      : new Date();
+  const effectiveNow = parsedSimulatedNow ?? new Date();
+  const cycleDate = getSleepCycleDateStr(effectiveNow);
 
   try {
     let responseMeta: {
@@ -46,11 +88,165 @@ export async function POST(request: NextRequest) {
       capsule?: TonightCapsuleState | null;
       morningPrompt?: string;
       morningEnergy?: MorningEnergyLevel;
+      parkedDdl?: AppDdlItem;
+      signalEvent?: MicroSignalEventType;
+      decisionLog?: BanditDecisionLog | null;
+      settledBanditCount?: number;
     } = {};
 
     const nextState = await updateSleepAppState(
       visitor.userId,
       (current) => {
+        if (body.mode === "park_ddl") {
+          const requestedId = typeof body.ddlId === "string" ? body.ddlId.trim() : "";
+          let target: AppDdlItem | undefined;
+          if (requestedId) {
+            target = current.ddlItems.find((item) => item.id === requestedId);
+            if (!target) {
+              throw new Error("未找到对应的待办事项");
+            }
+            if (target.completed) {
+              throw new Error("这项待办已经完成了，不用再挂起到明早");
+            }
+          } else {
+            const candidates = current.ddlItems
+              .filter((item) => !item.completed && item.parkedFromCycleDate !== cycleDate)
+              .map((item) => {
+                const parsed = Date.parse(item.dueAt);
+                return { item, dueMs: Number.isFinite(parsed) ? parsed : Number.MAX_SAFE_INTEGER };
+              })
+              .sort((a, b) => a.dueMs - b.dueMs);
+            target = candidates[0]?.item;
+            if (!target) {
+              throw new Error("当前没有需要挂起到明早的未完成待办");
+            }
+          }
+
+          const nextCycleDate = shiftCycleDateStr(cycleDate, 1);
+          const updatedTarget: AppDdlItem = {
+            ...target,
+            scheduledToday: false,
+            parkedFromCycleDate: cycleDate,
+            parkedForMorningDate: nextCycleDate,
+          };
+
+          const ddlItems = current.ddlItems.map((item) =>
+            item.id === target.id ? updatedTarget : item,
+          );
+          const ensured = ensureDecisionLogForRouting(
+            current.decisionLogs ?? [],
+            evaluateMicroPsychRouting(current, effectiveNow),
+            effectiveNow,
+          );
+          const decisionLogs = ensured.logs.map((log) =>
+            log.cycleDate === cycleDate &&
+            !log.rewardSettled &&
+            log.chosenArm === "park_one_ddl"
+              ? { ...log, acceptedTonight: true }
+              : log,
+          );
+
+          responseMeta = {
+            parkedDdl: updatedTarget,
+            message: `已先交给明早清醒的你：「${target.title}」，今晚放心收尾。`,
+          };
+
+          return {
+            ...current,
+            ddlItems,
+            tonightPlan: {
+              ...current.tonightPlan,
+              parkedDdlId: target.id,
+              updatedAt: effectiveNow.toISOString(),
+            },
+            decisionLogs,
+            lastActiveCycleDate: cycleDate,
+            consecutiveIgnoredDays: 0,
+          };
+        }
+
+        if (body.mode === "log_micro_signal") {
+          if (!isValidMicroSignal(body.event)) {
+            throw new Error("无效的微交互信号类型");
+          }
+          const signalEvent = body.event;
+          const validArm = isValidNightCardArm(body.arm) ? body.arm : undefined;
+          const routing = evaluateMicroPsychRouting(current, effectiveNow);
+
+          let nextLogs = Array.isArray(current.decisionLogs)
+            ? [...current.decisionLogs].slice(-BANDIT_MAX_DECISION_LOGS)
+            : [];
+          let activeLog: BanditDecisionLog | null = null;
+
+          if (
+            signalEvent === "route_exposure" ||
+            signalEvent === "card_tap" ||
+            signalEvent === "breath_complete_15s"
+          ) {
+            const ensured = ensureDecisionLogForRouting(nextLogs, routing, effectiveNow);
+            nextLogs = ensured.logs;
+            activeLog = ensured.log;
+          }
+
+          let nextTonightPlan = current.tonightPlan;
+
+          if (signalEvent === "breath_complete_15s") {
+            const doneIso = effectiveNow.toISOString();
+            nextTonightPlan = {
+              ...current.tonightPlan,
+              breathingCompletedAt: doneIso,
+              updatedAt: doneIso,
+            };
+            nextLogs = nextLogs.map((log) => {
+              if (
+                log.cycleDate === cycleDate &&
+                !log.rewardSettled &&
+                (log.chosenArm === "breath_447" ||
+                  (routing.contextBucket !== null && log.contextBucket === routing.contextBucket))
+              ) {
+                const updated = { ...log, acceptedTonight: true };
+                if (activeLog && log.contextBucket === activeLog.contextBucket) {
+                  activeLog = updated;
+                }
+                return updated;
+              }
+              return log;
+            });
+          } else if (signalEvent === "card_tap") {
+            nextLogs = nextLogs.map((log) => {
+              const isImmediateAcceptArm =
+                log.chosenArm === "guilt_free_20m" || log.chosenArm === "park_one_ddl";
+              if (
+                log.cycleDate === cycleDate &&
+                !log.rewardSettled &&
+                isImmediateAcceptArm &&
+                (!validArm || log.chosenArm === validArm)
+              ) {
+                const updated = { ...log, acceptedTonight: true };
+                if (activeLog && log.contextBucket === activeLog.contextBucket) {
+                  activeLog = updated;
+                }
+                return updated;
+              }
+              return log;
+            });
+          }
+
+          responseMeta = {
+            signalEvent,
+            decisionLog: activeLog,
+            message: "已静默记下本次节奏反馈。",
+          };
+
+          return {
+            ...current,
+            tonightPlan: nextTonightPlan,
+            decisionLogs: nextLogs.slice(-BANDIT_MAX_DECISION_LOGS),
+            lastActiveCycleDate: cycleDate,
+            consecutiveIgnoredDays: 0,
+          };
+        }
+
         if (body.mode === "set_capsule") {
           const preset = findMorningCapsulePreset(
             typeof body.capsuleId === "string" ? body.capsuleId.trim() : undefined,
@@ -88,9 +284,22 @@ export async function POST(request: NextRequest) {
             capsule,
             message: `已存到明早：${capsule.shortTag}。不是戒掉快乐，是留到明早醒来拆。`,
           };
+          const decisionLogs = Array.isArray(current.decisionLogs)
+            ? current.decisionLogs.map((log) =>
+                log.cycleDate === cycleDate &&
+                !log.rewardSettled &&
+                log.chosenArm === "morning_capsule"
+                  ? { ...log, acceptedTonight: true }
+                  : log,
+              )
+            : current.decisionLogs;
+
           return {
             ...current,
             tonightCapsule: capsule,
+            decisionLogs,
+            lastActiveCycleDate: cycleDate,
+            consecutiveIgnoredDays: 0,
           };
         }
 
@@ -137,8 +346,18 @@ export async function POST(request: NextRequest) {
           };
 
           return slot === "pending"
-            ? { ...current, pendingMorningCapsule: unsealed }
-            : { ...current, tonightCapsule: unsealed };
+            ? {
+                ...current,
+                pendingMorningCapsule: unsealed,
+                lastActiveCycleDate: cycleDate,
+                consecutiveIgnoredDays: 0,
+              }
+            : {
+                ...current,
+                tonightCapsule: unsealed,
+                lastActiveCycleDate: cycleDate,
+                consecutiveIgnoredDays: 0,
+              };
         }
 
         if (body.mode === "record_morning_feel") {
@@ -150,11 +369,33 @@ export async function POST(request: NextRequest) {
           }
           const energy = body.energy;
           const explicitDate = body.date;
-          const fallbackDate =
-            current.calendarDays.some((d) => d.date === current.latestWakeEvent.date)
-              ? current.latestWakeEvent.date
-              : current.calendarDays[current.calendarDays.length - 1]?.date;
-          const targetDate = explicitDate ?? fallbackDate;
+          let targetDate = explicitDate;
+          let refreshedWakeRecord: SleepDayRecord | null = null;
+
+          if (!explicitDate) {
+            const priorRecords = current.calendarDays
+              .filter((d) => d.date < cycleDate)
+              .sort((a, b) => a.date.localeCompare(b.date));
+            const candidateRecords =
+              priorRecords.length > 0
+                ? priorRecords
+                : current.calendarDays
+                    .filter((d) => d.date <= cycleDate)
+                    .sort((a, b) => a.date.localeCompare(b.date));
+            const latestCalRecord = candidateRecords[candidateRecords.length - 1];
+            const wakeDateExistsInCal = current.calendarDays.some(
+              (d) => d.date === current.latestWakeEvent.date,
+            );
+            if (
+              latestCalRecord &&
+              (!wakeDateExistsInCal || latestCalRecord.date > current.latestWakeEvent.date)
+            ) {
+              targetDate = latestCalRecord.date;
+              refreshedWakeRecord = { ...latestCalRecord, morningEnergy: energy };
+            } else {
+              targetDate = current.latestWakeEvent.date;
+            }
+          }
 
           const calendarDays = targetDate
             ? current.calendarDays.map((day) =>
@@ -164,19 +405,37 @@ export async function POST(request: NextRequest) {
 
           const shouldUpdateLatestWake =
             !explicitDate || explicitDate === current.latestWakeEvent.date;
+          const nextLatestWakeEvent = refreshedWakeRecord
+            ? buildWakeSummaryFromRecord(refreshedWakeRecord)
+            : shouldUpdateLatestWake
+              ? { ...current.latestWakeEvent, morningEnergy: energy }
+              : current.latestWakeEvent;
+
+          const withEnergy = {
+            ...current,
+            calendarDays,
+            latestWakeEvent: nextLatestWakeEvent,
+            lastActiveCycleDate: cycleDate,
+            consecutiveIgnoredDays: 0,
+          };
+
+          const beforeSettled = (withEnergy.decisionLogs ?? []).filter(
+            (l) => l.rewardSettled,
+          ).length;
+          const settledState = targetDate
+            ? settleBanditRewardsForDate(withEnergy, targetDate, effectiveNow, energy)
+            : withEnergy;
+          const afterSettled = (settledState.decisionLogs ?? []).filter(
+            (l) => l.rewardSettled,
+          ).length;
 
           responseMeta = {
             morningEnergy: energy,
+            settledBanditCount: Math.max(0, afterSettled - beforeSettled),
             message: `已记下今早体感：${getMorningEnergyLabel(energy)}。`,
           };
 
-          return {
-            ...current,
-            calendarDays,
-            latestWakeEvent: shouldUpdateLatestWake
-              ? { ...current.latestWakeEvent, morningEnergy: energy }
-              : current.latestWakeEvent,
-          };
+          return settledState;
         }
 
         if (body.mode === "update_preset") {
@@ -224,6 +483,8 @@ export async function POST(request: NextRequest) {
               completedAt: null,
               updatedAt: effectiveNow.toISOString(),
             },
+            lastActiveCycleDate: cycleDate,
+            consecutiveIgnoredDays: 0,
           };
         }
 
@@ -250,6 +511,8 @@ export async function POST(request: NextRequest) {
             completedAt: null,
             updatedAt: effectiveNow.toISOString(),
           },
+          lastActiveCycleDate: cycleDate,
+          consecutiveIgnoredDays: 0,
         };
       },
       effectiveNow,
@@ -263,7 +526,13 @@ export async function POST(request: NextRequest) {
     if (responseMeta.morningEnergy) {
       extraPayload.morningEnergy = responseMeta.morningEnergy;
       extraPayload.personalProof = computePersonalBodyFeelProof(nextState.calendarDays);
+      if (responseMeta.settledBanditCount !== undefined) {
+        extraPayload.settledBanditCount = responseMeta.settledBanditCount;
+      }
     }
+    if (responseMeta.parkedDdl) extraPayload.parkedDdl = responseMeta.parkedDdl;
+    if (responseMeta.signalEvent) extraPayload.signalEvent = responseMeta.signalEvent;
+    if (responseMeta.decisionLog !== undefined) extraPayload.decisionLog = responseMeta.decisionLog;
 
     const response = NextResponse.json({
       ok: true,

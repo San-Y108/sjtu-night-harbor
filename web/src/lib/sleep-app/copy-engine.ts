@@ -2,6 +2,8 @@ import { getShanghaiDateStr, getShanghaiHourMinute } from "@/lib/sleep-metrics";
 import {
   computeAdaptiveSleepWindow,
   computePersonalBodyFeelProof,
+  evaluateMicroPsychRouting,
+  getSleepCycleDateStr,
 } from "./psychology-loop";
 import type {
   AppDdlItem,
@@ -10,6 +12,7 @@ import type {
   ExperienceBlockerId,
   MorningPlanPromptNotification,
   MorningWakeNotification,
+  PersonalBodyFeelProof,
   ReasonPreset,
   SleepAppNotificationsBundle,
   SleepAppState,
@@ -50,6 +53,7 @@ const PUSH_CHANNEL_LABELS: Record<string, string> = {
   bark: "苹果 Bark",
   ntfy: "全端 ntfy",
   preview: "站内预览",
+  silent_backoff: "静默退避保护",
 };
 
 export function formatPushChannelLabel(channel: string): string {
@@ -144,9 +148,44 @@ export function buildDdlProactivePrompt(
 ): DdlNudgeNotification {
   const nowMs = now.getTime();
   const horizonMs = nowMs + 7 * 24 * 3600 * 1000;
+  const cycleDate = getSleepCycleDateStr(now);
 
+  // Gently wake up any unfinished item that the user parked for this morning
+  const morningParked = ddlItems
+    .filter(
+      (item) =>
+        !item.completed &&
+        item.parkedForMorningDate === cycleDate &&
+        item.parkedFromCycleDate !== cycleDate,
+    )
+    .map((item) => {
+      const parsed = Date.parse(item.dueAt);
+      return { item, dueMs: Number.isFinite(parsed) ? parsed : Number.MAX_SAFE_INTEGER };
+    })
+    .sort((a, b) => a.dueMs - b.dueMs);
+
+  if (morningParked.length > 0) {
+    const parked = morningParked[0].item;
+    const dueLabel = formatDueRelativeLabel(parked.dueAt, now);
+    return {
+      hasUrgent: true,
+      title: "昨晚留到今早的待办，今天顺手推进一点",
+      body: `昨晚留到今早的「${parked.title}」，今天白天顺手推进一点就好（${dueLabel} 截止）。`,
+      ddlId: parked.id,
+      ddlTitle: parked.title,
+      dueLabel,
+      isMorningParkedReminder: true,
+    };
+  }
+
+  // Exclude items already parked tonight so the user can wind down without nagging
   const urgentUnscheduled = ddlItems
-    .filter((item) => !item.completed && !item.scheduledToday)
+    .filter(
+      (item) =>
+        !item.completed &&
+        !item.scheduledToday &&
+        item.parkedFromCycleDate !== cycleDate,
+    )
     .map((item) => ({ item, dueMs: Date.parse(item.dueAt) }))
     .filter(({ dueMs }) => Number.isFinite(dueMs) && dueMs >= nowMs - 6 * 3600 * 1000 && dueMs <= horizonMs)
     .sort((a, b) => a.dueMs - b.dueMs);
@@ -159,6 +198,7 @@ export function buildDdlProactivePrompt(
       ddlId: null,
       ddlTitle: null,
       dueLabel: null,
+      isMorningParkedReminder: false,
     };
   }
 
@@ -172,6 +212,7 @@ export function buildDdlProactivePrompt(
     ddlId: nearest.id,
     ddlTitle: nearest.title,
     dueLabel,
+    isMorningParkedReminder: false,
   };
 }
 
@@ -181,13 +222,26 @@ export function buildBedtimeCompanionCopy(
   windDownTime: string,
   channelsSummary: string,
   hasRecentLateNight = true,
+  personalProof?: PersonalBodyFeelProof,
 ): BedtimeCompanionNotification {
   const matchedPreset = presets.find((p) => p.id === tonightPlan.reasonId) ?? presets[0];
   const reasonLabel = matchedPreset ? matchedPreset.label : "晚上容易晚睡的情况";
-  const regretLine = hasRecentLateNight
+  const baseRegretLine = hasRecentLateNight
     ? matchedPreset?.regretHint ||
       "今晚状态变了也没关系，先留 20 分钟放松、做完小动作，或者先积累经验都由你决定。"
     : "这几天作息稳住了不少，现在放下手头的事，明天早上会轻松很多。";
+
+  const personalProofEcho =
+    personalProof?.hasEnoughData === true &&
+    personalProof.goodHabitFreshPct !== null &&
+    personalProof.baselineFreshPct !== null &&
+    personalProof.goodHabitFreshPct > personalProof.baselineFreshPct
+      ? `你记下的体感里，早收尾次日 ${personalProof.goodHabitFreshPct}% 清爽，未收尾晚睡次日 ${personalProof.baselineFreshPct}% 清爽。`
+      : null;
+
+  const regretLine = personalProofEcho
+    ? `${baseRegretLine} ${personalProofEcho}`
+    : baseRegretLine;
 
   return {
     title: "我们一起来完成今晚最后的收尾动作吧",
@@ -195,6 +249,7 @@ export function buildBedtimeCompanionCopy(
     reasonLabel,
     wishLine: `你早上希望今晚可以做到「${tonightPlan.actionLabel}」，要不要帮自己完成这个心愿？`,
     regretLine,
+    personalProofEcho,
     windDownTime,
     channelsSummary,
   };
@@ -249,19 +304,22 @@ export function buildAllDailyNotifications(
   }
   const channelsSummary = activeChannels.join(" / ");
 
+  const adaptiveWindow = computeAdaptiveSleepWindow(
+    state.calendarDays,
+    state.profile.targetBedtime,
+  );
+  const personalProof = computePersonalBodyFeelProof(state.calendarDays);
+
   const bedtimeCompanion = buildBedtimeCompanionCopy(
     state.tonightPlan,
     state.reasonPresets,
     state.profile.windDownTime,
     channelsSummary,
     hasRecentLateNight,
+    personalProof,
   );
 
-  const adaptiveWindow = computeAdaptiveSleepWindow(
-    state.calendarDays,
-    state.profile.targetBedtime,
-  );
-  const personalProof = computePersonalBodyFeelProof(state.calendarDays);
+  const psychRouting = evaluateMicroPsychRouting(state, now);
 
   return {
     morningWake,
@@ -270,5 +328,6 @@ export function buildAllDailyNotifications(
     bedtimeCompanion,
     adaptiveWindow,
     personalProof,
+    psychRouting,
   };
 }

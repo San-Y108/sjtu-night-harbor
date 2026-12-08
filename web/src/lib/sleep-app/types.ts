@@ -13,6 +13,183 @@ export type ExperienceBlockerId =
 
 export type MorningEnergyLevel = "fresh" | "okay" | "groggy";
 
+export type MicroPsychPhaseId =
+  | "evening_optimism"
+  | "autonomy_reclaim"
+  | "ddl_rumination"
+  | "scroll_paralysis"
+  | "post_midnight_safe"
+  | "morning_truth"
+  | "daytime_steady";
+
+export type NightCardArmId =
+  | "guilt_free_20m"
+  | "park_one_ddl"
+  | "breath_447"
+  | "morning_capsule";
+
+export type BanditContextBucket =
+  | "autonomy_window"
+  | "ddl_rumination"
+  | "scroll_paralysis";
+
+export type WindowShiftDecision =
+  | "shift_earlier_15"
+  | "shift_earlier_20"
+  | "shift_earlier_25"
+  | "hold_baseline"
+  | "relax_ddl_night";
+
+export type SilenceMode =
+  | "deliver_normal"
+  | "in_app_only"
+  | "silent_backoff";
+
+export type MicroSignalEventType =
+  | "route_exposure"
+  | "breath_start"
+  | "breath_complete_15s"
+  | "breath_skip"
+  | "card_tap"
+  | "companion_dismiss";
+
+export interface BetaArmPosterior {
+  obsSuccess: number;
+  obsFail: number;
+  pulls: number;
+  updatedAt: string;
+}
+
+export interface ZeroTypingPsychFeatures {
+  cycleDate: string;
+  openNightMin: number;
+  shanghaiHour: number;
+  shanghaiMinute: number;
+  deltaToWinddownMin: number;
+  deltaToMedianBedMin: number;
+  isWeekendNight: boolean;
+  medianBed7dMin: number | null;
+  iqrBed7dMin: number | null;
+  gapMedianToTargetMin: number;
+  lateStreakDays: number;
+  ddlDue12hCnt: number;
+  ddlDue48hCnt: number;
+  ddlDue72hUnparkedCnt: number;
+  ddlUrgencyScore: number;
+  ddlUnscheduled48hCnt: number;
+  nearestParkableDdlId: string | null;
+  hasEarlyClassTomorrow: boolean;
+  usedLeisure20m: boolean;
+  leisureExpiredAgoMin: number;
+  snoozeCount: number;
+  capsuleSavedTonight: boolean;
+  parkedDdlTonight: boolean;
+  lastReasonId: StayUpReasonId;
+  lastBlockerId: ExperienceBlockerId | null;
+  personalFreshLift: number;
+  hasPersonalProof: boolean;
+  actionAcceptRate14d: number;
+  morningFeelRate7d: number;
+  consecutiveIgnoredDays: number;
+  daysSinceLastOpen: number;
+  cohortDayBucket: "d1_d2" | "d3_d7" | "d8_plus";
+}
+
+export interface BanditDecisionFeaturesSnapshot {
+  openNightMin: number;
+  medianBed7dMin: number | null;
+  iqrBed7dMin: number | null;
+  ddlDue12hCnt: number;
+  ddlDue48hCnt: number;
+  ddlUrgencyScore?: number;
+  usedLeisure20m: boolean;
+  snoozeCount: number;
+  lateStreakDays: number;
+  consecutiveIgnoredDays: number;
+  daysSinceLastOpen?: number;
+  hasPersonalProof: boolean;
+  isWeekendNight?: boolean;
+  hasEarlyClassTomorrow?: boolean;
+  capsuleSavedTonight?: boolean;
+}
+
+export interface BanditDecisionLog {
+  cycleDate: string; // 05:00 cutoff YYYY-MM-DD in Asia/Shanghai
+  decidedAt: string; // ISO-8601
+  phase: MicroPsychPhaseId;
+  contextBucket: BanditContextBucket;
+  chosenArm: NightCardArmId;
+  propensity: number; // 0 < p <= 1
+  windowShift: WindowShiftDecision;
+  silenceMode: SilenceMode;
+  features: BanditDecisionFeaturesSnapshot;
+  acceptedTonight?: boolean;
+  outcomeBedtime?: string | null;
+  outcomeActionCompleted?: boolean | null;
+  outcomeGentleShiftWin?: boolean | null;
+  rewardSettled: boolean;
+  rewardSettledAt?: string | null;
+  rewardValue?: number | null; // 0..1 composite delayed reward
+}
+
+export interface MicroPsychRoutingRecommendation {
+  cycleDate: string;
+  phase: MicroPsychPhaseId;
+  contextBucket: BanditContextBucket | null;
+  primaryArm: NightCardArmId;
+  orderedArms: NightCardArmId[];
+  eligibleArms: NightCardArmId[];
+  windowShift: WindowShiftDecision;
+  recommendedBedtime?: string;
+  silenceMode: SilenceMode;
+  propensity: number;
+  reasonTag: string;
+  primaryCtaLabel: string;
+  helperLine: string;
+  welcomeBackLine?: string | null;
+  reusedExistingDecision?: boolean;
+  features: BanditDecisionFeaturesSnapshot;
+}
+
+export interface AnonymousResearchExportBundle {
+  ok: true;
+  schemaVersion: "wanan-stage2-anon-v1";
+  userHash: string;
+  exportedAt: string;
+  privacyGuarantee: string;
+  summary: {
+    totalRecordedNights: number;
+    ratedMorningNights: number;
+    decisionLogCount: number;
+    settledBanditCount: number;
+  };
+  sleepTrajectories: Array<{
+    cycleDate: string;
+    dayIndex: number;
+    bedtime: string;
+    wakeTime: string;
+    isEarlySleep: boolean;
+    isGentleShiftWin: boolean;
+    actionCompleted: boolean;
+    reasonId: string;
+    experienceBlocker: ExperienceBlockerId | null;
+    morningEnergy: MorningEnergyLevel | null;
+  }>;
+  banditTrajectories: Array<{
+    cycleDate: string;
+    phase: MicroPsychPhaseId;
+    contextBucket: BanditContextBucket;
+    chosenArm: NightCardArmId;
+    propensity: number;
+    windowShift: WindowShiftDecision;
+    silenceMode: SilenceMode;
+    features: BanditDecisionFeaturesSnapshot;
+    rewardSettled: boolean;
+    rewardValue: number | null;
+  }>;
+  banditPosteriors: Record<string, BetaArmPosterior>;
+}
+
 export interface MorningCapsulePreset {
   id: string;
   label: string;
@@ -105,10 +282,12 @@ export interface AppDdlItem {
   completedAt: string | null;
   scheduledToday: boolean;
   url?: string;
+  parkedForMorningDate?: string | null;
+  parkedFromCycleDate?: string | null;
 }
 
 export interface TonightPlan {
-  date: string; // YYYY-MM-DD in Asia/Shanghai
+  date: string; // 05:00 sleep-cycle YYYY-MM-DD in Asia/Shanghai
   reasonId: StayUpReasonId;
   actionId: string;
   actionLabel: string;
@@ -118,6 +297,10 @@ export interface TonightPlan {
   completedAt: string | null;
   snoozedUntil?: string | null;
   leisureAllowanceUntil?: string | null;
+  usedLeisure20mTonight?: boolean;
+  snoozeCountTonight?: number;
+  parkedDdlId?: string | null;
+  breathingCompletedAt?: string | null;
 }
 
 export interface PushChannelConfig {
@@ -165,6 +348,10 @@ export interface SleepAppState {
   calendarDays: SleepDayRecord[];
   ddlItems: AppDdlItem[];
   latestWakeEvent: WakeEventSummary;
+  banditPosteriors?: Record<string, BetaArmPosterior>;
+  decisionLogs?: BanditDecisionLog[];
+  lastActiveCycleDate?: string | null;
+  consecutiveIgnoredDays?: number;
   updatedAt: string;
 }
 
@@ -190,6 +377,7 @@ export interface DdlNudgeNotification {
   ddlId: string | null;
   ddlTitle: string | null;
   dueLabel: string | null;
+  isMorningParkedReminder?: boolean;
 }
 
 export interface BedtimeCompanionNotification {
@@ -198,6 +386,7 @@ export interface BedtimeCompanionNotification {
   reasonLabel: string;
   wishLine: string;
   regretLine: string;
+  personalProofEcho?: string | null;
   windDownTime: string;
   channelsSummary: string;
 }
@@ -209,4 +398,5 @@ export interface SleepAppNotificationsBundle {
   bedtimeCompanion: BedtimeCompanionNotification;
   adaptiveWindow?: AdaptiveSleepWindow;
   personalProof?: PersonalBodyFeelProof;
+  psychRouting?: MicroPsychRoutingRecommendation;
 }
