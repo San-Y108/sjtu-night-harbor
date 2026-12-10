@@ -27,6 +27,22 @@ export interface WananNativeBridge {
   cloudSummary?: () => string | null | undefined;
   openXiaomi?: () => void;
   xiaomiSummary?: () => string | null | undefined;
+  // Wave 9 Android native local reminders, campus sync & desktop widget bridge
+  appVersion?: () => string;
+  onStateSaved?: (rawJson: string) => void;
+  getCampusPatch?: () => string;
+  getReminderStatus?: () => string;
+  saveReminderOptions?: (optionsJson: string) => string;
+  testLocalNotification?: (delaySeconds: number) => string;
+  openAppNotificationSettings?: () => void;
+  getCampusStatus?: () => string;
+  openCampusSource?: (sourceId: string) => void;
+  syncCampus?: () => void;
+  stopCampusSource?: (sourceId: string) => string;
+  setCampusBackgroundSync?: (enabled: boolean) => string;
+  saveCampusTermConfig?: (termJson: string) => string;
+  addAgendaWidget?: () => string;
+  takeOpenPage?: () => string;
 }
 
 declare global {
@@ -35,6 +51,7 @@ declare global {
     WananRecordsChanged?: () => void;
     WananResult?: (reqId: string, payload: string | WananNativeHttpResult) => void;
     __wananHandleBack?: () => boolean;
+    __wananMergeNativeCampus?: (patchJson: string) => void;
   }
 }
 

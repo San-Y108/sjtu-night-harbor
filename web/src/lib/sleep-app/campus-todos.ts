@@ -87,7 +87,7 @@ export function mergeCampusTodos(state: Pick<SleepAppState, "ddlItems" | "campus
   }
 
   for (const ev of rawCampus) {
-    if (!ev || typeof ev.id !== "string" || !ev.id || seen.has(itemId(ev))) {
+    if (!ev || typeof ev.id !== "string" || !ev.id || seen.has(ev.id)) {
       continue;
     }
     if (ev.hidden || ev.sourceMissing === true || ev.status === "cancelled" || isCourse(ev)) {

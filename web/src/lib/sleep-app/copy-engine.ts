@@ -1,4 +1,6 @@
 import { getShanghaiDateStr, getShanghaiHourMinute } from "@/lib/sleep-metrics";
+import { isCourse, mergeCampusTodos } from "./campus-todos";
+import { needsReview } from "./import-review";
 import {
   computeAdaptiveSleepWindow,
   computePersonalBodyFeelProof,
@@ -150,8 +152,12 @@ export function buildDdlProactivePrompt(
   const horizonMs = nowMs + 7 * 24 * 3600 * 1000;
   const cycleDate = getSleepCycleDateStr(now);
 
+  const eligibleItems = ddlItems.filter(
+    (item) => !item.hidden && item.sourceMissing !== true && !isCourse(item) && !needsReview(item),
+  );
+
   // Gently wake up any unfinished item that the user parked for this morning
-  const morningParked = ddlItems
+  const morningParked = eligibleItems
     .filter(
       (item) =>
         !item.completed &&
@@ -159,14 +165,14 @@ export function buildDdlProactivePrompt(
         item.parkedFromCycleDate !== cycleDate,
     )
     .map((item) => {
-      const parsed = Date.parse(item.dueAt);
+      const parsed = Date.parse(item.dueAt || item.startsAt || "");
       return { item, dueMs: Number.isFinite(parsed) ? parsed : Number.MAX_SAFE_INTEGER };
     })
     .sort((a, b) => a.dueMs - b.dueMs);
 
   if (morningParked.length > 0) {
     const parked = morningParked[0].item;
-    const dueLabel = formatDueRelativeLabel(parked.dueAt, now);
+    const dueLabel = formatDueRelativeLabel(parked.dueAt || parked.startsAt || "", now);
     return {
       hasUrgent: true,
       title: "昨晚留到今早的待办，今天顺手推进一点",
@@ -179,14 +185,14 @@ export function buildDdlProactivePrompt(
   }
 
   // Exclude items already parked tonight so the user can wind down without nagging
-  const urgentUnscheduled = ddlItems
+  const urgentUnscheduled = eligibleItems
     .filter(
       (item) =>
         !item.completed &&
         !item.scheduledToday &&
         item.parkedFromCycleDate !== cycleDate,
     )
-    .map((item) => ({ item, dueMs: Date.parse(item.dueAt) }))
+    .map((item) => ({ item, dueMs: Date.parse(item.dueAt || item.startsAt || "") }))
     .filter(({ dueMs }) => Number.isFinite(dueMs) && dueMs >= nowMs - 6 * 3600 * 1000 && dueMs <= horizonMs)
     .sort((a, b) => a.dueMs - b.dueMs);
 
@@ -293,7 +299,7 @@ export function buildAllDailyNotifications(
     reasons: state.reasonPresets,
   };
 
-  const ddlNudge = buildDdlProactivePrompt(state.ddlItems, now);
+  const ddlNudge = buildDdlProactivePrompt(mergeCampusTodos(state), now);
 
   const activeChannels: string[] = ["手机/电脑浏览器弹窗"];
   if (typeof state.profile.pushChannels?.barkUrl === "string" && state.profile.pushChannels.barkUrl.trim()) {
@@ -304,9 +310,11 @@ export function buildAllDailyNotifications(
   }
   const channelsSummary = activeChannels.join(" / ");
 
+  const psychRouting = evaluateMicroPsychRouting(state, now);
   const adaptiveWindow = computeAdaptiveSleepWindow(
     state.calendarDays,
     state.profile.targetBedtime,
+    { verifiedExamDue7dCnt: psychRouting.features.verifiedExamDue7dCnt },
   );
   const personalProof = computePersonalBodyFeelProof(state.calendarDays);
 
@@ -318,8 +326,6 @@ export function buildAllDailyNotifications(
     hasRecentLateNight,
     personalProof,
   );
-
-  const psychRouting = evaluateMicroPsychRouting(state, now);
 
   return {
     morningWake,
