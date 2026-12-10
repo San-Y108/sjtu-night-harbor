@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   build-and-release:
-    name: Build & Sign WananXiaoji APK
+    name: Build, Test & Sign Dual WananXiaoji APKs
     runs-on: ubuntu-latest
 
     steps:
@@ -62,17 +62,24 @@ jobs:
         with:
           gradle-version: "8.7"
 
-      - name: Build unsigned release APK
+      - name: Run Wave 9 JVM unit tests
+        run: gradle -p android-app testStandardDebugUnitTest --no-daemon
+
+      - name: Build unsigned dual-flavor release APKs
         run: gradle -p android-app assembleRelease --no-daemon
 
-      - name: Align, sign, and verify APK
-        id: sign_apk
+      - name: Align, sign, and verify standard and cn APKs
+        id: sign_apks
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+          CN_ANDROID_KEYSTORE_BASE64: ${{ secrets.CN_ANDROID_KEYSTORE_BASE64 }}
+          CN_ANDROID_KEYSTORE_PASS: ${{ secrets.CN_ANDROID_KEYSTORE_PASS }}
+          CN_ANDROID_KEY_ALIAS: ${{ secrets.CN_ANDROID_KEY_ALIAS }}
+          CN_ANDROID_KEY_PASS: ${{ secrets.CN_ANDROID_KEY_PASS }}
         run: |
           set -euo pipefail
 
@@ -95,132 +102,184 @@ jobs:
           fi
           echo "Using build-tools: $BUILD_TOOLS"
 
-          UNSIGNED_APK="android-app/app/build/outputs/apk/release/app-release-unsigned.apk"
-          if [ ! -f "$UNSIGNED_APK" ]; then
-            UNSIGNED_APK="android-app/app/build/outputs/apk/release/app-release.apk"
-          fi
-          if [ ! -f "$UNSIGNED_APK" ]; then
-            echo "Error: Release APK output not found." >&2
-            exit 1
-          fi
+          sign_flavor() {
+            local FLAVOR="$1"
+            local OUTPUT_APK="$2"
+            local KS_B64="$3"
+            local KS_PASS="$4"
+            local K_ALIAS="$5"
+            local K_PASS="$6"
+            local OUT_PREFIX="$7"
 
-          KEYSTORE_PATH="${RUNNER_TEMP}/wanan-release.keystore"
-          ALIGNED_APK="${RUNNER_TEMP}/wanan-aligned.apk"
-          OUTPUT_APK="wanan-xiaoji.apk"
-          rm -f "$KEYSTORE_PATH" "$ALIGNED_APK" "$OUTPUT_APK"
-
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "Decoding release keystore from repository secret."
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 --decode > "$KEYSTORE_PATH"
-            STORE_PASS="${ANDROID_KEYSTORE_PASS:-wananxiaoji103}"
-            KEY_ALIAS="${ANDROID_KEY_ALIAS:-}"
-            KEY_PASS="${ANDROID_KEY_PASS:-$STORE_PASS}"
-            SIGN_MODE="persistent-secret"
-          else
-            echo "No ANDROID_KEYSTORE_BASE64 secret found; generating trial signing keystore via keytool."
-            STORE_PASS="wananxiaoji-trial-store"
-            KEY_ALIAS="wananxiaoji"
-            KEY_PASS="wananxiaoji-trial-store"
-            export STORE_PASS KEY_PASS
-            keytool -genkeypair -v \
-              -keystore "$KEYSTORE_PATH" \
-              -storetype PKCS12 \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -alias "$KEY_ALIAS" \
-              -storepass:env STORE_PASS \
-              -keypass:env KEY_PASS \
-              -dname "CN=WananXiaoji, OU=SJTU Sleep Support, O=SJTU, L=Shanghai, ST=Shanghai, C=CN"
-            SIGN_MODE="ephemeral-trial"
-          fi
-
-          export STORE_PASS KEY_PASS
-
-          "$BUILD_TOOLS/zipalign" -f 4 "$UNSIGNED_APK" "$ALIGNED_APK"
-
-          SIGN_ARGS=(
-            --ks "$KEYSTORE_PATH"
-            --ks-pass env:STORE_PASS
-            --key-pass env:KEY_PASS
-            --v1-signing-enabled true
-            --v2-signing-enabled true
-            --out "$OUTPUT_APK"
-          )
-          if [ -n "$KEY_ALIAS" ]; then
-            SIGN_ARGS+=(--ks-key-alias "$KEY_ALIAS")
-          fi
-          "$BUILD_TOOLS/apksigner" sign "${SIGN_ARGS[@]}" "$ALIGNED_APK"
-
-          "$BUILD_TOOLS/apksigner" verify --verbose "$OUTPUT_APK"
-
-          APK_LIST="$(unzip -l "$OUTPUT_APK")"
-          for required_entry in \
-            "assets/app/index.html" \
-            "assets/app/app.css" \
-            "assets/app/app.js" \
-            "assets/THIRD_PARTY_NOTICES.txt" \
-            "assets/licenses/mifit-MIT.txt" \
-            "assets/licenses/mifit-THIRD-PARTY.txt"; do
-            if ! printf '%s\n' "$APK_LIST" | awk -v target="$required_entry" '$NF == target { found=1 } END { exit !found }'; then
-              echo "Error: Required entry missing from APK: ${required_entry}" >&2
+            local UNSIGNED_APK="android-app/app/build/outputs/apk/${FLAVOR}/release/app-${FLAVOR}-release-unsigned.apk"
+            if [ ! -f "$UNSIGNED_APK" ]; then
+              UNSIGNED_APK="android-app/app/build/outputs/apk/${FLAVOR}/release/app-${FLAVOR}-release.apk"
+            fi
+            if [ ! -f "$UNSIGNED_APK" ]; then
+              echo "Error: Release APK output not found for flavor ${FLAVOR}." >&2
               exit 1
             fi
-          done
-          echo "Verified offline bundle and third-party notices inside $OUTPUT_APK"
 
-          rm -f "$KEYSTORE_PATH" "$ALIGNED_APK"
+            local KEYSTORE_PATH="${RUNNER_TEMP}/wanan-${FLAVOR}-release.keystore"
+            local ALIGNED_APK="${RUNNER_TEMP}/wanan-${FLAVOR}-aligned.apk"
+            rm -f "$KEYSTORE_PATH" "$ALIGNED_APK" "$OUTPUT_APK"
 
-          APK_BYTES=$(stat -c%s "$OUTPUT_APK")
-          APK_KB=$(( (APK_BYTES + 1023) / 1024 ))
-          APK_SHA256=$(sha256sum "$OUTPUT_APK" | awk '{print $1}')
+            local STORE_PASS=""
+            local KEY_ALIAS=""
+            local KEY_PASS=""
+            local SIGN_MODE=""
 
-          echo "Built $OUTPUT_APK (${APK_KB} KB, ${APK_BYTES} bytes)"
-          echo "SHA256: $APK_SHA256"
+            if [ -n "$KS_B64" ]; then
+              echo "[${FLAVOR}] Decoding release keystore from repository secret."
+              printf '%s' "$KS_B64" | tr -d ' \t\r\n' | base64 --decode > "$KEYSTORE_PATH"
+              STORE_PASS="${KS_PASS:-wananxiaoji103}"
+              KEY_ALIAS="${K_ALIAS:-}"
+              KEY_PASS="${K_PASS:-$STORE_PASS}"
+              SIGN_MODE="persistent-secret"
+            else
+              echo "[${FLAVOR}] No persistent keystore secret found; generating trial keystore via keytool."
+              STORE_PASS="wananxiaoji-trial-store"
+              KEY_ALIAS="wananxiaoji"
+              KEY_PASS="wananxiaoji-trial-store"
+              export STORE_PASS KEY_PASS
+              keytool -genkeypair -v \
+                -keystore "$KEYSTORE_PATH" \
+                -storetype PKCS12 \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -alias "$KEY_ALIAS" \
+                -storepass:env STORE_PASS \
+                -keypass:env KEY_PASS \
+                -dname "CN=WananXiaoji-${FLAVOR}, OU=SJTU Sleep Support, O=SJTU, L=Shanghai, ST=Shanghai, C=CN"
+              SIGN_MODE="ephemeral-trial"
+            fi
 
-          {
-            echo "apk_kb=$APK_KB"
-            echo "apk_bytes=$APK_BYTES"
-            echo "apk_sha256=$APK_SHA256"
-            echo "sign_mode=$SIGN_MODE"
-          } >> "$GITHUB_OUTPUT"
+            export STORE_PASS KEY_PASS
 
-      - name: Upload APK build artifact
+            "$BUILD_TOOLS/zipalign" -f 4 "$UNSIGNED_APK" "$ALIGNED_APK"
+
+            local SIGN_ARGS=(
+              --ks "$KEYSTORE_PATH"
+              --ks-pass env:STORE_PASS
+              --key-pass env:KEY_PASS
+              --v1-signing-enabled true
+              --v2-signing-enabled true
+              --out "$OUTPUT_APK"
+            )
+            if [ -n "$KEY_ALIAS" ]; then
+              SIGN_ARGS+=(--ks-key-alias "$KEY_ALIAS")
+            fi
+            "$BUILD_TOOLS/apksigner" sign "${SIGN_ARGS[@]}" "$ALIGNED_APK"
+            "$BUILD_TOOLS/apksigner" verify --verbose "$OUTPUT_APK"
+
+            local APK_LIST
+            APK_LIST="$(unzip -l "$OUTPUT_APK")"
+            for required_entry in \
+              "assets/app/index.html" \
+              "assets/app/app.css" \
+              "assets/app/app.js" \
+              "assets/THIRD_PARTY_NOTICES.txt" \
+              "assets/licenses/mifit-MIT.txt" \
+              "assets/licenses/mifit-THIRD-PARTY.txt"; do
+              if ! printf '%s\n' "$APK_LIST" | awk -v target="$required_entry" '$NF == target { found=1 } END { exit !found }'; then
+                echo "Error: Required entry missing from ${OUTPUT_APK}: ${required_entry}" >&2
+                exit 1
+              fi
+            done
+            echo "Verified offline bundle and third-party notices inside ${OUTPUT_APK}"
+
+            rm -f "$KEYSTORE_PATH" "$ALIGNED_APK"
+
+            local APK_BYTES APK_KB APK_SHA256
+            APK_BYTES=$(stat -c%s "$OUTPUT_APK")
+            APK_KB=$(( (APK_BYTES + 1023) / 1024 ))
+            APK_SHA256=$(sha256sum "$OUTPUT_APK" | awk '{print $1}')
+
+            echo "Built ${OUTPUT_APK} (${APK_KB} KB, ${APK_BYTES} bytes) SHA256=${APK_SHA256}"
+
+            {
+              echo "${OUT_PREFIX}_kb=${APK_KB}"
+              echo "${OUT_PREFIX}_bytes=${APK_BYTES}"
+              echo "${OUT_PREFIX}_sha256=${APK_SHA256}"
+              echo "${OUT_PREFIX}_sign_mode=${SIGN_MODE}"
+            } >> "$GITHUB_OUTPUT"
+          }
+
+          sign_flavor "standard" "wanan-xiaoji.apk" \
+            "$ANDROID_KEYSTORE_BASE64" \
+            "$ANDROID_KEYSTORE_PASS" \
+            "$ANDROID_KEY_ALIAS" \
+            "$ANDROID_KEY_PASS" \
+            "std"
+
+          CN_B64="${CN_ANDROID_KEYSTORE_BASE64:-$ANDROID_KEYSTORE_BASE64}"
+          if [ -n "$CN_ANDROID_KEYSTORE_BASE64" ]; then
+            CN_KS_PASS="${CN_ANDROID_KEYSTORE_PASS:-wananxiaoji103}"
+            CN_K_ALIAS="${CN_ANDROID_KEY_ALIAS:-}"
+            CN_K_PASS="${CN_ANDROID_KEY_PASS:-$CN_KS_PASS}"
+          else
+            CN_KS_PASS="${ANDROID_KEYSTORE_PASS:-wananxiaoji103}"
+            CN_K_ALIAS="${ANDROID_KEY_ALIAS:-}"
+            CN_K_PASS="${ANDROID_KEY_PASS:-$CN_KS_PASS}"
+          fi
+
+          sign_flavor "cn" "wanan-xiaoji-cn.apk" \
+            "$CN_B64" \
+            "$CN_KS_PASS" \
+            "$CN_K_ALIAS" \
+            "$CN_K_PASS" \
+            "cn"
+
+      - name: Upload Dual APK build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: wanan-xiaoji-apk
-          path: wanan-xiaoji.apk
+          name: wanan-xiaoji-dual-apks
+          path: |
+            wanan-xiaoji.apk
+            wanan-xiaoji-cn.apk
           retention-days: 30
 
       - name: Publish or update android-latest release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest
-          name: "晚安小记 Android 试用安装包 (v1.5.0)"
-          files: wanan-xiaoji.apk
+          name: "晚安小记 Android 离线全功能版 v1.7.0 [标准版 + 国内版双包]"
+          files: |
+            wanan-xiaoji.apk
+            wanan-xiaoji-cn.apk
           make_latest: true
           body: |
-            ## 晚安小记 Android 试用安装包
+            ## 晚安小记 Android 离线全功能版 v1.7.0 (标准版 + 国内版双包)
 
-            - 应用包名: `com.sjtu.wananxiaoji`
-            - 版本号: `1.5.0` (`versionCode 105`)
+            - 版本号: `1.7.0` (`versionCode 110`)
             - 兼容系统: Android 8.0 (API 26) 及以上
-            - 安装包大小: `${{ steps.sign_apk.outputs.apk_kb }} KB` (`${{ steps.sign_apk.outputs.apk_bytes }}` bytes)
-            - SHA-256: `${{ steps.sign_apk.outputs.apk_sha256 }}`
-            - 签名方式: `${{ steps.sign_apk.outputs.sign_mode }}`
             - 构建提交: `${{ github.sha }}`
-            - 仅申请 2 项最小权限: `INTERNET` 与 `ACCESS_NETWORK_STATE` (零通讯录、零定位、零存储权限，禁用云备份 `allowBackup=false`)
+            - 仅申请 5 项最小权限: `INTERNET`, `ACCESS_NETWORK_STATE`, `POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM`, `RECEIVE_BOOT_COMPLETED` (零通讯录、零定位、零存储、零 `VIBRATE` 权限，禁用云备份 `allowBackup=false`，禁止明文流量 `usesCleartextTraffic=false`，启动零弹窗授权)
 
-            ### v1.5.0 核心更新 (国内离线优先版)
-            - **国内离线优先架构**: 前端资源已直接内置于 APK (`assets/app/`)，无需连接外网即可秒开使用，飞行模式与弱网环境下不中断、不跳转离线报错页。
-            - **坚果云 WebDAV 云同步 (可选)**: 支持使用坚果云第三方应用密码进行双向同步 (`dav.jianguoyun.com`)，支持 ETag 并发校验、2.5 秒防抖上传、15 分钟静默同步与三路冲突保护弹窗 (覆盖前自动保留本机备份)。
-            - **小米运动健康睡眠同步 (可选)**: 通过小米官方浏览器确认授权，自动拉取中国大陆区夜间睡眠 `daily_report`，按 `Asia/Shanghai` 凌晨 05:00 睡眠周期准确归属并保留已有睡前小动作与晨起体感；续期凭据仅由 Android Keystore 硬件加密保存在本机，绝不上传坚果云或科研导出。
-            - **Wave 7 匿名科研导出与日历闹钟导出**: 原生调用系统文件保存器 (`ACTION_CREATE_DOCUMENT`) 导出匿名试用数据包 (`wanan-stage2-anon-*.json`) 与每日睡前闹钟日历 (`sleep-bedtime-reminder.ics`)。
-            - **原生触感与系统栏联动**: 保留 45ms 防抖微震触感、昼夜状态栏与导航栏自动同步、边缘返回手势与 1800ms 双击退出提示。
+            ### 双安装包信息 (可同机共存)
+            1. **标准版 (`wanan-xiaoji.apk`)**
+               - 应用包名: `com.sjtu.wananxiaoji`
+               - 桌面名称: `晚安小记`
+               - 安装包大小: `${{ steps.sign_apks.outputs.std_kb }} KB` (`${{ steps.sign_apks.outputs.std_bytes }}` bytes)
+               - SHA-256: `${{ steps.sign_apks.outputs.std_sha256 }}`
+               - 签名方式: `${{ steps.sign_apks.outputs.std_sign_mode }}`
+            2. **国内版 (`wanan-xiaoji-cn.apk`)**
+               - 应用包名: `com.sjtu.wananxiaoji.cn`
+               - 桌面名称: `晚安小记 国内版`
+               - 安装包大小: `${{ steps.sign_apks.outputs.cn_kb }} KB` (`${{ steps.sign_apks.outputs.cn_bytes }}` bytes)
+               - SHA-256: `${{ steps.sign_apks.outputs.cn_sha256 }}`
+               - 签名方式: `${{ steps.sign_apks.outputs.cn_sign_mode }}`
+
+            ### v1.7.0 核心更新
+            - **双风味离线优先架构**: `standard` 与 `cn` 共用同一份内置离线 Web SPA (`assets/app/`)，飞行模式与弱网环境下 100% 离线可用，绝不跳转离线报错页。
+            - **校园日程只读连接 (可选)**: 支持「学在交大」早八课表、考试安排、「交大体育」场馆预约与「学习通」作业导入；所有出站请求经由主机白名单与 `NativeHttp.publicHttps()` 公网 DNS 校验双重防 SSRF 保护；导入的考试、预约与作业需经本人核对快照哈希 (`ImportReview`) 后才进入提醒与桌面小部件。
+            - **顺人性睡眠心理本地提醒与 4x2 桌面小部件**: 遵循 `Asia/Shanghai` 凌晨 05:00 睡眠切日规则；已完成睡前小动作、连续忽略 >= 2 天静默退避、或仍在纯玩/延后窗口内自动跳过今晚打扰；已停放到明早的 DDL 当晚静默；晚间免打扰守卫 (`nightQuietGuard`) 自动将 22:30 至次日 07:30 之间的 DDL 提醒提前至 20:00 (已过 20:00 则跳过，绝不半夜吵醒)。
+            - **完整保留 Wave 8 核心能力**: 坚果云 WebDAV 双向云同步、小米运动健康睡眠 05:00 切日自动同步、匿名科研导出与日历 `.ics` 导出、昼夜系统栏联动与防抖触感反馈。
 
             ### 网页直达入口 (免安装备选)
             https://sjtu-sleep-app.vercel.app/sleep
 
-            ### 安装与品牌提示
+            ### 安装提示
             如小米、华为、OPPO、vivo 提示“未知来源”或“未在应用商店上架”，属于校园内测自签名 APK 的正常提醒，请按仓库内 `docs/ANDROID_TRIAL_GUIDE.md` 指引完成安装。
-            若签名方式为 `ephemeral-trial`，覆盖安装新版前请先卸载旧版试用安装包。
+            若签名方式为 `ephemeral-trial`，覆盖安装新版前请先卸载旧版安装包。
