@@ -17,7 +17,23 @@ const TEST_UID = `sleep_verify_${Date.now()}`;
 async function api(path, options = {}) {
   const sep = path.includes("?") ? "&" : "?";
   const url = `${BASE}${path}${sep}uid=${TEST_UID}`;
-  const res = await fetch(url, options);
+  const reqOptions = {
+    ...options,
+    headers: {
+      Connection: "close",
+      ...(options.headers || {}),
+    },
+  };
+  let res;
+  try {
+    res = await fetch(url, reqOptions);
+  } catch (err) {
+    if (err && typeof err === "object" && "cause" in err) {
+      res = await fetch(url, reqOptions);
+    } else {
+      throw err;
+    }
+  }
   const text = await res.text();
   let json = null;
   try {
@@ -878,9 +894,11 @@ async function run() {
     );
   });
 
-  await check("12. Android APK redirect/meta API & settings reasonPresets guardrail", async () => {
+  await check("12. Android APK dual-edition redirect/meta API & settings reasonPresets guardrail", async () => {
     const expectedApkUrl =
       "https://github.com/San-Y108/sjtu-night-harbor/releases/download/android-latest/wanan-xiaoji.apk";
+    const expectedCnApkUrl =
+      "https://github.com/San-Y108/sjtu-night-harbor/releases/download/android-latest/wanan-xiaoji-cn.apk";
     const expectedReleaseUrl =
       "https://github.com/San-Y108/sjtu-night-harbor/releases/tag/android-latest";
     const expectedShareUrl = "https://sjtu-sleep-app.vercel.app/sleep?install=android";
@@ -894,8 +912,13 @@ async function run() {
       ok: true,
       appName: "晚安小记",
       packageId: "com.sjtu.wananxiaoji",
-      version: "1.5.0",
+      version: "1.7.0",
+      versionCode: 110,
+      minAndroidVersion: "Android 8.0+",
       apkDirectUrl: expectedApkUrl,
+      cnPackageId: "com.sjtu.wananxiaoji.cn",
+      cnApkDirectUrl: expectedCnApkUrl,
+      cnProxyDownloadPath: "/api/sleep-app/android-apk?edition=cn",
       releasePageUrl: expectedReleaseUrl,
       shareInstallUrl: expectedShareUrl,
     });
@@ -907,6 +930,17 @@ async function run() {
     assert.equal(redirectRes.headers.get("location"), expectedApkUrl);
     const redirectCc = redirectRes.headers.get("cache-control") || "";
     assert.ok(redirectCc.includes("no-store"), `Expected no-store Cache-Control, got ${redirectCc}`);
+
+    const cnRedirectRes = await fetch(`${BASE}/api/sleep-app/android-apk?edition=cn`, {
+      redirect: "manual",
+    });
+    assert.equal(cnRedirectRes.status, 302);
+    assert.equal(cnRedirectRes.headers.get("location"), expectedCnApkUrl);
+    const cnRedirectCc = cnRedirectRes.headers.get("cache-control") || "";
+    assert.ok(
+      cnRedirectCc.includes("no-store"),
+      `Expected no-store Cache-Control for cn edition, got ${cnRedirectCc}`,
+    );
 
     const installPageRes = await fetch(`${BASE}/sleep?install=android`);
     assert.equal(installPageRes.status, 200);
@@ -1747,16 +1781,18 @@ async function run() {
     assert.ok(ssrHtml.includes("park-urgent-ddl-btn"), "/sleep SSR missing park-urgent-ddl-btn");
   });
 
-  await check("16. Android v1.5.0 metadata, offline bundle CSP & integrity, SHA-256 vectors & zero U+00B7", async () => {
+  await check("16. Android v1.7.0 metadata, offline bundle CSP & integrity, SHA-256 vectors & zero U+00B7", async () => {
     const metaRes = await fetch(`${BASE}/api/sleep-app/android-apk?meta=1`);
     assert.equal(metaRes.status, 200);
     const metaRaw = await metaRes.text();
-    assert.equal(metaRaw.includes("\u00b7"), false, "v1.5.0 meta must contain zero U+00B7");
+    assert.equal(metaRaw.includes("\u00b7"), false, "v1.7.0 meta must contain zero U+00B7");
     const meta = JSON.parse(metaRaw);
     assert.equal(meta.ok, true);
     assert.equal(meta.appName, "晚安小记");
     assert.equal(meta.packageId, "com.sjtu.wananxiaoji");
-    assert.equal(meta.version, "1.5.0");
+    assert.equal(meta.cnPackageId, "com.sjtu.wananxiaoji.cn");
+    assert.equal(meta.version, "1.7.0");
+    assert.equal(meta.versionCode, 110);
 
     // Offline bundle build & artifact assertions into an isolated temporary dir under web/
     const tmpOutDir = path.join(WEB_DIR, `.android-bundle-verify-${Date.now()}`);
@@ -1955,6 +1991,787 @@ async function run() {
     for (const scriptName of ["ts-loader.cjs", "build-android-bundle.mjs"]) {
       const full = path.join(WEB_DIR, "scripts", scriptName);
       assert.equal(readFileSync(full, "utf-8").includes("\u00b7"), false, `U+00B7 found in ${full}`);
+    }
+  });
+
+  await check("17. Campus Early-Class, Import Review Gate, Disjoint DDL Sections & Exam Bandit Hygiene", async () => {
+    const require = createRequire(import.meta.url);
+    const ts = require("typescript");
+
+    // In-process TypeScript module loader for direct unit verification of pure Wave 9 modules
+    const createTsLoader = (extraGlobals = {}, mockModules = {}) => {
+      const cache = new Map();
+      const resolveTsPath = (fromDir, spec) => {
+        if (spec.startsWith("@/")) {
+          const base = path.join(WEB_DIR, "src", spec.slice(2));
+          if (existsSync(`${base}.ts`)) return `${base}.ts`;
+          if (existsSync(`${base}.tsx`)) return `${base}.tsx`;
+          if (existsSync(path.join(base, "index.ts"))) return path.join(base, "index.ts");
+        }
+        if (spec.startsWith("./") || spec.startsWith("../")) {
+          const base = path.resolve(fromDir, spec);
+          if (existsSync(`${base}.ts`)) return `${base}.ts`;
+          if (existsSync(`${base}.tsx`)) return `${base}.tsx`;
+          if (existsSync(path.join(base, "index.ts"))) return path.join(base, "index.ts");
+        }
+        return null;
+      };
+
+      const load = (absPath) => {
+        if (cache.has(absPath)) return cache.get(absPath).exports;
+        const source = readFileSync(absPath, "utf-8");
+        const transpiled = ts.transpileModule(source, {
+          fileName: path.basename(absPath),
+          compilerOptions: {
+            module: ts.ModuleKind.CommonJS,
+            target: ts.ScriptTarget.ES2020,
+            esModuleInterop: true,
+          },
+        }).outputText;
+
+        const mod = { exports: {} };
+        cache.set(absPath, mod);
+        const dir = path.dirname(absPath);
+
+        const localRequire = (spec) => {
+          if (Object.prototype.hasOwnProperty.call(mockModules, spec)) {
+            return mockModules[spec];
+          }
+          if (spec === "node:crypto" || spec === "crypto") {
+            return require("node:crypto");
+          }
+          const resolved = resolveTsPath(dir, spec);
+          if (resolved) {
+            return load(resolved);
+          }
+          return require(spec);
+        };
+
+        const sandbox = {
+          module: mod,
+          exports: mod.exports,
+          require: localRequire,
+          console,
+          Date,
+          Intl,
+          Math,
+          JSON,
+          Map,
+          Set,
+          RegExp,
+          Array,
+          Object,
+          Number,
+          String,
+          Boolean,
+          Error,
+          Promise,
+          URL,
+          TextEncoder,
+          TextDecoder,
+          Uint8Array,
+          Uint32Array,
+          DataView,
+          ArrayBuffer,
+          Buffer,
+          process,
+          Event,
+          CustomEvent,
+          ...extraGlobals,
+        };
+        vm.runInNewContext(transpiled, sandbox, { filename: absPath });
+        return mod.exports;
+      };
+
+      return { load };
+    };
+
+    const sleepMetricsStub = {
+      getShanghaiDateStr: (date = new Date()) => {
+        const d = typeof date === "string" || typeof date === "number" ? new Date(date) : date;
+        const shifted = new Date(d.getTime() + 8 * 3_600_000);
+        const y = shifted.getUTCFullYear();
+        const m = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+        const day = String(shifted.getUTCDate()).padStart(2, "0");
+        return `${y}-${m}-${day}`;
+      },
+      getShanghaiHourMinute: (date = new Date()) => {
+        const d = typeof date === "string" || typeof date === "number" ? new Date(date) : date;
+        const shifted = new Date(d.getTime() + 8 * 3_600_000);
+        return {
+          hour: shifted.getUTCHours(),
+          minute: shifted.getUTCMinutes(),
+          dayOfWeek: shifted.getUTCDay(),
+        };
+      },
+      parseHHmmMinutes: (hhmm) => {
+        const m = /^(\d{1,2}):(\d{2})$/.exec((hhmm || "").trim());
+        if (!m) return null;
+        return Number(m[1]) * 60 + Number(m[2]);
+      },
+    };
+
+    const { load } = createTsLoader({}, { "@/lib/sleep-metrics": sleepMetricsStub });
+    const earlyClasses = load(path.join(WEB_DIR, "src/lib/sleep-app/early-classes.ts"));
+    const importReview = load(path.join(WEB_DIR, "src/lib/sleep-app/import-review.ts"));
+    const campusTodos = load(path.join(WEB_DIR, "src/lib/sleep-app/campus-todos.ts"));
+    const ddlSections = load(path.join(WEB_DIR, "src/lib/sleep-app/ddl-sections.ts"));
+    const psychLoop = load(path.join(WEB_DIR, "src/lib/sleep-app/psychology-loop.ts"));
+    const copyEngine = load(path.join(WEB_DIR, "src/lib/sleep-app/copy-engine.ts"));
+    const stateRollover = load(path.join(WEB_DIR, "src/lib/sleep-app/state-rollover.ts"));
+    const seed = load(path.join(WEB_DIR, "src/lib/sleep-app/seed.ts"));
+
+    // 17.1 Early-class matching with campusTerm.termStartDate (Week 1 Monday = 2026-09-14)
+    const nowMonNight = new Date("2026-09-21T22:15:00+08:00"); // Week 2 Monday night -> tomorrow is Week 2 Tuesday 2026-09-22
+    const baseState = seed.createFreshSleepAppState("u_campus_test", nowMonNight);
+    baseState.profile.wakeTimeTarget = "09:00"; // explicitly > 07:30 to verify early class triggers hasEarlyClassTomorrow
+    baseState.campusTerm = {
+      termStartDate: "2026-09-14",
+      schoolYear: "2026-2027",
+      semester: "1",
+    };
+    baseState.campusEvents = [
+      {
+        id: "course_week2_tue_8am",
+        title: "高等数学 A",
+        kind: "course",
+        source: "sjtu",
+        dayOfWeek: 2, // Tuesday
+        weeks: [1, 2, 3, 4],
+        startTime: "08:00",
+        endTime: "09:40",
+        location: "东中院 1-101",
+        campusItem: true,
+      },
+      {
+        id: "course_week2_tue_10am",
+        title: "大学物理",
+        kind: "course",
+        source: "sjtu",
+        dayOfWeek: 2,
+        weeks: [1, 2, 3, 4],
+        startTime: "10:00",
+        endTime: "11:40",
+        location: "东上院 202",
+        campusItem: true,
+      },
+      {
+        id: "course_week5_only",
+        title: "线性代数",
+        kind: "course",
+        source: "sjtu",
+        dayOfWeek: 2,
+        weeks: [5, 6],
+        startTime: "08:00",
+        campusItem: true,
+      },
+      {
+        id: "course_hidden",
+        title: "隐藏早课",
+        kind: "course",
+        source: "sjtu",
+        dayOfWeek: 2,
+        weeks: [2],
+        startTime: "07:50",
+        hidden: true,
+        campusItem: true,
+      },
+      {
+        id: "course_dated_wed",
+        title: "体育专项",
+        kind: "course",
+        source: "sjtu",
+        eventDate: "2026-09-23",
+        startsAt: "2026-09-23T08:00:00+08:00",
+        location: "南区体育场",
+        campusItem: true,
+      },
+    ];
+
+    assert.equal(earlyClasses.shanghaiDateKey(nowMonNight), "2026-09-21");
+    assert.equal(earlyClasses.addDaysDateKey("2026-09-21", 1), "2026-09-22");
+    const tueEarly = earlyClasses.earlyClassesForDate(baseState, "2026-09-22");
+    assert.equal(tueEarly.length, 1, "Only active <09:00 Week 2 Tuesday course should match");
+    assert.equal(tueEarly[0].id, "course_week2_tue_8am");
+    const wedEarly = earlyClasses.earlyClassesForDate(baseState, "2026-09-23");
+    assert.equal(wedEarly.length, 1);
+    assert.equal(wedEarly[0].id, "course_dated_wed");
+    const tmr = earlyClasses.tomorrowEarlyClass(baseState, nowMonNight);
+    assert.equal(tmr?.id, "course_week2_tue_8am");
+    const summaryText = earlyClasses.formatEarlyClassSummary(tmr);
+    assert.ok(summaryText.includes("08:00") && summaryText.includes("高等数学 A"));
+    assert.equal(summaryText.includes("\u00b7"), false, "Early class summary must have zero U+00B7");
+
+    // 17.1b CampusData fallback pattern shape: weekday (1..7) + string weeks ("1-16", "1-8,10-16", "1-15(单)", "2-16(双)")
+    const fallbackPatternState = {
+      campusTerm: { termStartDate: "2026-09-14", schoolYear: "2026-2027", semester: "1" },
+      campusEvents: [
+        {
+          id: "course-pattern-fallback-1",
+          title: "信号与系统",
+          kind: "course",
+          origin: "study_courses",
+          weekday: 2,
+          weeks: "1-16",
+          startTime: "08:00",
+          status: "active",
+        },
+        {
+          id: "course-pattern-odd-only",
+          title: "单周早课",
+          kind: "course",
+          origin: "study_courses",
+          weekday: 2,
+          weeks: "1-15(单)",
+          startTime: "08:00",
+          status: "active",
+        },
+        {
+          id: "course-pattern-even-only",
+          title: "双周早课",
+          kind: "course",
+          origin: "study_courses",
+          weekday: 2,
+          weeks: "2-16(双)",
+          startTime: "08:00",
+          status: "active",
+        },
+        {
+          id: "course-pattern-split",
+          title: "分段周次早课",
+          kind: "course",
+          origin: "study_courses",
+          weekday: 2,
+          weeks: "1-8,10-16",
+          startTime: "08:00",
+          status: "active",
+        },
+      ],
+    };
+    const fallbackHit = earlyClasses.tomorrowEarlyClass(
+      {
+        campusTerm: fallbackPatternState.campusTerm,
+        campusEvents: [fallbackPatternState.campusEvents[0]],
+      },
+      nowMonNight,
+    );
+    assert.equal(
+      fallbackHit?.id,
+      "course-pattern-fallback-1",
+      'tomorrowEarlyClass must match CampusData fallback shape { kind: "course", weekday: 2, weeks: "1-16", startTime: "08:00" }',
+    );
+    const week2TueMatches = earlyClasses
+      .earlyClassesForDate(fallbackPatternState, "2026-09-22")
+      .map((e) => e.id);
+    assert.equal(week2TueMatches.includes("course-pattern-fallback-1"), true);
+    assert.equal(week2TueMatches.includes("course-pattern-odd-only"), false, "1-15(单) must skip week 2");
+    assert.equal(week2TueMatches.includes("course-pattern-even-only"), true, "2-16(双) must match week 2");
+    assert.equal(week2TueMatches.includes("course-pattern-split"), true, "1-8,10-16 must match week 2");
+    // Week 9 Tuesday (2026-11-10): 1-8,10-16 skips week 9; 1-15(单) matches week 9; 2-16(双) skips week 9
+    const week9TueMatches = earlyClasses
+      .earlyClassesForDate(fallbackPatternState, "2026-11-10")
+      .map((e) => e.id);
+    assert.equal(week9TueMatches.includes("course-pattern-split"), false, "1-8,10-16 must skip week 9");
+    assert.equal(week9TueMatches.includes("course-pattern-odd-only"), true, "1-15(单) must match week 9");
+    assert.equal(week9TueMatches.includes("course-pattern-even-only"), false, "2-16(双) must skip week 9");
+
+    // 17.2 Import review gate blocks unreviewed campus items from DDL panic, parking & nudges
+    const manualItem = {
+      id: "manual_1",
+      title: "普通手动待办",
+      courseOrGroup: "手动",
+      dueAt: "2026-09-25T20:00:00+08:00",
+      source: "manual",
+      completed: false,
+      completedAt: null,
+      scheduledToday: false,
+    };
+    assert.equal(importReview.needsReview(manualItem), false);
+
+    const unreviewedCampusUrgent = {
+      id: "cx_hw_1",
+      title: "学习通离散数学作业",
+      courseOrGroup: "离散数学",
+      dueAt: "2026-09-22T08:00:00+08:00", // 9.75h away -> would trigger ddlDue12hCnt if not gated!
+      source: "chaoxing",
+      kind: "assignment",
+      campusItem: true,
+      reviewRequired: true,
+      reviewSource: "cx_v1_hash",
+      completed: false,
+      completedAt: null,
+      scheduledToday: false,
+    };
+    const unreviewedExam = {
+      id: "exam_unreviewed",
+      title: "概率论期中考试",
+      courseOrGroup: "概率论",
+      kind: "exam",
+      source: "sjtu",
+      startsAt: "2026-09-25T09:00:00+08:00",
+      endsAt: "2026-09-25T11:00:00+08:00",
+      dueAt: "2026-09-25T09:00:00+08:00",
+      location: "东中院 2-204",
+      campusItem: true,
+      reviewRequired: true,
+      reviewSource: "exam_v1",
+      completed: false,
+      completedAt: null,
+      scheduledToday: false,
+    };
+
+    const gatedState = {
+      ...baseState,
+      ddlItems: [],
+      campusEvents: [...baseState.campusEvents, unreviewedCampusUrgent, unreviewedExam],
+    };
+
+    const gatedFeatures = psychLoop.extractZeroTypingFeatures(gatedState, nowMonNight);
+    assert.equal(gatedFeatures.ddlDue12hCnt, 0, "Unreviewed campus item must NOT trigger ddlDue12hCnt");
+    assert.equal(gatedFeatures.ddlDue48hCnt, 0, "Unreviewed campus item must NOT trigger ddlDue48hCnt");
+    assert.equal(gatedFeatures.verifiedExamDue7dCnt, 0, "Unreviewed exam must NOT increment verifiedExamDue7dCnt");
+    assert.equal(gatedFeatures.hasEarlyClassTomorrow, true, "Tomorrow 08:00 course must set hasEarlyClassTomorrow=true");
+    assert.equal(psychLoop.findParkableDdlItem(gatedState, nowMonNight), null, "Unreviewed item must NOT be parkable");
+    const gatedNudge = copyEngine.buildDdlProactivePrompt(campusTodos.mergeCampusTodos(gatedState), nowMonNight);
+    assert.equal(gatedNudge.hasUrgent, false, "Unreviewed item must NOT trigger urgent DDL nudge");
+
+    // Mark reviewed -> unlocks DDL metrics, parking, exam counter; changing upstream reviewSource re-locks!
+    const reviewedHw = importReview.markItemReviewed(
+      unreviewedCampusUrgent,
+      { title: "离散数学作业 3（已核对）" },
+      nowMonNight.toISOString(),
+    );
+    assert.equal(importReview.needsReview(reviewedHw), false);
+    assert.equal(reviewedHw.reviewEdits, 1);
+    assert.equal(reviewedHw.reviewedSource, "cx_v1_hash");
+
+    const upstreamChangedHw = { ...reviewedHw, reviewSource: "cx_v2_hash" };
+    assert.equal(
+      importReview.needsReview(upstreamChangedHw),
+      true,
+      "Upstream reviewSource mutation must re-lock needsReview",
+    );
+
+    const reviewedExam = importReview.markItemReviewed(
+      unreviewedExam,
+      { title: "概率论期中考试（确认）", location: "东中院 2-204" },
+      nowMonNight.toISOString(),
+    );
+    assert.equal(importReview.needsReview(reviewedExam), false);
+    const revDetails = importReview.reviewDetails(reviewedExam);
+    assert.equal(revDetails.summaryLine.includes("\u00b7"), false);
+
+    // Defensive object reviewEdits handling (from native ImportReview.java JSONObject shape)
+    const nativeEditedItem = {
+      ...reviewedExam,
+      reviewEdits: { title: "概率论期中考试（原生核对）", location: "东中院 2-204" },
+    };
+    assert.equal(importReview.reviewDetails(nativeEditedItem).editsCount, 1);
+    const reReviewedNative = importReview.markItemReviewed(
+      nativeEditedItem,
+      { title: "概率论期中考试（二次确认）" },
+      nowMonNight.toISOString(),
+    );
+    assert.equal(reReviewedNative.reviewEdits, 2, "Object reviewEdits must increment cleanly to numeric 2");
+
+    const unlockedState = {
+      ...baseState,
+      lastActiveCycleDate: "2026-09-21",
+      ddlItems: [],
+      campusEvents: [...baseState.campusEvents, reviewedHw, reviewedExam],
+      calendarDays: [
+        { date: "2026-09-18", bedtime: "01:40", wakeTime: "09:00", isEarlySleep: false, sleepQuality: "suboptimal", wearableSource: "phone_wakeup", reasonId: "depleted_revenge", actionId: "a1", actionLabel: "x", actionShortTag: "x", actionCompleted: false, statusNote: "我们又积累了一次经验" },
+        { date: "2026-09-19", bedtime: "01:45", wakeTime: "09:00", isEarlySleep: false, sleepQuality: "suboptimal", wearableSource: "phone_wakeup", reasonId: "depleted_revenge", actionId: "a1", actionLabel: "x", actionShortTag: "x", actionCompleted: false, statusNote: "我们又积累了一次经验" },
+        { date: "2026-09-20", bedtime: "01:35", wakeTime: "09:00", isEarlySleep: false, sleepQuality: "suboptimal", wearableSource: "phone_wakeup", reasonId: "depleted_revenge", actionId: "a1", actionLabel: "x", actionShortTag: "x", actionCompleted: false, statusNote: "我们又积累了一次经验" },
+      ],
+    };
+    const unlockedFeatures = psychLoop.extractZeroTypingFeatures(unlockedState, nowMonNight);
+    assert.equal(unlockedFeatures.ddlDue12hCnt, 1);
+    assert.equal(unlockedFeatures.verifiedExamDue7dCnt, 1);
+    assert.equal(psychLoop.findParkableDdlItem(unlockedState, nowMonNight)?.id, "cx_hw_1");
+
+    // Exam within 7d caps single-step adaptive bedtime shift to <= 15 min (never 25 min jump)
+    const noExamState = {
+      ...unlockedState,
+      campusEvents: [...baseState.campusEvents],
+    };
+    const noExamRouting = psychLoop.evaluateMicroPsychRouting(noExamState, nowMonNight);
+    assert.equal(noExamRouting.windowShift, "shift_earlier_25", "Without exam, 130m gap should allow 25m shift");
+
+    const examOnlyState = {
+      ...unlockedState,
+      campusEvents: [...baseState.campusEvents, reviewedExam],
+    };
+    const examAdaptive = psychLoop.computeAdaptiveSleepWindow(
+      examOnlyState.calendarDays,
+      "23:30",
+      { verifiedExamDue7dCnt: 1 },
+    );
+    assert.ok(
+      examAdaptive.recentShiftMinutes <= 15,
+      `Expected <= 15 min shift with upcoming exam, got ${examAdaptive.recentShiftMinutes}`,
+    );
+    const examRouting = psychLoop.evaluateMicroPsychRouting(examOnlyState, nowMonNight);
+    assert.equal(examRouting.windowShift, "shift_earlier_15");
+    assert.equal(examRouting.features.verifiedExamDue7dCnt, 1);
+
+    // winddown/route.ts exam cap parity: isGentleShiftWin uses 15-min exam cap when verifiedExamDue7dCnt > 0
+    const mockNextServerForWinddown = {
+      NextResponse: {
+        json: (body) => ({ body, headers: new Map() }),
+      },
+    };
+    let capturedExamState = examOnlyState;
+    const winddownLoader = createTsLoader(
+      {},
+      {
+        "next/server": mockNextServerForWinddown,
+        "@/lib/sleep-app/store": {
+          updateSleepAppState: async (_uid, updater) => {
+            capturedExamState = updater(capturedExamState);
+            return capturedExamState;
+          },
+        },
+        "@/lib/visitor": {
+          resolveVisitorContext: () => ({ userId: "u_campus_test", isNew: false }),
+          attachVisitorCookie: (resp) => resp,
+        },
+        "@/lib/sleep-metrics": sleepMetricsStub,
+      },
+    );
+    const winddownRoute = winddownLoader.load(
+      path.join(WEB_DIR, "src/app/api/sleep-app/winddown/route.ts"),
+    );
+    // Median bedtime of examOnlyState is 01:40; exam cap limits shift to 15m -> gentleWindowTime = 01:25.
+    // Without exam cap, shift would be 25m -> 01:15, causing 01:20 bedtime to fail isGentleShiftWin!
+    const examWinddownResp = await winddownRoute.POST({
+      json: async () => ({
+        action: "complete",
+        simulatedBedtime: "01:20",
+        simulatedNowIso: nowMonNight.toISOString(),
+      }),
+    });
+    assert.equal(examWinddownResp.body.adaptiveWindow.recentShiftMinutes, 15);
+    assert.equal(examWinddownResp.body.adaptiveWindow.gentleWindowTime, "01:25");
+    assert.equal(
+      examWinddownResp.body.isGentleShiftWin,
+      true,
+      "winddown/route.ts must pass verifiedExamDue7dCnt so 01:20 wins under exam-capped 01:25 window",
+    );
+
+    // wearables/ingest/route.ts exam cap parity: isGentleShiftWin uses 15-min exam cap when verifiedExamDue7dCnt > 0
+    let wearableState = examOnlyState;
+    const wearableLoader = createTsLoader(
+      {},
+      {
+        "next/server": mockNextServerForWinddown,
+        "@/lib/sleep-app/store": {
+          updateSleepAppState: async (_uid, updater) => {
+            wearableState = updater(wearableState);
+            return wearableState;
+          },
+        },
+        "@/lib/visitor": {
+          resolveVisitorContext: () => ({ userId: "u_campus_test", isNew: false }),
+          attachVisitorCookie: (resp) => resp,
+          sanitizeVisitorId: (v) => v,
+        },
+        "@/lib/sleep-metrics": sleepMetricsStub,
+      },
+    );
+    const wearableIngestRoute = wearableLoader.load(
+      path.join(WEB_DIR, "src/app/api/sleep-app/wearables/ingest/route.ts"),
+    );
+    const wearableReq = () => ({
+      nextUrl: new URL("http://127.0.0.1:3000/api/sleep-app/wearables/ingest"),
+      json: async () => ({
+        brand: "apple_watch",
+        date: "2026-09-21",
+        bedtime: "01:20",
+        wakeTime: "08:30",
+        yesterdayActionCompleted: true,
+      }),
+    });
+    const examWearableResp = await wearableIngestRoute.POST(wearableReq());
+    const examWearableDay = examWearableResp.body.state.calendarDays.find(
+      (d) => d.date === "2026-09-21",
+    );
+    assert.equal(
+      examWearableDay?.isGentleShiftWin,
+      true,
+      "wearables/ingest/route.ts must pass verifiedExamDue7dCnt so 01:20 wins under exam-capped 01:25 window",
+    );
+    wearableState = noExamState;
+    const noExamWearableResp = await wearableIngestRoute.POST(wearableReq());
+    const noExamWearableDay = noExamWearableResp.body.state.calendarDays.find(
+      (d) => d.date === "2026-09-21",
+    );
+    assert.equal(
+      noExamWearableDay?.isGentleShiftWin,
+      false,
+      "wearables/ingest/route.ts without upcoming exam uses uncapped 01:15 window so 01:20 is not a gentle win",
+    );
+
+    // 17.3 partitionDdlSections strictly disjoint across all 8 buckets (courses & hidden excluded)
+    const nowPartition = new Date("2026-09-21T14:00:00+08:00");
+    const sampleItems = [
+      { id: "p_review", title: "待核对", courseOrGroup: "学习通", dueAt: "2026-09-21T20:00:00+08:00", source: "chaoxing", campusItem: true, reviewRequired: true, completed: false, completedAt: null, scheduledToday: false },
+      { id: "p_today_due", title: "今天到期", courseOrGroup: "手动", dueAt: "2026-09-21T23:00:00+08:00", source: "manual", completed: false, completedAt: null, scheduledToday: false },
+      { id: "p_today_sched", title: "排到今天", courseOrGroup: "手动", dueAt: "2026-09-29T23:00:00+08:00", source: "manual", completed: false, completedAt: null, scheduledToday: true, scheduledForDate: "2026-09-21" },
+      { id: "p_2d", title: "后天截止", courseOrGroup: "Canvas", dueAt: "2026-09-23T18:00:00+08:00", source: "canvas", completed: false, completedAt: null, scheduledToday: false },
+      { id: "p_7d", title: "五天后截止", courseOrGroup: "Canvas", dueAt: "2026-09-26T18:00:00+08:00", source: "canvas", completed: false, completedAt: null, scheduledToday: false },
+      { id: "p_later", title: "两周后截止", courseOrGroup: "Canvas", dueAt: "2026-10-05T18:00:00+08:00", source: "canvas", completed: false, completedAt: null, scheduledToday: false },
+      { id: "p_overdue", title: "昨天未完成", courseOrGroup: "Canvas", dueAt: "2026-09-20T18:00:00+08:00", source: "canvas", completed: false, completedAt: null, scheduledToday: false },
+      { id: "p_undated", title: "无日期", courseOrGroup: "手动", dueAt: "", source: "manual", completed: false, completedAt: null, scheduledToday: false },
+      { id: "p_done", title: "已完成", courseOrGroup: "手动", dueAt: "2026-09-21T10:00:00+08:00", source: "manual", completed: true, completedAt: "2026-09-21T09:00:00+08:00", scheduledToday: false },
+      { id: "p_hidden", title: "已隐藏", courseOrGroup: "学在交大", dueAt: "2026-09-21T18:00:00+08:00", source: "sjtu", hidden: true, completed: false, completedAt: null, scheduledToday: false },
+      { id: "p_missing", title: "来源已消失", courseOrGroup: "学习通", dueAt: "2026-09-21T18:00:00+08:00", source: "chaoxing", sourceMissing: true, completed: false, completedAt: null, scheduledToday: false },
+      { id: "p_course", title: "早八课", courseOrGroup: "学在交大", dueAt: "2026-09-22T08:00:00+08:00", source: "sjtu", kind: "course", completed: false, completedAt: null, scheduledToday: false },
+    ];
+    const mergedWithoutMissing = campusTodos.mergeCampusTodos({
+      ddlItems: [sampleItems[1], sampleItems[10]],
+      campusEvents: [{ ...sampleItems[10], id: "c_missing", kind: "assignment" }],
+    });
+    assert.deepEqual(
+      Array.from(mergedWithoutMissing, (i) => i.id),
+      ["p_today_due"],
+      "mergeCampusTodos must filter out sourceMissing === true items",
+    );
+    const parts = ddlSections.partitionDdlSections(sampleItems, nowPartition);
+    const idsOf = (arr) => Array.from(arr, (i) => i.id);
+    assert.deepEqual(idsOf(parts.needsReview), ["p_review"]);
+    assert.deepEqual(idsOf(parts.today).sort(), ["p_today_due", "p_today_sched"]);
+    assert.deepEqual(idsOf(parts.nextTwoDays), ["p_2d"]);
+    assert.deepEqual(idsOf(parts.nextWeek), ["p_7d"]);
+    assert.deepEqual(idsOf(parts.later), ["p_later"]);
+    assert.deepEqual(idsOf(parts.overdue), ["p_overdue"]);
+    assert.deepEqual(idsOf(parts.undated), ["p_undated"]);
+    assert.deepEqual(idsOf(parts.completed), ["p_done"]);
+
+    const allBucketIds = [
+      ...parts.needsReview,
+      ...parts.today,
+      ...parts.nextTwoDays,
+      ...parts.nextWeek,
+      ...parts.later,
+      ...parts.overdue,
+      ...parts.undated,
+      ...parts.completed,
+    ].map((i) => i.id);
+    assert.equal(allBucketIds.length, 9, "Exactly 9 visible non-hidden non-course items expected");
+    assert.equal(new Set(allBucketIds).size, 9, "All 8 DDL sections must be strictly disjoint");
+
+    // 17.4 Rollover clears stale scheduledForDate on ddlItems & campusEvents
+    const staleState = {
+      ...baseState,
+      ddlItems: [{ ...manualItem, scheduledToday: true, scheduledForDate: "2026-09-20" }],
+      campusEvents: [{ ...reviewedHw, scheduledToday: true, scheduledForDate: "2026-09-20" }],
+    };
+    const rolledStale = stateRollover.rollStateToTodayIfNeeded(staleState, nowMonNight);
+    assert.equal(rolledStale.ddlItems[0].scheduledToday, false);
+    assert.equal(rolledStale.ddlItems[0].scheduledForDate, undefined);
+    assert.equal(rolledStale.campusEvents[0].scheduledToday, false);
+    assert.equal(rolledStale.campusEvents[0].scheduledForDate, undefined);
+
+    // 17.5 Research-export zero-PII guarantee with campus events & numeric verifiedExamDue7dCnt
+    const secretCampusTitle = "PII_EXAM_SECRET_高等代数期末考";
+    const secretCampusLocation = "PII_LOC_东中院3号楼501";
+    const exportState = {
+      ...examOnlyState,
+      campusEvents: [
+        ...examOnlyState.campusEvents,
+        {
+          ...reviewedExam,
+          id: "exam_pii_test",
+          title: secretCampusTitle,
+          location: secretCampusLocation,
+        },
+      ],
+      decisionLogs: [
+        {
+          cycleDate: "2026-09-21",
+          decidedAt: nowMonNight.toISOString(),
+          phase: "autonomy_reclaim",
+          contextBucket: "autonomy_window",
+          chosenArm: "morning_capsule",
+          propensity: 0.42,
+          windowShift: "shift_earlier_15",
+          silenceMode: "deliver_normal",
+          features: examRouting.features,
+          rewardSettled: false,
+          rewardValue: null,
+        },
+      ],
+    };
+    const mockNextServer = {
+      NextResponse: {
+        json: (body) => ({ body, headers: new Map() }),
+      },
+    };
+    const exportLoader = createTsLoader(
+      {},
+      {
+        "next/server": mockNextServer,
+        "@/lib/sleep-app/store": { getSleepAppState: async () => exportState },
+        "@/lib/visitor": {
+          resolveVisitorContext: () => ({ userId: "u_campus_test", isNew: false }),
+          attachVisitorCookie: (resp) => resp,
+        },
+        "@/lib/sleep-metrics": sleepMetricsStub,
+      },
+    );
+    const researchExportRoute = exportLoader.load(
+      path.join(WEB_DIR, "src/app/api/sleep-app/research-export/route.ts"),
+    );
+    const exportResp = await researchExportRoute.GET({
+      nextUrl: new URL("http://127.0.0.1:3000/api/sleep-app/research-export"),
+    });
+    const exportJsonText = JSON.stringify(exportResp.body);
+    assert.equal(exportJsonText.includes("\u00b7"), false, "research-export must have zero U+00B7");
+    assert.equal(exportJsonText.includes(secretCampusTitle), false, "research-export must strip campus titles");
+    assert.equal(exportJsonText.includes(secretCampusLocation), false, "research-export must strip campus locations");
+    assert.equal(exportJsonText.includes("2026-09-14"), false, "research-export must strip campusTerm dates");
+    assert.equal(exportJsonText.includes("campusEvents"), false, "research-export must not emit campusEvents");
+    assert.equal(
+      exportResp.body.banditTrajectories[0]?.features?.verifiedExamDue7dCnt,
+      1,
+      "research-export must preserve numeric verifiedExamDue7dCnt",
+    );
+
+    // 17.6 Live API /api/sleep-app/ddl backward-compat & new actions (schedule_today toggle, set_due, review_import, hide_campus)
+    const addLive = await api("/api/sleep-app/ddl", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "add",
+        title: "Wave9 测试作业",
+        source: "chaoxing",
+        dueAt: "2026-12-20T22:00:00+08:00",
+      }),
+    });
+    assert.equal(addLive.status, 200);
+    const createdLive = addLive.json.state.ddlItems.find((i) => i.title === "Wave9 测试作业");
+    assert.ok(createdLive, "chaoxing source should be accepted by /api/sleep-app/ddl");
+    assert.equal(createdLive.source, "chaoxing");
+
+    const schedOn = await api("/api/sleep-app/ddl", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "schedule_today", id: createdLive.id }),
+    });
+    assert.equal(schedOn.status, 200);
+    const afterSchedOn = schedOn.json.state.ddlItems.find((i) => i.id === createdLive.id);
+    assert.equal(afterSchedOn.scheduledToday, true);
+    assert.match(afterSchedOn.scheduledForDate, /^\d{4}-\d{2}-\d{2}$/);
+
+    const schedOff = await api("/api/sleep-app/ddl", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "schedule_today", id: createdLive.id, scheduled: false }),
+    });
+    assert.equal(schedOff.status, 200);
+    const afterSchedOff = schedOff.json.state.ddlItems.find((i) => i.id === createdLive.id);
+    assert.equal(afterSchedOff.scheduledToday, false);
+    assert.equal(afterSchedOff.scheduledForDate, undefined);
+
+    const clearDueLive = await api("/api/sleep-app/ddl", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "set_due", id: createdLive.id, clearDue: true }),
+    });
+    assert.equal(clearDueLive.status, 200);
+    assert.equal(clearDueLive.json.state.ddlItems.find((i) => i.id === createdLive.id)?.dueAt, "");
+
+    const revLive = await api("/api/sleep-app/ddl", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "review_import",
+        id: createdLive.id,
+        title: "Wave9 已核对作业",
+        location: "线上提交",
+        dueAt: "2026-12-21T20:00:00+08:00",
+      }),
+    });
+    assert.equal(revLive.status, 200);
+    const afterRev = revLive.json.state.ddlItems.find((i) => i.id === createdLive.id);
+    assert.equal(afterRev.title, "Wave9 已核对作业");
+    assert.equal(afterRev.reviewRequired, false);
+    assert.ok(afterRev.reviewedAt);
+    assert.equal(afterRev.reviewEdits, 1);
+
+    const hideLive = await api("/api/sleep-app/ddl", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "hide_campus", id: createdLive.id }),
+    });
+    assert.equal(hideLive.status, 200);
+    assert.equal(hideLive.json.state.ddlItems.find((i) => i.id === createdLive.id)?.hidden, true);
+
+    // 17.7 browser-store.ts native campus merge bridge & onStateSaved contract
+    const storageMap = new Map();
+    const savedSnapshots = [];
+    let nativeUpdatedEvents = 0;
+    const fakeWindow = {
+      localStorage: {
+        getItem: (k) => (storageMap.has(k) ? storageMap.get(k) : null),
+        setItem: (k, v) => storageMap.set(k, String(v)),
+      },
+      WananNative: {
+        onStateSaved: (raw) => savedSnapshots.push(raw),
+        getCampusPatch: () => "",
+      },
+      dispatchEvent: (ev) => {
+        if (ev?.type === "wanan:native-state-updated") {
+          nativeUpdatedEvents += 1;
+        }
+        return true;
+      },
+    };
+    const storeLoader = createTsLoader(
+      { window: fakeWindow },
+      { "@/lib/sleep-metrics": sleepMetricsStub },
+    );
+    const browserStore = storeLoader.load(path.join(WEB_DIR, "src/sleep-apk/browser-store.ts"));
+    const initApkState = await browserStore.getSleepAppState("apk_u1", nowMonNight);
+    assert.ok(savedSnapshots.length >= 1, "browser-store must notify WananNative.onStateSaved on write");
+    assert.equal(typeof fakeWindow.__wananMergeNativeCampus, "function");
+
+    fakeWindow.__wananMergeNativeCampus(
+      JSON.stringify({
+        campusEvents: [unreviewedExam],
+        campusTerm: { termStartDate: "2026-09-14", schoolYear: "2026-2027", semester: "1" },
+        campusUpdatedAt: "2026-09-21T22:20:00.000Z",
+      }),
+    );
+    assert.equal(nativeUpdatedEvents, 1, "__wananMergeNativeCampus must dispatch wanan:native-state-updated");
+    const afterMerge = await browserStore.getSleepAppState("apk_u1", nowMonNight);
+    assert.equal(afterMerge.tonightPlan.actionId, initApkState.tonightPlan.actionId, "Merge must preserve tonightPlan");
+    assert.equal(afterMerge.profile.targetBedtime, initApkState.profile.targetBedtime, "Merge must preserve profile");
+    assert.equal(afterMerge.campusEvents?.length, 1);
+    assert.equal(afterMerge.campusTerm?.termStartDate, "2026-09-14");
+    assert.equal(afterMerge.campusUpdatedAt, "2026-09-21T22:20:00.000Z");
+
+    // 17.8 Zero U+00B7 check across all new Wave 9 files
+    const wave9Files = [
+      "src/lib/sleep-app/early-classes.ts",
+      "src/lib/sleep-app/import-review.ts",
+      "src/lib/sleep-app/campus-todos.ts",
+      "src/lib/sleep-app/ddl-sections.ts",
+      "src/lib/sleep-app/android-release.ts",
+      "src/components/sleep-app/ImportedReviewEditor.tsx",
+      "src/components/sleep-app/DdlTodoView.tsx",
+      "src/components/sleep-app/TonightHomeView.tsx",
+      "src/components/sleep-app/SettingsSheet.tsx",
+      "src/components/sleep-app/SleepAppShell.tsx",
+      "src/components/sleep-app/AndroidInstallSheet.tsx",
+      "src/app/api/sleep-app/wearables/ingest/route.ts",
+      "src/app/api/sleep-app/winddown/route.ts",
+      "src/sleep-apk/browser-store.ts",
+    ];
+    for (const rel of wave9Files) {
+      const full = path.join(WEB_DIR, rel);
+      assert.equal(readFileSync(full, "utf-8").includes("\u00b7"), false, `U+00B7 found in ${rel}`);
     }
   });
 
