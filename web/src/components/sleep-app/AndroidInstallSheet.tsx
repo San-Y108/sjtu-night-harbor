@@ -138,7 +138,7 @@ export function AndroidInstallSheet({
             <span>安卓手机下载与安装</span>
           </h3>
           <p className={`mt-0.5 text-xs ${mutedText}`}>
-            {ANDROID_APK_META.appName} v{ANDROID_APK_META.version}，国内免翻墙离线可用，支持安装包直装或放桌面
+            {ANDROID_APK_META.appName} v{ANDROID_APK_META.version}（{ANDROID_APK_META.minAndroidVersion}），国内免翻墙离线可用，支持双包名直装或放桌面
           </p>
         </div>
       }
@@ -170,23 +170,40 @@ export function AndroidInstallSheet({
             </span>
           </div>
 
-          <a
-            href="/api/sleep-app/android-apk"
-            download="wanan-xiaoji.apk"
-            onClick={() => triggerTactileFeedback("medium")}
-            data-testid="download-android-apk-btn"
-            className={`sleep-press flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-medium text-white ${
-              isNight ? "bg-[#3C6E4D] hover:bg-[#467D58]" : "bg-[#2F5E40] hover:bg-[#264E35]"
-            }`}
-          >
-            <Download className="h-3.5 w-3.5 shrink-0" />
-            <span>下载晚安小记安卓安装包 (.apk)</span>
-          </a>
+          <div className="space-y-2">
+            <a
+              href="/api/sleep-app/android-apk"
+              download="wanan-xiaoji.apk"
+              onClick={() => triggerTactileFeedback("medium")}
+              data-testid="download-android-apk-btn"
+              className={`sleep-press flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-medium text-white ${
+                isNight ? "bg-[#3C6E4D] hover:bg-[#467D58]" : "bg-[#2F5E40] hover:bg-[#264E35]"
+              }`}
+            >
+              <Download className="h-3.5 w-3.5 shrink-0" />
+              <span>下载标准版 APK ({ANDROID_APK_META.packageId})</span>
+            </a>
+
+            <a
+              href={ANDROID_APK_META.cnProxyDownloadPath}
+              download="wanan-xiaoji-cn.apk"
+              onClick={() => triggerTactileFeedback("light")}
+              data-testid="download-android-cn-apk-btn"
+              className={`sleep-press flex w-full items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${neutralBtnStyle}`}
+            >
+              <Download className="h-3.5 w-3.5 shrink-0" />
+              <span>下载国内版包名 APK ({ANDROID_APK_META.cnPackageId} 覆盖升级)</span>
+            </a>
+          </div>
+
+          <p className={`text-[11px] leading-relaxed ${mutedText}`}>
+            两个安装包均为完整 v{ANDROID_APK_META.version} 全功能版（离线记录、交大校园只读导入与核对、本机定时提醒、桌面 4x2 日程小部件及坚果云/小米睡眠同步完全一致）。新安装选标准版；此前装过 .cn 包名的同学选国内版包名可直接覆盖升级保留数据。
+          </p>
 
           <ul className={`space-y-1 text-[11px] leading-relaxed ${mutedText}`}>
             <li>- 国内离线优先：免翻墙直开，宿舍断网或飞行模式也能照常记录与做慢呼吸。</li>
-            <li>- 按需同步：可选坚果云换机加密同步，以及小米运动健康云端睡眠自动同步。</li>
-            <li>- 极简权限：仅申请 2 项基础网络权限，无敏感权限；小米澎湃 / 华为鸿蒙安装时如遇提示选继续安装即可。</li>
+            <li>- 按需授权：基础记录无需敏感权限，本机定时提醒、校园只读导入与云端同步均在设置内按需开启。</li>
+            <li>- 兼容 {ANDROID_APK_META.minAndroidVersion}：小米澎湃 / 华为鸿蒙安装时如遇风险提示选继续安装即可。</li>
           </ul>
 
           <a

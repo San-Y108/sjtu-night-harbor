@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Clock, Coffee, Gift, Moon, Watch } from "lucide-react";
+import { Check, ChevronDown, Clock, Coffee, Gift, Moon, Sun, Watch } from "lucide-react";
+import { formatEarlyClassSummary, tomorrowEarlyClass } from "@/lib/sleep-app/early-classes";
 import { triggerTactileFeedback } from "@/lib/sleep-app/haptics";
 import {
   MORNING_CAPSULE_PRESETS,
@@ -12,6 +13,8 @@ import {
 } from "@/lib/sleep-app/psychology-loop";
 import type {
   AppTheme,
+  CampusEvent,
+  CampusTermConfig,
   DdlNudgeNotification,
   MicroPsychRoutingRecommendation,
   MicroSignalEventType,
@@ -31,6 +34,8 @@ interface TonightHomeViewProps {
   reasonPresets: ReasonPreset[];
   tonightPlan: TonightPlan;
   calendarDays: SleepDayRecord[];
+  campusEvents?: CampusEvent[];
+  campusTerm?: CampusTermConfig;
   tonightCapsule?: TonightCapsuleState | null;
   pendingMorningCapsule?: TonightCapsuleState | null;
   latestWakeEvent: WakeEventSummary;
@@ -73,6 +78,8 @@ export function TonightHomeView({
   reasonPresets,
   tonightPlan,
   calendarDays,
+  campusEvents,
+  campusTerm,
   tonightCapsule,
   pendingMorningCapsule,
   latestWakeEvent,
@@ -138,8 +145,15 @@ export function TonightHomeView({
     reasonPresets.find((r) => r.id === draftReasonId) ?? reasonPresets[0];
 
   const adaptiveWindow = useMemo(
-    () => computeAdaptiveSleepWindow(calendarDays, profile.targetBedtime),
-    [calendarDays, profile.targetBedtime],
+    () =>
+      computeAdaptiveSleepWindow(calendarDays, profile.targetBedtime, {
+        verifiedExamDue7dCnt: psychRouting?.features?.verifiedExamDue7dCnt,
+      }),
+    [calendarDays, profile.targetBedtime, psychRouting?.features?.verifiedExamDue7dCnt],
+  );
+  const earlyClassTomorrow = useMemo(
+    () => tomorrowEarlyClass({ campusEvents, campusTerm }),
+    [campusEvents, campusTerm],
   );
   const personalProof = useMemo(
     () => computePersonalBodyFeelProof(calendarDays),
@@ -332,6 +346,22 @@ export function TonightHomeView({
           >
             {psychRouting.welcomeBackLine}
           </p>
+        )}
+
+        {earlyClassTomorrow && (
+          <div
+            data-testid="tomorrow-early-class-pill"
+            className={`mt-2 flex items-start gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] leading-snug ${
+              isNight
+                ? "border-[#344A3C] bg-[#18261E] text-[#BEEAD0]"
+                : "border-[#CFE4D5] bg-[#EFF8F1] text-[#225033]"
+            }`}
+          >
+            <Sun className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-85" />
+            <span className="min-w-0 break-words">
+              明早有早课（{formatEarlyClassSummary(earlyClassTomorrow)}），今晚顺势早点收尾
+            </span>
+          </div>
         )}
 
         {adaptiveWindow.isSteppingStone && (
