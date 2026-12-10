@@ -1,5 +1,18 @@
 # 晚安小记 / 夜泊 Night Harbor
 
+## 国内版 1.6.3（2026-12-10 新增）
+
+- [下载国内版 APK](downloads/wanan-xiaoji-cn/1.6.3/wanan-xiaoji-cn-1.6.3.apk?raw=1)
+- [下载源码包](downloads/wanan-xiaoji-cn/1.6.3/wanan-xiaoji-cn-1.6.3-source.zip?raw=1)
+- [查看完整源码、构建方法与功能说明](android-cn/README.md)
+- [查看文件校验值](downloads/wanan-xiaoji-cn/1.6.3/SHA256SUMS.txt)
+
+本版加入校园日程内容与时间核对、考试明确标识和提前一周提醒，修正空白预约记录；课程仅保留早八睡前提示，不进入待办。真实账号导入、锁屏通知及小部件仍需手机验收，详见 [验证记录](android-cn/VERIFICATION.json)。
+
+国内版包名为 `com.sjtu.wananxiaoji.cn`，沿用已交付国内版的签名。源码单独放在 `android-cn/`，与原 `android-app/` 及根目录 `web/` 并存；原 `android-latest` 发布流程保留，本次安装请使用上方 1.6.3 下载入口。以下原项目说明和版本归档保留。
+
+---
+
 **上海交通大学大学生早睡陪伴项目（公开仓库：https://github.com/San-Y108/sjtu-night-harbor ）**
 
 > **给小组成员的一句话**：本仓库完整记录了从 `v0.1.0` 到 `v3.3.0` 共 **33 个版本** 的连续迭代。现在直接发给同学体验的是第二阶段主线 **「晚安小记」**（`/sleep`，**`#33 v3.3.0` / 安卓离线优先版 `v1.5.0`**），第一阶段完整图表版 **「夜泊 Night Harbor」**（`/` 根目录，`v0.1.0 - v2.5.0`）也原样保留在仓库和独立网址中，方便对照汇报和复盘。
