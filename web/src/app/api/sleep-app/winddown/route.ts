@@ -9,6 +9,7 @@ import {
   computeAdaptiveSleepWindow,
   ensureDecisionLogForRouting,
   evaluateMicroPsychRouting,
+  extractZeroTypingFeatures,
   getSleepCycleDateStr,
   isBedtimeInGentleWindow,
 } from "@/lib/sleep-app/psychology-loop";
@@ -154,7 +155,10 @@ export async function POST(request: NextRequest) {
       const existingToday = current.calendarDays.find((d) => d.date === cycleDateStr);
       const others = current.calendarDays.filter((d) => d.date !== cycleDateStr);
       const isEarlySleep = isBedtimeOnTime(bedtime, current.profile.targetBedtime);
-      const adaptive = computeAdaptiveSleepWindow(others, current.profile.targetBedtime);
+      const { verifiedExamDue7dCnt } = extractZeroTypingFeatures(current, now);
+      const adaptive = computeAdaptiveSleepWindow(others, current.profile.targetBedtime, {
+        verifiedExamDue7dCnt,
+      });
       evaluatedWindow = adaptive;
       isGentleShiftWin =
         isCompleted &&

@@ -1,6 +1,10 @@
 import { getShanghaiDateStr, getShanghaiHourMinute } from "@/lib/sleep-metrics";
+import { isCourse, mergeCampusTodos } from "./campus-todos";
+import { tomorrowEarlyClass } from "./early-classes";
+import { needsReview } from "./import-review";
 import type {
   AdaptiveSleepWindow,
+  AppDdlItem,
   BanditContextBucket,
   BanditDecisionFeaturesSnapshot,
   BanditDecisionLog,
@@ -146,9 +150,12 @@ export function isBedtimeInGentleWindow(bedtimeHHmm: string, windowHHmm: string)
 export function computeAdaptiveSleepWindow(
   calendarDays: SleepDayRecord[],
   targetBedtime: string,
+  options?: { verifiedExamDue7dCnt?: number },
 ): AdaptiveSleepWindow {
   const safeTarget = STRICT_HHMM_RE.test(targetBedtime) ? targetBedtime : "23:30";
   const targetMin = toNightMinutes(safeTarget) ?? 23 * 60 + 30;
+  const hasUpcomingExam =
+    typeof options?.verifiedExamDue7dCnt === "number" && options.verifiedExamDue7dCnt > 0;
 
   const recentSorted = [...calendarDays]
     .filter((d) => typeof d?.bedtime === "string" && STRICT_HHMM_RE.test(d.bedtime))
@@ -185,8 +192,10 @@ export function computeAdaptiveSleepWindow(
     };
   }
 
-  const preferredStep = gapMin <= 45 ? 15 : gapMin <= 100 ? 20 : 25;
-  const shiftMinutes = Math.min(preferredStep, gapMin, 45);
+  const rawPreferredStep = gapMin <= 45 ? 15 : gapMin <= 100 ? 20 : 25;
+  const preferredStep = hasUpcomingExam ? Math.min(rawPreferredStep, 15) : rawPreferredStep;
+  const maxStep = hasUpcomingExam ? 15 : 45;
+  const shiftMinutes = Math.min(preferredStep, gapMin, maxStep);
   const gentleMin = Math.max(targetMin, medianMin - shiftMinutes);
   const gentleWindowTime = formatNightMinutesToHHmm(gentleMin);
 
@@ -443,6 +452,33 @@ function resolveArmAlphaBeta(
 }
 
 /**
+ * Find the nearest parkable (active, non-hidden, non-course, reviewed, not yet parked tonight)
+ * DDL or campus todo item across merged todos.
+ */
+export function findParkableDdlItem(
+  state: SleepAppState,
+  now: Date = new Date(),
+): AppDdlItem | null {
+  const safeNow = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date();
+  const cycleDate = getSleepCycleDateStr(safeNow);
+  const candidates = mergeCampusTodos(state)
+    .filter(
+      (item) =>
+        !item.completed &&
+        !item.hidden &&
+        !isCourse(item) &&
+        !needsReview(item) &&
+        item.parkedFromCycleDate !== cycleDate,
+    )
+    .map((item) => {
+      const parsed = Date.parse(item.dueAt || item.startsAt || "");
+      return { item, dueMs: Number.isFinite(parsed) ? parsed : Number.MAX_SAFE_INTEGER };
+    })
+    .sort((a, b) => a.dueMs - b.dueMs);
+  return candidates[0]?.item ?? null;
+}
+
+/**
  * Pure zero-typing feature extractor assembled solely from objective clock,
  * sleep history, deadline timing, and low-friction tap signals.
  */
@@ -495,13 +531,28 @@ export function extractZeroTypingFeatures(
   let ddlDue12hCnt = 0;
   let ddlDue48hCnt = 0;
   let ddlUnscheduled48hCnt = 0;
+  let verifiedExamDue7dCnt = 0;
   let urgencyRaw = 0;
   const parkable72h: Array<{ id: string; dueMs: number }> = [];
 
-  for (const item of state.ddlItems ?? []) {
+  const mergedTodos = mergeCampusTodos(state);
+  const verifiedVisibleTodos = mergedTodos.filter(
+    (item) => !item.hidden && !isCourse(item) && !needsReview(item),
+  );
+
+  for (const item of verifiedVisibleTodos) {
     if (item.completed) continue;
+    const dueMs = Date.parse(item.dueAt || item.startsAt || "");
+    const examMs = Date.parse(item.startsAt || item.dueAt || "");
+    if (
+      item.kind === "exam" &&
+      Number.isFinite(examMs) &&
+      examMs >= nowMs &&
+      examMs <= nowMs + 7 * 86_400_000
+    ) {
+      verifiedExamDue7dCnt += 1;
+    }
     if (item.parkedFromCycleDate === cycleDate) continue;
-    const dueMs = Date.parse(item.dueAt);
     if (!Number.isFinite(dueMs)) continue;
     const hoursLeft = (dueMs - nowMs) / 3600000;
     if (hoursLeft >= -2 && hoursLeft <= 12) {
@@ -526,7 +577,9 @@ export function extractZeroTypingFeatures(
   const wakeParts = STRICT_HHMM_RE.test(state.profile.wakeTimeTarget)
     ? state.profile.wakeTimeTarget.split(":").map(Number)
     : [7, 30];
-  const hasEarlyClassTomorrow = wakeParts[0] * 60 + wakeParts[1] <= 7 * 60 + 30;
+  const wakeTimeTargetMinutes = wakeParts[0] * 60 + wakeParts[1];
+  const hasEarlyClassTomorrow =
+    Boolean(tomorrowEarlyClass(state, safeNow)) || wakeTimeTargetMinutes <= 7 * 60 + 30;
 
   const isSamePlanCycle = state.tonightPlan?.date === cycleDate;
   const leisureUntilMs =
@@ -560,7 +613,7 @@ export function extractZeroTypingFeatures(
   const parkedDdlTonight = Boolean(
     isSamePlanCycle &&
       state.tonightPlan.parkedDdlId &&
-      (state.ddlItems ?? []).some(
+      verifiedVisibleTodos.some(
         (item) =>
           item.id === state.tonightPlan.parkedDdlId &&
           !item.completed &&
@@ -635,6 +688,7 @@ export function extractZeroTypingFeatures(
     ddlUrgencyScore,
     ddlUnscheduled48hCnt,
     nearestParkableDdlId,
+    verifiedExamDue7dCnt,
     hasEarlyClassTomorrow,
     usedLeisure20m,
     leisureExpiredAgoMin,
@@ -734,6 +788,7 @@ function buildFeaturesSnapshot(
     hasPersonalProof: features.hasPersonalProof,
     isWeekendNight: features.isWeekendNight,
     hasEarlyClassTomorrow: features.hasEarlyClassTomorrow,
+    verifiedExamDue7dCnt: Math.max(0, Math.floor(features.verifiedExamDue7dCnt)),
     capsuleSavedTonight: features.capsuleSavedTonight,
   };
 }
@@ -819,7 +874,9 @@ export function evaluateMicroPsychRouting(
   const contextBucket = mapPhaseToBanditBucket(phase);
   const eligibleArms = computeEligibleArms(features);
 
-  const adaptive = computeAdaptiveSleepWindow(state.calendarDays, state.profile.targetBedtime);
+  const adaptive = computeAdaptiveSleepWindow(state.calendarDays, state.profile.targetBedtime, {
+    verifiedExamDue7dCnt: features.verifiedExamDue7dCnt,
+  });
   const targetMin = toNightMinutes(adaptive.targetBedtime) ?? 23 * 60 + 30;
   const baseMin = features.medianBed7dMin ?? targetMin;
 
@@ -874,7 +931,15 @@ export function evaluateMicroPsychRouting(
   } else {
     const paramsByArm = new Map<NightCardArmId, { alpha: number; beta: number; mean: number }>();
     for (const arm of eligibleArms) {
-      const { alpha, beta } = resolveArmAlphaBeta(state, contextBucket, arm);
+      const base = resolveArmAlphaBeta(state, contextBucket, arm);
+      const earlyBoost =
+        contextBucket === "autonomy_window" &&
+        features.hasEarlyClassTomorrow &&
+        (arm === "morning_capsule" || arm === "park_one_ddl")
+          ? 0.3
+          : 0;
+      const alpha = base.alpha + earlyBoost;
+      const beta = base.beta;
       paramsByArm.set(arm, { alpha, beta, mean: alpha / (alpha + beta) });
     }
 

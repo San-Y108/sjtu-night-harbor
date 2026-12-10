@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { isCourse, mergeCampusTodos } from "@/lib/sleep-app/campus-todos";
 import {
   buildAllDailyNotifications,
   buildWakeSummaryFromRecord,
 } from "@/lib/sleep-app/copy-engine";
+import { needsReview } from "@/lib/sleep-app/import-review";
 import {
   ALL_NIGHT_CARD_ARMS,
   BANDIT_MAX_DECISION_LOGS,
@@ -11,6 +13,7 @@ import {
   ensureDecisionLogForRouting,
   evaluateMicroPsychRouting,
   findMorningCapsulePreset,
+  findParkableDdlItem,
   getCapsuleMorningPrompt,
   getMorningEnergyLabel,
   getSleepCycleDateStr,
@@ -101,22 +104,18 @@ export async function POST(request: NextRequest) {
           const requestedId = typeof body.ddlId === "string" ? body.ddlId.trim() : "";
           let target: AppDdlItem | undefined;
           if (requestedId) {
-            target = current.ddlItems.find((item) => item.id === requestedId);
+            target = mergeCampusTodos(current).find((item) => item.id === requestedId);
             if (!target) {
               throw new Error("未找到对应的待办事项");
             }
             if (target.completed) {
               throw new Error("这项待办已经完成了，不用再挂起到明早");
             }
+            if (target.hidden || isCourse(target) || needsReview(target)) {
+              throw new Error("这项导入事项尚未核对，先确认信息后再安排");
+            }
           } else {
-            const candidates = current.ddlItems
-              .filter((item) => !item.completed && item.parkedFromCycleDate !== cycleDate)
-              .map((item) => {
-                const parsed = Date.parse(item.dueAt);
-                return { item, dueMs: Number.isFinite(parsed) ? parsed : Number.MAX_SAFE_INTEGER };
-              })
-              .sort((a, b) => a.dueMs - b.dueMs);
-            target = candidates[0]?.item;
+            target = findParkableDdlItem(current, effectiveNow) ?? undefined;
             if (!target) {
               throw new Error("当前没有需要挂起到明早的未完成待办");
             }
@@ -126,6 +125,7 @@ export async function POST(request: NextRequest) {
           const updatedTarget: AppDdlItem = {
             ...target,
             scheduledToday: false,
+            scheduledForDate: undefined,
             parkedFromCycleDate: cycleDate,
             parkedForMorningDate: nextCycleDate,
           };
@@ -133,6 +133,19 @@ export async function POST(request: NextRequest) {
           const ddlItems = current.ddlItems.map((item) =>
             item.id === target.id ? updatedTarget : item,
           );
+          const campusEvents = Array.isArray(current.campusEvents)
+            ? current.campusEvents.map((ev) =>
+                ev.id === target.id
+                  ? {
+                      ...ev,
+                      scheduledToday: false,
+                      scheduledForDate: undefined,
+                      parkedFromCycleDate: cycleDate,
+                      parkedForMorningDate: nextCycleDate,
+                    }
+                  : ev,
+              )
+            : current.campusEvents;
           const ensured = ensureDecisionLogForRouting(
             current.decisionLogs ?? [],
             evaluateMicroPsychRouting(current, effectiveNow),
@@ -154,6 +167,7 @@ export async function POST(request: NextRequest) {
           return {
             ...current,
             ddlItems,
+            ...(campusEvents !== undefined ? { campusEvents } : {}),
             tonightPlan: {
               ...current.tonightPlan,
               parkedDdlId: target.id,

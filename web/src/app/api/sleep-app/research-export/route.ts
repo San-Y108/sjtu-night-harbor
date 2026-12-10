@@ -67,6 +67,12 @@ function sanitizeFeaturesSnapshot(
   if (typeof raw?.hasEarlyClassTomorrow === "boolean") {
     base.hasEarlyClassTomorrow = raw.hasEarlyClassTomorrow;
   }
+  if (
+    typeof raw?.verifiedExamDue7dCnt === "number" &&
+    Number.isFinite(raw.verifiedExamDue7dCnt)
+  ) {
+    base.verifiedExamDue7dCnt = Math.max(0, Math.floor(raw.verifiedExamDue7dCnt));
+  }
   if (typeof raw?.capsuleSavedTonight === "boolean") {
     base.capsuleSavedTonight = raw.capsuleSavedTonight;
   }

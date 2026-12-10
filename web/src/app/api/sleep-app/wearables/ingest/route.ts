@@ -7,6 +7,7 @@ import {
 } from "@/lib/sleep-app/copy-engine";
 import {
   computeAdaptiveSleepWindow,
+  extractZeroTypingFeatures,
   isBedtimeInGentleWindow,
 } from "@/lib/sleep-app/psychology-loop";
 import { updateSleepAppState } from "@/lib/sleep-app/store";
@@ -99,7 +100,12 @@ export async function POST(request: NextRequest) {
         const reasonId = existingDay?.reasonId || current.tonightPlan.reasonId;
 
         const priorDays = current.calendarDays.filter((d) => d.date < normalized.date);
-        const adaptive = computeAdaptiveSleepWindow(priorDays, current.profile.targetBedtime);
+        const cycleEvalDate = new Date(`${normalized.date}T22:00:00+08:00`);
+        const evalNow = Number.isFinite(cycleEvalDate.getTime()) ? cycleEvalDate : now;
+        const examCount = extractZeroTypingFeatures(current, evalNow).verifiedExamDue7dCnt;
+        const adaptive = computeAdaptiveSleepWindow(priorDays, current.profile.targetBedtime, {
+          verifiedExamDue7dCnt: examCount,
+        });
         const isGentleShiftWin =
           existingDay?.isGentleShiftWin ??
           (actionCompleted &&

@@ -19,7 +19,11 @@ export function GET(request: NextRequest) {
     );
   }
 
-  return NextResponse.redirect(ANDROID_APK_META.apkDirectUrl, {
+  const edition = (request.nextUrl.searchParams.get("edition") || "").trim().toLowerCase();
+  const targetUrl =
+    edition === "cn" ? ANDROID_APK_META.cnApkDirectUrl : ANDROID_APK_META.apkDirectUrl;
+
+  return NextResponse.redirect(targetUrl, {
     status: 302,
     headers: {
       "Cache-Control": "no-store",
