@@ -19,10 +19,13 @@ import type {
   MorningEnergyLevel,
   NavScheme,
   NightCardArmId,
+  ReviewImportPatch,
   SleepAppNotificationsBundle,
   SleepAppState,
   WearableSource,
 } from "@/lib/sleep-app/types";
+import { mergeCampusTodos } from "@/lib/sleep-app/campus-todos";
+import { shanghaiDateKey } from "@/lib/sleep-app/early-classes";
 import {
   syncNativeSystemBars,
   triggerTactileFeedback,
@@ -104,6 +107,7 @@ export function SleepAppShell({
   const [flowAutoStartBreathing, setFlowAutoStartBreathing] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsFocusSection, setSettingsFocusSection] = useState<"campus" | null>(null);
   const [androidInstallOpen, setAndroidInstallOpen] = useState(false);
   const [canPromptPwaInstall, setCanPromptPwaInstall] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -255,9 +259,75 @@ export function SleepAppShell({
     };
 
     window.addEventListener("wanan-records-changed", handleRecordsChanged);
+    window.addEventListener("wanan:native-state-updated", handleRecordsChanged);
     return () => {
       cancelled = true;
       window.removeEventListener("wanan-records-changed", handleRecordsChanged);
+      window.removeEventListener("wanan:native-state-updated", handleRecordsChanged);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const applyOpenPageTarget = (rawTarget: unknown) => {
+      const target = typeof rawTarget === "string" ? rawTarget.trim().toLowerCase() : "";
+      if (target !== "tonight" && target !== "ddl" && target !== "campus") {
+        return;
+      }
+      setShowSplash(false);
+      setAndroidInstallOpen(false);
+      setFlowOpen(false);
+      setFlowAutoStartBreathing(false);
+      setImportOpen(false);
+      setSidebarOpen(false);
+      if (target === "tonight") {
+        setSettingsOpen(false);
+        setSettingsFocusSection(null);
+        setShouldSnapBack(false);
+        setPageSlideDir("right");
+        setActivePage(0);
+      } else if (target === "ddl") {
+        setSettingsOpen(false);
+        setSettingsFocusSection(null);
+        setShouldSnapBack(false);
+        setPageSlideDir("left");
+        setActivePage(2);
+      } else if (target === "campus") {
+        setSettingsFocusSection("campus");
+        setSettingsOpen(true);
+      }
+    };
+
+    const consumePendingNativePage = () => {
+      try {
+        const pending = window.WananNative?.takeOpenPage?.();
+        if (pending) {
+          applyOpenPageTarget(pending);
+        }
+      } catch {
+        // Ignore bridge read failures
+      }
+    };
+
+    const onOpenPageEvent = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail;
+      applyOpenPageTarget(detail);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        consumePendingNativePage();
+      }
+    };
+
+    const initTimer = window.setTimeout(consumePendingNativePage, 0);
+    window.addEventListener("wanan:open-page", onOpenPageEvent);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.clearTimeout(initTimer);
+      window.removeEventListener("wanan:open-page", onOpenPageEvent);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
 
@@ -680,27 +750,47 @@ export function SleepAppShell({
   };
 
   const handleDdlMutation = async (payload: {
-    action: "add" | "toggle" | "delete" | "clear_completed" | "schedule_today";
+    action:
+      | "add"
+      | "toggle"
+      | "delete"
+      | "clear_completed"
+      | "schedule_today"
+      | "review_import"
+      | "set_due"
+      | "hide_campus";
     id?: string;
     title?: string;
     dueAt?: string;
+    startsAt?: string;
+    endsAt?: string;
+    clearDue?: boolean;
+    location?: string;
     courseOrGroup?: string;
-  }) => {
+    scheduled?: boolean;
+  }): Promise<{ ok: boolean; error?: string }> => {
     const prevState = state;
     const prevNotifications = notifications;
     const seq = ++mutationSeqRef.current;
-    const nowIso = new Date().toISOString();
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const todayKey = shanghaiDateKey(now);
 
     let isOptimistic = false;
     let feedbackKind: TactileFeedbackKind | null = null;
     let toastMsg: string | null = null;
 
     if (payload.action === "toggle" && payload.id) {
-      const target = state.ddlItems.find((item) => item.id === payload.id);
+      const target =
+        state.ddlItems.find((item) => item.id === payload.id) ??
+        state.campusEvents?.find((ev) => ev.id === payload.id);
       if (target) {
         isOptimistic = true;
         const nextCompleted = !target.completed;
-        const shouldRemove = nextCompleted && state.profile.ddlDeleteOnComplete;
+        const isCampusTarget = Boolean(
+          target.campusItem || state.campusEvents?.some((ev) => ev.id === payload.id),
+        );
+        const shouldRemove = nextCompleted && state.profile.ddlDeleteOnComplete && !isCampusTarget;
         setState((cur) => ({
           ...cur,
           ddlItems: shouldRemove
@@ -711,9 +801,28 @@ export function SleepAppShell({
                       ...item,
                       completed: nextCompleted,
                       completedAt: nextCompleted ? nowIso : null,
+                      ...(nextCompleted && cur.profile.ddlDeleteOnComplete && item.campusItem
+                        ? { hidden: true }
+                        : {}),
                     }
                   : item,
               ),
+          ...(cur.campusEvents
+            ? {
+                campusEvents: cur.campusEvents.map((ev) =>
+                  ev.id === payload.id
+                    ? {
+                        ...ev,
+                        completed: nextCompleted,
+                        completedAt: nextCompleted ? nowIso : null,
+                        ...(nextCompleted && cur.profile.ddlDeleteOnComplete
+                          ? { hidden: true }
+                          : {}),
+                      }
+                    : ev,
+                ),
+              }
+            : {}),
           updatedAt: nowIso,
         }));
         feedbackKind = nextCompleted ? "success" : "soft";
@@ -725,35 +834,81 @@ export function SleepAppShell({
       }
     } else if (payload.action === "schedule_today" && payload.id) {
       isOptimistic = true;
+      const nextScheduled = payload.scheduled !== false;
+      const nextDate = nextScheduled ? todayKey : undefined;
       setState((cur) => ({
         ...cur,
         ddlItems: cur.ddlItems.map((item) =>
-          item.id === payload.id ? { ...item, scheduledToday: true } : item,
+          item.id === payload.id
+            ? { ...item, scheduledToday: nextScheduled, scheduledForDate: nextDate }
+            : item,
         ),
+        ...(cur.campusEvents
+          ? {
+              campusEvents: cur.campusEvents.map((ev) =>
+                ev.id === payload.id
+                  ? { ...ev, scheduledToday: nextScheduled, scheduledForDate: nextDate }
+                  : ev,
+              ),
+            }
+          : {}),
         updatedAt: nowIso,
       }));
-      if (notifications.ddlNudge.ddlId === payload.id) {
+      if (nextScheduled && notifications.ddlNudge.ddlId === payload.id) {
         setNotifications((cur) => ({
           ...cur,
           ddlNudge: { ...cur.ddlNudge, hasUrgent: false },
         }));
       }
       feedbackKind = "light";
-      toastMsg = "已安排进今天先做";
-    } else if (payload.action === "delete" && payload.id) {
+      toastMsg = nextScheduled ? "已安排进今天先做" : "已取消今日安排";
+    } else if ((payload.action === "delete" || payload.action === "hide_campus") && payload.id) {
       isOptimistic = true;
       setState((cur) => ({
         ...cur,
-        ddlItems: cur.ddlItems.filter((item) => item.id !== payload.id),
+        ddlItems:
+          payload.action === "hide_campus"
+            ? cur.ddlItems.map((item) =>
+                item.id === payload.id ? { ...item, hidden: true } : item,
+              )
+            : cur.ddlItems.reduce<typeof cur.ddlItems>((acc, item) => {
+                if (item.id !== payload.id) {
+                  acc.push(item);
+                } else if (item.campusItem) {
+                  acc.push({ ...item, hidden: true });
+                }
+                return acc;
+              }, []),
+        ...(cur.campusEvents
+          ? {
+              campusEvents: cur.campusEvents.map((ev) =>
+                ev.id === payload.id ? { ...ev, hidden: true } : ev,
+              ),
+            }
+          : {}),
         updatedAt: nowIso,
       }));
       feedbackKind = "soft";
-      toastMsg = "已删除这项待办";
+      toastMsg = payload.action === "hide_campus" ? "已忽略并隐藏该导入项" : "已删除这项待办";
     } else if (payload.action === "clear_completed") {
       isOptimistic = true;
       setState((cur) => ({
         ...cur,
-        ddlItems: cur.ddlItems.filter((item) => !item.completed),
+        ddlItems: cur.ddlItems.reduce<typeof cur.ddlItems>((acc, item) => {
+          if (!item.completed) {
+            acc.push(item);
+          } else if (item.campusItem) {
+            acc.push({ ...item, hidden: true });
+          }
+          return acc;
+        }, []),
+        ...(cur.campusEvents
+          ? {
+              campusEvents: cur.campusEvents.map((ev) =>
+                ev.completed ? { ...ev, hidden: true } : ev,
+              ),
+            }
+          : {}),
         updatedAt: nowIso,
       }));
       feedbackKind = "soft";
@@ -769,11 +924,30 @@ export function SleepAppShell({
       if (payload.action === "add") {
         triggerTactileFeedback("success");
         showToast("已添加一条新待办");
+      } else if (payload.action === "review_import") {
+        triggerTactileFeedback("success");
+        showToast("已核对确认并加入日程");
       }
+      return { ok: true };
     } else if (isOptimistic && seq === mutationSeqRef.current) {
       setState(prevState);
       setNotifications(prevNotifications);
     }
+    return {
+      ok: false,
+      error: typeof data.error === "string" && data.error ? data.error : "待办操作失败",
+    };
+  };
+
+  const handleReviewImport = async (
+    id: string,
+    patch: ReviewImportPatch,
+  ): Promise<{ ok: boolean; error?: string }> => {
+    return handleDdlMutation({
+      action: "review_import",
+      id,
+      ...patch,
+    });
   };
 
   const handleImportDdl = async (payload: {
@@ -1192,13 +1366,15 @@ export function SleepAppShell({
                 reasonPresets={state.reasonPresets}
                 tonightPlan={state.tonightPlan}
                 calendarDays={state.calendarDays}
+                campusEvents={state.campusEvents}
+                campusTerm={state.campusTerm}
                 tonightCapsule={state.tonightCapsule ?? null}
                 pendingMorningCapsule={state.pendingMorningCapsule ?? null}
                 latestWakeEvent={state.latestWakeEvent}
                 ddlNudge={notifications.ddlNudge}
                 psychRouting={notifications.psychRouting}
                 parkedDdlTitle={
-                  state.ddlItems.find(
+                  mergeCampusTodos(state).find(
                     (item) =>
                       item.id === state.tonightPlan.parkedDdlId &&
                       !item.completed &&
@@ -1214,9 +1390,9 @@ export function SleepAppShell({
                   setFlowInitialStage(4);
                   setFlowOpen(true);
                 }}
-                onScheduleUrgentDdl={(id) =>
-                  handleDdlMutation({ action: "schedule_today", id })
-                }
+                onScheduleUrgentDdl={async (id) => {
+                  await handleDdlMutation({ action: "schedule_today", id });
+                }}
                 onParkDdl={handleParkDdl}
                 onTriggerGuiltFree20m={async () => {
                   await handleCompleteWinddown({ action: "guilt_free_20m" });
@@ -1245,21 +1421,31 @@ export function SleepAppShell({
               <DdlTodoView
                 theme={state.profile.theme}
                 ddlItems={state.ddlItems}
+                campusEvents={state.campusEvents}
+                tonightCycleDate={state.tonightPlan.date}
                 deleteOnComplete={state.profile.ddlDeleteOnComplete}
                 onToggleDeleteOnComplete={async (nextVal) => {
                   await handleSaveSettings({ ddlDeleteOnComplete: nextVal });
                 }}
-                onAddDdl={(payload) =>
-                  handleDdlMutation({ action: "add", ...payload })
-                }
-                onToggleDdl={(id) => handleDdlMutation({ action: "toggle", id })}
-                onDeleteDdl={(id) => handleDdlMutation({ action: "delete", id })}
-                onClearCompleted={() =>
-                  handleDdlMutation({ action: "clear_completed" })
-                }
-                onScheduleToday={(id) =>
-                  handleDdlMutation({ action: "schedule_today", id })
-                }
+                onAddDdl={async (payload) => {
+                  await handleDdlMutation({ action: "add", ...payload });
+                }}
+                onToggleDdl={async (id) => {
+                  await handleDdlMutation({ action: "toggle", id });
+                }}
+                onDeleteDdl={async (id) => {
+                  await handleDdlMutation({ action: "delete", id });
+                }}
+                onClearCompleted={async () => {
+                  await handleDdlMutation({ action: "clear_completed" });
+                }}
+                onScheduleToday={async (id, scheduled) => {
+                  await handleDdlMutation({ action: "schedule_today", id, scheduled });
+                }}
+                onReviewImport={handleReviewImport}
+                onHideCampus={async (id) => {
+                  await handleDdlMutation({ action: "hide_campus", id });
+                }}
                 onOpenImport={() => setImportOpen(true)}
               />
             )}
@@ -1429,9 +1615,9 @@ export function SleepAppShell({
             onLogMicroSignal={handleLogMicroSignal}
             onSimulateWake={handleSimulateWake}
             onSelectTonightPlan={handleSelectTonightPlan}
-            onScheduleDdlToday={(id) =>
-              handleDdlMutation({ action: "schedule_today", id })
-            }
+            onScheduleDdlToday={async (id) => {
+              await handleDdlMutation({ action: "schedule_today", id });
+            }}
             onCompleteWinddown={handleCompleteWinddown}
             onSendRealPush={handleSendRealPush}
           />
@@ -1449,9 +1635,13 @@ export function SleepAppShell({
         {settingsOpen && (
           <SettingsSheet
             open={settingsOpen}
+            focusSection={settingsFocusSection}
             profile={state.profile}
             reasonPresets={state.reasonPresets}
-            onClose={() => setSettingsOpen(false)}
+            onClose={() => {
+              setSettingsOpen(false);
+              setSettingsFocusSection(null);
+            }}
             onSaveSettings={handleSaveSettings}
             onAddCustomPresetAction={handleAddCustomPresetAction}
             onOpenAndroidInstall={() => setAndroidInstallOpen(true)}
