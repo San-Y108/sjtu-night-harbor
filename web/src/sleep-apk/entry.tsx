@@ -2,7 +2,11 @@ import { createRoot } from "react-dom/client";
 import { SleepAppShell } from "@/components/sleep-app/SleepAppShell";
 import { buildAllDailyNotifications } from "@/lib/sleep-app/copy-engine";
 import { syncNativeSystemBars } from "@/lib/sleep-app/haptics";
-import { getSleepAppState, invalidateBrowserStoreCache } from "./browser-store";
+import {
+  getSleepAppState,
+  installNativeCampusBridge,
+  invalidateBrowserStoreCache,
+} from "./browser-store";
 import { getOrCreateDeviceVisitorId } from "./browser-visitor";
 import { installLocalFetch } from "./local-fetch";
 
@@ -44,6 +48,7 @@ async function bootstrap(): Promise<void> {
   if (typeof window === "undefined" || typeof document === "undefined") return;
 
   installLocalFetch();
+  installNativeCampusBridge();
 
   window.WananRecordsChanged = () => {
     invalidateBrowserStoreCache();

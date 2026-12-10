@@ -43,14 +43,11 @@ export function toShanghaiDateInput(iso?: string | null, fallbackDate?: string):
 }
 
 export function toShanghaiTimeInput(iso?: string | null): string {
-  if (!iso || typeof iso === "string") {
-    if (!iso) return "";
-    const ms = Date.parse(iso);
-    if (!Number.isFinite(ms)) return "";
-    const shifted = new Date(ms + SHANGHAI_OFFSET_MS);
-    return `${pad2(shifted.getUTCHours())}:${pad2(shifted.getUTCMinutes())}`;
-  }
-  return "";
+  if (!iso || typeof iso !== "string") return "";
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "";
+  const shifted = new Date(ms + SHANGHAI_OFFSET_MS);
+  return `${pad2(shifted.getUTCHours())}:${pad2(shifted.getUTCMinutes())}`;
 }
 
 export function combineShanghaiDateTimeToIso(dateStr: string, timeStr: string): string | null {

@@ -21,6 +21,8 @@ export const VALID_APP_THEMES = new Set<AppTheme>(["warm", "night"]);
 
 export const VALID_DDL_SOURCES = new Set<DdlSource>([
   "canvas",
+  "chaoxing",
+  "sjtu",
   "apple",
   "xiaomi",
   "huawei",

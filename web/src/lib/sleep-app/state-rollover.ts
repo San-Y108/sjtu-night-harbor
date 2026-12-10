@@ -1,4 +1,5 @@
 import { buildWakeSummaryFromRecord } from "./copy-engine";
+import { shanghaiDateKey } from "./early-classes";
 import { diffCycleDateDays, getSleepCycleDateStr } from "./psychology-loop";
 import { createDefaultReasonPresets } from "./seed";
 import type { ReasonPreset, SleepAppState } from "./types";
@@ -82,43 +83,48 @@ export function sanitizeLoadedSleepAppState(
   };
 }
 
-export function rollStateToTodayIfNeeded(state: SleepAppState, now = new Date()): SleepAppState {
-  const sanitized = sanitizeLoadedSleepAppState(state, now);
-  const currentSleepCycleDate = getSleepCycleDateStr(now);
-
-  const tonightCapsule = sanitized.tonightCapsule ?? null;
-  const pendingCapsule = sanitized.pendingMorningCapsule ?? null;
-  const capsuleCrossedCycle = Boolean(
-    tonightCapsule && tonightCapsule.date < currentSleepCycleDate,
-  );
-  const shouldPromoteTonightCapsule = Boolean(
-    capsuleCrossedCycle && tonightCapsule && !tonightCapsule.unsealedAt,
-  );
-
-  // Stay inside the same 05:00 Asia/Shanghai sleep cycle (including 00:00 - 04:59):
-  // keep all tonightPlan fields intact so midnight never wipes active plans or timers.
-  if (sanitized.tonightPlan.date === currentSleepCycleDate) {
-    if (!capsuleCrossedCycle) {
-      return sanitized;
-    }
-    return {
-      ...sanitized,
-      tonightCapsule: null,
-      pendingMorningCapsule: shouldPromoteTonightCapsule ? tonightCapsule : pendingCapsule,
-      updatedAt: now.toISOString(),
-    };
+function cleanStaleScheduledFlags<
+  T extends { scheduledToday?: boolean; scheduledForDate?: string },
+>(
+  items: T[] | undefined,
+  todayDateKey: string,
+  cycleRolled: boolean,
+): { items: T[] | undefined; changed: boolean } {
+  if (!Array.isArray(items) || items.length === 0) {
+    return { items, changed: false };
   }
+  let changed = false;
+  const next = items.map((item) => {
+    const staleByDate = Boolean(
+      item.scheduledForDate && item.scheduledForDate < todayDateKey,
+    );
+    const staleLegacy = Boolean(
+      cycleRolled && item.scheduledToday && !item.scheduledForDate,
+    );
+    if (!staleByDate && !staleLegacy) {
+      return item;
+    }
+    changed = true;
+    return {
+      ...item,
+      scheduledToday: false,
+      scheduledForDate: undefined,
+    };
+  });
+  return { items: changed ? next : items, changed };
+}
 
-  // Sleep cycle crossed 05:00 Asia/Shanghai cutoff: roll tonightPlan, promote unsealed capsule,
-  // and clear only expired parkedForMorningDate tags (< currentSleepCycleDate).
-  const nextTonightCapsule = capsuleCrossedCycle ? null : tonightCapsule;
-  const nextPendingCapsule = shouldPromoteTonightCapsule
-    ? tonightCapsule
-    : pendingCapsule && !pendingCapsule.unsealedAt
-      ? pendingCapsule
-      : null;
-
-  const nextDdlItems = sanitized.ddlItems.map((item) => {
+function cleanExpiredParkedFlags<
+  T extends { parkedForMorningDate?: string | null; parkedFromCycleDate?: string | null },
+>(
+  items: T[] | undefined,
+  currentSleepCycleDate: string,
+): { items: T[] | undefined; changed: boolean } {
+  if (!Array.isArray(items) || items.length === 0) {
+    return { items, changed: false };
+  }
+  let changed = false;
+  const next = items.map((item) => {
     const morningExpired = Boolean(
       item.parkedForMorningDate && item.parkedForMorningDate < currentSleepCycleDate,
     );
@@ -130,12 +136,78 @@ export function rollStateToTodayIfNeeded(state: SleepAppState, now = new Date())
     if (!morningExpired && !fromStaleWithoutMorning) {
       return item;
     }
+    changed = true;
     return {
       ...item,
       parkedForMorningDate: morningExpired ? null : item.parkedForMorningDate ?? null,
       parkedFromCycleDate: null,
     };
   });
+  return { items: changed ? next : items, changed };
+}
+
+export function rollStateToTodayIfNeeded(state: SleepAppState, now = new Date()): SleepAppState {
+  const sanitized = sanitizeLoadedSleepAppState(state, now);
+  const currentSleepCycleDate = getSleepCycleDateStr(now);
+  const todayDateKey = shanghaiDateKey(now);
+
+  const tonightCapsule = sanitized.tonightCapsule ?? null;
+  const pendingCapsule = sanitized.pendingMorningCapsule ?? null;
+  const capsuleCrossedCycle = Boolean(
+    tonightCapsule && tonightCapsule.date < currentSleepCycleDate,
+  );
+  const shouldPromoteTonightCapsule = Boolean(
+    capsuleCrossedCycle && tonightCapsule && !tonightCapsule.unsealedAt,
+  );
+
+  // Stay inside the same 05:00 Asia/Shanghai sleep cycle (including 00:00 - 04:59):
+  // keep all tonightPlan fields intact so midnight never wipes active plans or timers,
+  // while still clearing any scheduledForDate strictly earlier than today's Shanghai date.
+  if (sanitized.tonightPlan.date === currentSleepCycleDate) {
+    const staleDdl = cleanStaleScheduledFlags(sanitized.ddlItems, todayDateKey, false);
+    const staleCampus = cleanStaleScheduledFlags(sanitized.campusEvents, todayDateKey, false);
+
+    if (!capsuleCrossedCycle && !staleDdl.changed && !staleCampus.changed) {
+      return sanitized;
+    }
+    return {
+      ...sanitized,
+      ...(capsuleCrossedCycle
+        ? {
+            tonightCapsule: null,
+            pendingMorningCapsule: shouldPromoteTonightCapsule ? tonightCapsule : pendingCapsule,
+          }
+        : {}),
+      ...(staleDdl.changed && staleDdl.items ? { ddlItems: staleDdl.items } : {}),
+      ...(staleCampus.changed ? { campusEvents: staleCampus.items } : {}),
+      updatedAt: now.toISOString(),
+    };
+  }
+
+  // Sleep cycle crossed 05:00 Asia/Shanghai cutoff: roll tonightPlan, promote unsealed capsule,
+  // clear expired parkedForMorningDate tags (< currentSleepCycleDate), and clear stale today schedules.
+  const nextTonightCapsule = capsuleCrossedCycle ? null : tonightCapsule;
+  const nextPendingCapsule = shouldPromoteTonightCapsule
+    ? tonightCapsule
+    : pendingCapsule && !pendingCapsule.unsealedAt
+      ? pendingCapsule
+      : null;
+
+  const ddlAfterParks = cleanExpiredParkedFlags(sanitized.ddlItems, currentSleepCycleDate);
+  const ddlAfterSchedule = cleanStaleScheduledFlags(
+    ddlAfterParks.items ?? sanitized.ddlItems,
+    todayDateKey,
+    true,
+  );
+  const nextDdlItems = ddlAfterSchedule.items ?? sanitized.ddlItems;
+
+  const campusAfterParks = cleanExpiredParkedFlags(sanitized.campusEvents, currentSleepCycleDate);
+  const campusAfterSchedule = cleanStaleScheduledFlags(
+    campusAfterParks.items,
+    todayDateKey,
+    true,
+  );
+  const nextCampusEvents = campusAfterSchedule.items;
 
   let nextIgnoredDays = Math.max(0, Math.floor(sanitized.consecutiveIgnoredDays ?? 0));
   const lastActive = sanitized.lastActiveCycleDate ?? null;
@@ -182,6 +254,7 @@ export function rollStateToTodayIfNeeded(state: SleepAppState, now = new Date())
     tonightCapsule: nextTonightCapsule,
     pendingMorningCapsule: nextPendingCapsule,
     ddlItems: nextDdlItems,
+    ...(sanitized.campusEvents !== undefined ? { campusEvents: nextCampusEvents } : {}),
     latestWakeEvent: nextLatestWakeEvent,
     consecutiveIgnoredDays: nextIgnoredDays,
     updatedAt: now.toISOString(),

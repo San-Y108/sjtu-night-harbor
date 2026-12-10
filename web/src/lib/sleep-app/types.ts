@@ -78,6 +78,7 @@ export interface ZeroTypingPsychFeatures {
   ddlUrgencyScore: number;
   ddlUnscheduled48hCnt: number;
   nearestParkableDdlId: string | null;
+  verifiedExamDue7dCnt: number;
   hasEarlyClassTomorrow: boolean;
   usedLeisure20m: boolean;
   leisureExpiredAgoMin: number;
@@ -110,6 +111,7 @@ export interface BanditDecisionFeaturesSnapshot {
   hasPersonalProof: boolean;
   isWeekendNight?: boolean;
   hasEarlyClassTomorrow?: boolean;
+  verifiedExamDue7dCnt?: number;
   capsuleSavedTonight?: boolean;
 }
 
@@ -233,7 +235,14 @@ export type WearableSource =
   | "huawei_band"
   | "phone_wakeup";
 
-export type DdlSource = "canvas" | "apple" | "xiaomi" | "huawei" | "manual";
+export type DdlSource =
+  | "canvas"
+  | "chaoxing"
+  | "sjtu"
+  | "apple"
+  | "xiaomi"
+  | "huawei"
+  | "manual";
 
 export type NavScheme = "dots" | "sidebar";
 
@@ -276,7 +285,7 @@ export interface AppDdlItem {
   uid?: string;
   title: string;
   courseOrGroup: string;
-  dueAt: string; // ISO-8601
+  dueAt: string; // ISO-8601 or empty string when undated
   source: DdlSource;
   completed: boolean;
   completedAt: string | null;
@@ -284,6 +293,132 @@ export interface AppDdlItem {
   url?: string;
   parkedForMorningDate?: string | null;
   parkedFromCycleDate?: string | null;
+  kind?: "todo" | "assignment" | "exam" | "venue" | "course" | string;
+  origin?: string;
+  campusOrigin?: string;
+  location?: string;
+  startsAt?: string;
+  endsAt?: string;
+  eventDate?: string;
+  campusItem?: boolean;
+  hidden?: boolean;
+  sourceMissing?: boolean;
+  sourceStatus?: string;
+  sourceReadAt?: string;
+  reviewRequired?: boolean;
+  reviewSource?: string;
+  reviewedSource?: string;
+  reviewedAt?: string;
+  reviewEdits?: number | Record<string, unknown>;
+  scheduledForDate?: string;
+  dayOfWeek?: number;
+  weekday?: number;
+  weeks?: number[] | string;
+  startTime?: string;
+  endTime?: string;
+}
+
+export interface CampusEvent {
+  id: string;
+  uid?: string;
+  title: string;
+  courseOrGroup?: string;
+  dueAt?: string;
+  source?: DdlSource;
+  completed?: boolean;
+  completedAt?: string | null;
+  scheduledToday?: boolean;
+  url?: string;
+  parkedForMorningDate?: string | null;
+  parkedFromCycleDate?: string | null;
+  kind?: "todo" | "assignment" | "exam" | "venue" | "course" | string;
+  origin?: string;
+  campusOrigin?: string;
+  location?: string;
+  startsAt?: string;
+  endsAt?: string;
+  eventDate?: string;
+  date?: string;
+  campusItem?: boolean;
+  hidden?: boolean;
+  userMuted?: boolean;
+  status?: string;
+  sourceMissing?: boolean;
+  sourceStatus?: string;
+  sourceReadAt?: string;
+  reviewRequired?: boolean;
+  reviewSource?: string;
+  reviewedSource?: string;
+  reviewedAt?: string;
+  reviewEdits?: number | Record<string, unknown>;
+  scheduledForDate?: string;
+  dayOfWeek?: number;
+  weekday?: number;
+  weeks?: number[] | string;
+  startTime?: string;
+  endTime?: string;
+}
+
+export interface CampusTermConfig {
+  termStartDate?: string;
+  schoolYear?: string;
+  semester?: string;
+}
+
+export interface ReviewImportPatch {
+  title?: string;
+  courseOrGroup?: string;
+  location?: string;
+  dueAt?: string;
+  startsAt?: string;
+  endsAt?: string;
+  clearDue?: boolean;
+}
+
+export interface ReviewDetails {
+  sourceLabel: string;
+  kindLabel: string;
+  readAtLabel: string | null;
+  locationLabel: string | null;
+  timeLabel: string;
+  editsCount: number;
+  needsReview: boolean;
+  summaryLine: string;
+}
+
+export interface LocalReminderStatus {
+  enabled: boolean;
+  winddownEnabled: boolean;
+  bedtimeEnabled: boolean;
+  earlyClassEnabled: boolean;
+  ddlAtDueEnabled: boolean;
+  ddlBeforeEnabled: boolean;
+  ddlBeforeMinutes: number;
+  examWeekEnabled: boolean;
+  nightQuietGuard: boolean;
+  notificationsGranted: boolean;
+  exactAlarmGranted: boolean;
+  nextSummary: string;
+  scheduledCount: number;
+}
+
+export type CampusSourceId = "study_courses" | "study_exams" | "venue" | "chaoxing";
+
+export interface CampusSourceStatus {
+  id: CampusSourceId;
+  label: string;
+  connected: boolean;
+  statusText: string;
+  itemCount: number;
+  lastSyncAt: string;
+  needsReviewCount: number;
+}
+
+export interface CampusBridgeStatus {
+  backgroundSyncEnabled: boolean;
+  campusUpdatedAt: string;
+  term: CampusTermConfig;
+  sources: CampusSourceStatus[];
 }
 
 export interface TonightPlan {
@@ -347,6 +482,9 @@ export interface SleepAppState {
   pendingMorningCapsule?: TonightCapsuleState | null;
   calendarDays: SleepDayRecord[];
   ddlItems: AppDdlItem[];
+  campusEvents?: CampusEvent[];
+  campusTerm?: CampusTermConfig;
+  campusUpdatedAt?: string;
   latestWakeEvent: WakeEventSummary;
   banditPosteriors?: Record<string, BetaArmPosterior>;
   decisionLogs?: BanditDecisionLog[];
