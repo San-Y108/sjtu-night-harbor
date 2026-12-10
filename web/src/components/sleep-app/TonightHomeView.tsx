@@ -447,7 +447,7 @@ export function TonightHomeView({
           {hasSnoozeAllowance && (
             <div
               data-testid="home-snooze-pill"
-              className={`mt-1 inline-flex max-w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium ${
+              className={`mt-1 inline-flex max-w-full items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium ${
                 isNight ? "bg-[#2C251B] text-[#F5D6B8]" : "bg-[#FDF9EE] text-[#6C542A]"
               }`}
             >
